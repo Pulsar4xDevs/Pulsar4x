@@ -312,13 +312,41 @@ namespace Pulsar4X.Engine.Api
                 if (!visibleIds.Contains(ghost.EntityId))
                     entities.Add(ProjectGhost(system, ghost, factionId));
 
+            var galaxyPosition = GalaxyMapPosition(system);
             return new SystemSnapshot
             {
                 SystemId = system.ID,
                 Name = system.NameDB.GetName(factionId),
                 DateTime = system.StarSysDateTime,
                 Entities = entities,
+                GalaxyX = galaxyPosition?.X,
+                GalaxyY = galaxyPosition?.Y,
             };
+        }
+
+        /// <summary>
+        /// Where the galaxy map draws a system: its star's <see cref="Pulsar4X.Galaxy.GalaxyGraph.CosmeticPosition"/>.
+        /// An anchored system (Sol and the other named ones) has no position of its own, so it sits at the middle of
+        /// the procedural stars it links to, or at the centre when it links to none. Null outside a galaxy graph.
+        /// </summary>
+        internal (double X, double Y)? GalaxyMapPosition(StarSystem system)
+        {
+            var graph = _game.Galaxy?.Graph;
+            if (graph == null || _game.Galaxy!.GraphIdOf(system) is not { } id)
+                return null;
+            if (id >= 0)
+                return graph.CosmeticPosition(id);
+            var neighbours = graph.LinksOf(id).Where(l => l >= 0).ToList();
+            if (neighbours.Count == 0)
+                return (0, 0);
+            double x = 0, y = 0;
+            foreach (var n in neighbours)
+            {
+                var p = graph.CosmeticPosition(n);
+                x += p.X;
+                y += p.Y;
+            }
+            return (x / neighbours.Count, y / neighbours.Count);
         }
 
         public EntitySnapshot ProjectEntity(Entity entity, int factionId)

@@ -59,25 +59,130 @@ namespace Pulsar4X.Client
 
                     // The faction's known systems, kept current by the adapter's event stream.
                     var galaxy = _uiState.GameClient?.Galaxy;
-                    if (galaxy != null)
+                    if (galaxy != null && ImGui.BeginTabBar("##galaxy-tabs"))
                     {
-                        foreach (var system in galaxy.KnownSystems.OrderBy(s => s.Name))
+                        if (ImGui.BeginTabItem("Map"))
                         {
-                            ImGui.PushID(system.SystemId);
-                            if (ImGui.SmallButton(system.Name))
-                            {
-                                _uiState.SetActiveSystem(system.SystemId);
-                            }
-                            ImGui.SameLine();
-                            if (ImGui.SmallButton("Rename"))
-                                SystemNamingWindow.GetInstance().Rename(system.SystemId);
-                            if (ImGui.IsItemHovered())
-                                PlainText.Tooltip("Our own name for this system. Other factions keep theirs.");
-                            ImGui.PopID();
+                            DisplayMap(galaxy);
+                            ImGui.EndTabItem();
                         }
+                        if (ImGui.BeginTabItem("List"))
+                        {
+                            DisplaySystemList(galaxy);
+                            ImGui.EndTabItem();
+                        }
+                        ImGui.EndTabBar();
                     }
-            
                 }
+            }
+        }
+
+        private void DisplaySystemList(Pulsar4X.Api.IClientGalaxy galaxy)
+        {
+            foreach (var system in galaxy.KnownSystems.OrderBy(s => s.Name))
+            {
+                ImGui.PushID(system.SystemId);
+                if (ImGui.SmallButton(system.Name))
+                {
+                    _uiState.SetActiveSystem(system.SystemId);
+                }
+                ImGui.SameLine();
+                if (ImGui.SmallButton("Rename"))
+                    SystemNamingWindow.GetInstance().Rename(system.SystemId);
+                if (ImGui.IsItemHovered())
+                    PlainText.Tooltip("Our own name for this system. Other factions keep theirs.");
+                ImGui.PopID();
+            }
+        }
+
+        // ---- Galaxy map (known systems only) ----------------------------------------------
+
+        private GalaxyMapView? _mapView;
+        private bool _mapDragged;
+
+        private void DisplayMap(Pulsar4X.Api.IClientGalaxy galaxy)
+        {
+            var layout = GalaxyMapModel.Build(galaxy.KnownSystems, id => galaxy.GetSystem(id)?.Entities);
+            bool fit = ImGui.SmallButton("Fit");
+            if (ImGui.IsItemHovered())
+                PlainText.Tooltip("Show every known system. Drag to pan, mouse wheel to zoom.");
+            ImGui.SameLine();
+            ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
+            ImGui.TextUnformatted("Known systems only. Short lines are jump points we have not been through.");
+            ImGui.PopStyleColor();
+
+            var size = ImGui.GetContentRegionAvail();
+            if (size.X < 50 || size.Y < 50) return;
+            var origin = ImGui.GetCursorScreenPos();
+            ImGui.InvisibleButton("##galaxy-map", size, ImGuiButtonFlags.MouseButtonLeft);
+            bool hovered = ImGui.IsItemHovered();
+            if (ImGui.IsItemActivated())
+                _mapDragged = false;
+            bool clicked = ImGui.IsItemDeactivated() && !_mapDragged;
+            double w = size.X, h = size.Y;
+
+            if (fit || _mapView == null)
+                _mapView = GalaxyMapModel.Fit(layout.Nodes, w, h);
+            var view = _mapView.Value;
+            var mouse = ImGui.GetMousePos() - origin;
+            if (ImGui.IsItemActive() && ImGui.IsMouseDragging(ImGuiMouseButton.Left))
+            {
+                _mapDragged = true;
+                var delta = ImGui.GetIO().MouseDelta;
+                view = GalaxyMapModel.Pan(view, delta.X, delta.Y);
+            }
+            if (hovered && ImGui.GetIO().MouseWheel != 0)
+                view = GalaxyMapModel.ZoomAt(view, w, h, Math.Pow(1.2, ImGui.GetIO().MouseWheel), mouse.X, mouse.Y);
+            _mapView = view;
+
+            var draw = ImGui.GetWindowDrawList();
+            draw.PushClipRect(origin, origin + size, true);
+            draw.AddRectFilled(origin, origin + size, ImGui.GetColorU32(new Vector4(0.03f, 0.03f, 0.06f, 1f)));
+            Vector2 Screen(double x, double y)
+            {
+                var (sx, sy) = GalaxyMapModel.ToScreen(view, w, h, x, y);
+                return origin + new Vector2((float)sx, (float)sy);
+            }
+
+            var byId = layout.Nodes.ToDictionary(n => n.SystemId);
+            uint linkColour = ImGui.GetColorU32(new Vector4(0.55f, 0.6f, 0.75f, 0.8f));
+            foreach (var link in layout.Links)
+                draw.AddLine(Screen(byId[link.A].X, byId[link.A].Y), Screen(byId[link.B].X, byId[link.B].Y), linkColour, 1.5f);
+
+            uint stubColour = ImGui.GetColorU32(new Vector4(0.9f, 0.7f, 0.3f, 0.8f));
+            foreach (var stub in layout.Stubs)
+            {
+                var from = Screen(byId[stub.SystemId].X, byId[stub.SystemId].Y);
+                var dir = new Vector2((float)Math.Cos(stub.Angle), -(float)Math.Sin(stub.Angle));
+                draw.AddLine(from + dir * 8, from + dir * 22, stubColour, 1.5f);
+                draw.AddCircleFilled(from + dir * 22, 2.5f, stubColour);
+            }
+
+            string? hover = hovered ? GalaxyMapModel.HitTest(layout.Nodes, view, w, h, mouse.X, mouse.Y, 10) : null;
+            string current = _uiState.SelectedStarSystemId;
+            uint starColour = ImGui.GetColorU32(new Vector4(0.95f, 0.95f, 0.85f, 1f));
+            uint colonyColour = ImGui.GetColorU32(Styles.GoodColor);
+            uint currentColour = ImGui.GetColorU32(new Vector4(0.4f, 0.8f, 1f, 1f));
+            uint textColour = ImGui.GetColorU32(ImGuiCol.Text);
+            foreach (var node in layout.Nodes)
+            {
+                var p = Screen(node.X, node.Y);
+                draw.AddCircleFilled(p, node.SystemId == hover ? 6f : 4.5f, starColour);
+                if (node.OwnColonies > 0)
+                    draw.AddRect(p - new Vector2(7, 7), p + new Vector2(7, 7), colonyColour, 0, ImDrawFlags.None, 1.5f);
+                if (node.SystemId == current)
+                    draw.AddCircle(p, 11f, currentColour, 0, 2f);
+                draw.AddText(p + new Vector2(9, -7), textColour, node.Name);
+            }
+            draw.PopClipRect();
+
+            if (hover != null)
+            {
+                var names = layout.Nodes.ToDictionary(n => n.SystemId, n => n.Name);
+                PlainText.Tooltip(GalaxyMapModel.Describe(byId[hover], names)
+                    + (hover == current ? "\nShown on the main map" : "\nClick to show on the main map"));
+                if (clicked)
+                    _uiState.SetActiveSystem(hover);
             }
         }
 

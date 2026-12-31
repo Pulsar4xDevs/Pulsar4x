@@ -111,7 +111,12 @@ public sealed class EntitySnapshot
 }
 
 /// <summary>Minimal identity of a star system for lists/maps (cheap to enumerate).</summary>
-public sealed record SystemSummary(string SystemId, string Name);
+public sealed record SystemSummary(string SystemId, string Name)
+{
+    /// <summary>The system's cosmetic place on the galaxy map (<see cref="SystemSnapshot.GalaxyX"/>); null when it has none.</summary>
+    public double? GalaxyX { get; init; }
+    public double? GalaxyY { get; init; }
+}
 
 /// <summary>
 /// One ledger row. <see cref="Amount"/> is negative for an expense. <see cref="Count"/> is how many trades a Trade
@@ -356,6 +361,13 @@ public sealed class SystemSnapshot
     public string Name { get; init; } = "";
     public DateTime DateTime { get; init; }
     public IReadOnlyList<EntitySnapshot> Entities { get; init; } = Array.Empty<EntitySnapshot>();
+
+    /// <summary>
+    /// The system's cosmetic galaxy-map position (from GalaxyGraph.CosmeticPosition, in graph units). Display only.
+    /// Null when the system is not part of a galaxy graph.
+    /// </summary>
+    public double? GalaxyX { get; init; }
+    public double? GalaxyY { get; init; }
 }
 
 // --------------------------------------------------------------------------------------------
