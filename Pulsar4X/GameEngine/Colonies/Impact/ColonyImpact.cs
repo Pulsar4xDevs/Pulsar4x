@@ -115,6 +115,8 @@ public sealed record ColonyImpactOutcome(
 public sealed record ImpactEntryOutcome(AtmosphericEntry? Entry, ColonyImpactSpec Effective, double BurstAltitudeM)
 {
     public bool AirBurst => BurstAltitudeM > 0;
+    /// <summary>True when the round never burst and never reached the ground (e.g. a grazing shot that skipped back out of the air).</summary>
+    public bool Skipped => !AirBurst && Entry is { EndAltitudeM: > 0 };
 }
 
 /// <summary>Settings of <see cref="ColonyImpact.Run"/>.</summary>

@@ -495,10 +495,11 @@ public static class GroundStrike
     /// <list type="bullet">
     /// <item>It reaches the ground: it lands slowed and ablated, along the same line.</item>
     /// <item>It breaks up and bursts in the air: a blast at that height, with the energy it had when it broke up.</item>
+    /// <item>It skips back out of the air without bursting or reaching the ground: returns null (no impact).</item>
     /// </list>
     /// Anything else, or a body with no air, is returned unchanged. The round as it came in is kept in <see cref="GroundImpact.Fired"/>.
     /// </summary>
-    public static GroundImpact ThroughTheAir(Entity colony, GroundImpact impact)
+    public static GroundImpact? ThroughTheAir(Entity colony, GroundImpact impact)
     {
         if (impact.Hit is not KineticHit k || !(k.MassKg > 0) || impact.Fired != null || impact.Approach?.CameThroughTheAir == true)
             return impact;
@@ -511,6 +512,8 @@ public static class GroundStrike
         var spec = ColonyImpact.RoundSpec(k, "round");
         double g = body.TryGetDataBlob<SystemBodyInfoDB>(out var info) && info.Gravity > 0 ? info.Gravity : ColonySurfacePatch.DefaultGravityMs2;
         var entry = ColonyImpact.AfterEntry(spec, body, colony.Manager?.Game?.StartingGameData, mv.RadiusInM, g);
+        if (entry.Skipped)
+            return null;
         var landed = entry.Effective;
         DamageEvent hit;
         if (entry.AirBurst)
@@ -536,7 +539,10 @@ public static class GroundStrike
         if (!colony.IsValid || impacts.Count == 0 || !colony.TryGetDataBlob<ComponentInstancesDB>(out var instances))
             return new ColonyStrikeOutcome(0, 0, 0, 0, 0, Array.Empty<long>());
         // Kinetic rounds come down through the air first: what reaches the ground, or bursts above it, is what strikes.
-        impacts = impacts.Select(i => ThroughTheAir(colony, i)).ToList();
+        // Rounds that skip back out of the air do not land.
+        impacts = impacts.Select(i => ThroughTheAir(colony, i)).OfType<GroundImpact>().ToList();
+        if (impacts.Count == 0)
+            return new ColonyStrikeOutcome(0, 0, 0, 0, 0, Array.Empty<long>());
         var game = colony.Manager.Game;
         var rng = new Pcg32Random(seed);
         string headline = ShipCombatLog.HitHeadline(colony, attacker, source).Replace("Hit by ", "Struck from orbit by ");

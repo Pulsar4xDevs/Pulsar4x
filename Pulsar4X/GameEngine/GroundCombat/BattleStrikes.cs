@@ -40,11 +40,12 @@ public static class BattleStrikes
             return;
         var rules = game.GroundCombat.Rules.Clash!.Strike;
         var landed = GroundStrike.ThroughTheAir(battleEntity, new GroundImpact(round, null, 0));
+        if (landed == null)
+            return;
         double energy = landed.Hit.IncomingEnergyJ, blastKg = energy * rules.SlugBlastShare / GroundStrike.TntJPerKg;
         var scatter = KineticBallistics.RollRounds(new Pcg32Random(SeedTree.Derive(db.Battle.Seed, "salvo", db.SalvosLanded++)), rounds, sigmaM);
-        // One that bursts too high up reaches nobody, nor does one that came in so flat that it left the air again.
-        if (landed.Entry is { AirBurst: true } burst && burst.BurstAltitudeM > rules.SuppressionMPerCubeRootKg * Math.Cbrt(blastKg)
-            || landed.Entry is { AirBurst: false, Entry.EndAltitudeM: > 0 })
+        // One that bursts too high up reaches nobody.
+        if (landed.Entry is { AirBurst: true } burst && burst.BurstAltitudeM > rules.SuppressionMPerCubeRootKg * Math.Cbrt(blastKg))
             return;
         double from = approach.FromBearingDeg * Math.PI / 180;
         Vec2d towards = new(Math.Sin(from), Math.Cos(from)), across = new(towards.Y, -towards.X);
