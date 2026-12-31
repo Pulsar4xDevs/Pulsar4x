@@ -15,7 +15,11 @@ public sealed record TechTreeSpec(
     string CostFormula,
     int MaxLevel,
     IReadOnlyList<TechTreeUnlock> Unlocks,
-    IReadOnlyList<string>? Themes = null);
+    IReadOnlyList<string>? Themes = null,
+    IReadOnlyList<TechTreeEffect>? Effects = null);
+
+/// <summary>One template or engine rule affected by a tech, and how it changes per level.</summary>
+public sealed record TechTreeEffect(string Target, string Summary, string Source);
 
 /// <summary>An id listed in a tech's <c>Unlocks</c> at a given level.</summary>
 public sealed record TechTreeUnlock(int Level, string Id);
@@ -64,6 +68,7 @@ public sealed class TechTreeNode
     public IReadOnlyList<string> Prerequisites { get; set; } = Array.Empty<string>();
     public IReadOnlyList<TechTreeUnlockTarget> Unlocks { get; set; } = Array.Empty<TechTreeUnlockTarget>();
     public IReadOnlyList<string> Themes { get; init; } = Array.Empty<string>();
+    public IReadOnlyList<TechTreeEffect> Effects { get; init; } = Array.Empty<TechTreeEffect>();
 
     /// <summary>Cheapest cumulative RP at which this tech can start: 0 for a root, otherwise the
     /// minimum over parents of the parent's cumulative RP at the Unlocks level that opens this tech.</summary>
@@ -98,6 +103,7 @@ public sealed class TechTreeWarnings
     public IReadOnlyList<string> Orphans { get; init; } = Array.Empty<string>();
     public IReadOnlyList<string> NoComponentTechs { get; init; } = Array.Empty<string>();
     public IReadOnlyList<string> FailedCostFormulas { get; init; } = Array.Empty<string>();
+    public IReadOnlyList<string> NoKnownEffectTechs { get; init; } = Array.Empty<string>();
 }
 
 /// <summary>
@@ -225,6 +231,7 @@ public sealed class TechTreeGraph
                 CostFormula = spec.CostFormula ?? "",
                 MaxLevel = spec.MaxLevel,
                 Themes = spec.Themes ?? Array.Empty<string>(),
+                Effects = spec.Effects ?? Array.Empty<TechTreeEffect>(),
             };
         }
 
@@ -294,6 +301,7 @@ public sealed class TechTreeGraph
             Orphans = orphans,
             NoComponentTechs = noComponents,
             FailedCostFormulas = failedCosts,
+            NoKnownEffectTechs = nodes.Values.Where(n => n.Effects.Count == 0 && n.Unlocks.Count == 0).Select(n => n.Id).OrderBy(x => x, StringComparer.Ordinal).ToList(),
         };
 
         var ordered = nodes.Values

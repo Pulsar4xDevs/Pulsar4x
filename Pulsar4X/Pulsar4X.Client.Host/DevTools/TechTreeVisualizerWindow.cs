@@ -229,6 +229,7 @@ public sealed class TechTreeVisualizerWindow : UniquePulsarGuiWindow<TechTreeVis
         }
         WarningList("Orphans (" + warnings.Orphans.Count + ")", warnings.Orphans, FocusId);
         WarningList("Unlock no components (" + warnings.NoComponentTechs.Count + ")", warnings.NoComponentTechs, FocusId);
+        WarningList("No known effect (" + warnings.NoKnownEffectTechs.Count + ")", warnings.NoKnownEffectTechs, FocusId);
         WarningList("Cost formula failed (" + warnings.FailedCostFormulas.Count + ")", warnings.FailedCostFormulas, FocusId);
     }
 
@@ -397,6 +398,15 @@ public sealed class TechTreeVisualizerWindow : UniquePulsarGuiWindow<TechTreeVis
             string label = _graph.Find(id)?.Name ?? id;
             if (ImGui.Selectable(label + "###prereq-" + id))
                 FocusId(id);
+        }
+
+        ImGui.Separator();
+        ImGui.TextUnformatted("Affected templates & effects (" + node.Effects.Count + ")");
+        if (node.Effects.Count == 0)
+            ImGui.TextDisabled("None detected.");
+        foreach (var eff in node.Effects)
+        {
+            ImGui.TextWrapped($"[{eff.Source}] {eff.Target}: {eff.Summary}");
         }
 
         ImGui.Separator();
