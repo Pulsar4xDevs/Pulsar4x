@@ -23,6 +23,16 @@ namespace Pulsar4X.Colonies.Layout
 
         public const string RunwayRole = "runway";
 
+        /// <summary>
+        /// Ground kept between the colony's middle and a complex's anchor edge, metres, for the town core: the founding spaceport complex, placed
+        /// before anything else, stands at the colony's edge and the town grows on the other side of it.
+        /// </summary>
+        public const double TownCoreM = 250;
+
+        /// <summary>How many times, and how far each time, a complex that fits nowhere at the colony's edge is tried further out, metres.</summary>
+        public const int EdgeSteps = 4;
+        public const double EdgeStepM = 250;
+
         // ----- mod validation -----
 
         /// <summary>Every problem with the complexes of a store: a template id or kind matched by two members, or an envelope smaller than its declared maximum.</summary>
@@ -125,51 +135,73 @@ namespace Pulsar4X.Colonies.Layout
         static Site? BestSite(ColonyLayoutDB layout, FacilityComplexBlueprint.VariantBlueprint variant, bool allowMirror)
         {
             Site? best = null;
-            for (int h = 0; h < Headings; h++)
+            // At the edge past the town core first; only if nothing fits there, a step further out each time; last, on a site too small for
+            // that, against the colony's middle.
+            var tries = Enumerable.Range(0, EdgeSteps).Select(s => (Core: TownCoreM, Out: s * EdgeStepM)).Append((Core: 0.0, Out: 0.0));
+            foreach (var (core, further) in tries)
             {
-                double outward = 2 * Math.PI * h / Headings;
-                var dir = new Vec2(Math.Cos(outward), Math.Sin(outward));
-                // The colony's edge in that direction: the furthest corner of what is reserved already.
-                double edge = 0;
-                foreach (var plot in layout.Plots)
-                    foreach (var p in plot.Envelope.Corners())
-                        edge = Math.Max(edge, p.X * dir.X + p.Y * dir.Y + EdgeGapM);
-                foreach (var complex in layout.Complexes)
-                    foreach (var p in complex.ReservedBoundary.Concat(complex.GrowthCorridor?.Corners() ?? Array.Empty<Vec2>()))
-                        edge = Math.Max(edge, p.X * dir.X + p.Y * dir.Y + EdgeGapM);
-                foreach (bool mirrored in allowMirror ? new[] { false, true } : new[] { false })
+                for (int h = 0; h < Headings; h++)
                 {
-                    var transform = new ColonyTransform(dir * edge, outward - Math.PI / 2);
-                    if (!Clear(layout, variant, transform, mirrored, out double runwaySpread))
-                        continue;
-                    // Flattest runway first; then nearer the middle; ties go to the first tried.
-                    double score = runwaySpread * 1000 + edge / 1000;
-                    if (best == null || score < best.Value.Score - 1e-9)
-                        best = new Site(transform, mirrored, score);
+                    double outward = 2 * Math.PI * h / Headings;
+                    var dir = new Vec2(Math.Cos(outward), Math.Sin(outward));
+                    // The colony's edge in that direction: the furthest corner of what is reserved already, and at least past the town core.
+                    double edge = core;
+                    foreach (var plot in layout.Plots)
+                        foreach (var p in plot.Envelope.Corners())
+                            edge = Math.Max(edge, p.X * dir.X + p.Y * dir.Y + EdgeGapM);
+                    foreach (var complex in layout.Complexes)
+                        foreach (var p in complex.ReservedBoundary.Concat(complex.GrowthCorridor?.Corners() ?? Array.Empty<Vec2>()))
+                            edge = Math.Max(edge, p.X * dir.X + p.Y * dir.Y + EdgeGapM);
+                    edge += further;
+                    foreach (bool mirrored in allowMirror ? new[] { false, true } : new[] { false })
+                    {
+                        var transform = new ColonyTransform(dir * edge, outward - Math.PI / 2);
+                        if (!Clear(layout, variant, transform, mirrored, out double runwaySpread, out int graded))
+                            continue;
+                        // Ground that needs no earthworks first, then the flattest runway, then nearer the middle; ties go to the first tried.
+                        double score = graded * 10 + runwaySpread * 1000 + edge / 1000;
+                        if (best == null || score < best.Value.Score - 1e-9)
+                            best = new Site(transform, mirrored, score);
+                    }
                 }
+                if (best != null)
+                    return best;
             }
-            return best;
+            return null;
         }
 
-        static bool Clear(ColonyLayoutDB layout, FacilityComplexBlueprint.VariantBlueprint variant, ColonyTransform t, bool mirrored, out double runwaySpread)
+        /// <summary>
+        /// Whether ground takes a runway or a member's pad: as it is, or with earthworks where only its slope is too much and the natural fall
+        /// across it is at most <see cref="ColonyTerrain.EarthworksSlopeLimit"/>; <see cref="Commit"/> then grades it flat.
+        /// </summary>
+        static bool Workable(FootprintCheck check)
+            => check.Fits || check.Problem == FootprintProblem.TooSteep && check.SpreadSlope <= ColonyTerrain.EarthworksSlopeLimit + 1e-9;
+
+        static bool Clear(ColonyLayoutDB layout, FacilityComplexBlueprint.VariantBlueprint variant, ColonyTransform t, bool mirrored, out double runwaySpread, out int graded)
         {
             runwaySpread = 0;
             var terrain = layout.Terrain;
             var shapes = new List<Vec2[]>();
+            graded = 0;
             foreach (var member in variant.Members)
                 foreach (var e in member.Envelopes)
                 {
                     var rect = ToColony(t, mirrored, e.X, e.Y, e.Length, e.Width);
-                    if (!terrain.Check(rect, member.SlopeLimit).Fits)
+                    var fit = terrain.Check(rect, member.SlopeLimit);
+                    if (!Workable(fit))
                         return false;
+                    if (!fit.Fits)
+                        graded++;
                     shapes.Add(rect.Corners());
                 }
             if (variant.Runway is { } r)
             {
                 var runway = ToColony(t, mirrored, r.X, r.Y, r.MaxLength, r.MaxWidth);
                 var check = terrain.Check(runway, r.SlopeLimit);
-                if (!check.Fits)
+                if (!Workable(check))
                     return false;
+                if (!check.Fits)
+                    graded++;
                 runwaySpread = check.SpreadSlope;
                 shapes.Add(runway.Corners());
                 foreach (var zone in Approaches(t, mirrored, r))
@@ -221,7 +253,7 @@ namespace Pulsar4X.Colonies.Layout
         static RotatedRect ToColony(ColonyTransform t, bool mirrored, double x, double y, double length, double width)
             => new(Point(t, mirrored, x, y), length, width, t.HeadingRad);
 
-        static Vec2 Outward(ColonyTransform t) => new(-Math.Sin(t.HeadingRad), Math.Cos(t.HeadingRad));
+        internal static Vec2 Outward(ColonyTransform t) => new(-Math.Sin(t.HeadingRad), Math.Cos(t.HeadingRad));
 
         /// <summary>The two approach zones past the ends of the longest runway, widening outward.</summary>
         static List<Vec2[]> Approaches(ColonyTransform t, bool mirrored, FacilityComplexBlueprint.RunwayBlueprint r)
@@ -253,17 +285,23 @@ namespace Pulsar4X.Colonies.Layout
             foreach (var member in variant.Members)
                 foreach (var e in member.Envelopes)
                 {
+                    var envelope = ToColony(t, mirrored, e.X, e.Y, e.Length, e.Width);
                     layout.Plots.Add(new ColonyPlot
                     {
-                        Id = $"{id}-plot-{n++}", Status = PlotStatus.Reserved, Role = member.Role, ComplexId = id,
-                        Envelope = ToColony(t, mirrored, e.X, e.Y, e.Length, e.Width),
+                        Id = $"{id}-plot-{n++}", Status = PlotStatus.Reserved, Role = member.Role, ComplexId = id, Envelope = envelope,
                     });
+                    // Too steep as it is, but within the earthworks limit (BestSite): its pad is graded flat now, in the saved heights.
+                    if (layout.Terrain.Check(envelope, member.SlopeLimit).Problem == FootprintProblem.TooSteep)
+                        layout.Terrain.Grade(envelope);
                     Extent(e.X, e.Length, e.Y, e.Width);
                 }
             if (variant.Runway is { } r)
             {
                 var runway = ToColony(t, mirrored, r.X, r.Y, r.MaxLength, r.MaxWidth);
                 layout.Plots.Add(new ColonyPlot { Id = $"{id}-runway", Status = PlotStatus.Reserved, Role = RunwayRole, ComplexId = id, Envelope = runway });
+                // Likewise the runway.
+                if (layout.Terrain.Check(runway, r.SlopeLimit).Problem == FootprintProblem.TooSteep)
+                    layout.Terrain.Grade(runway);
                 Extent(r.X, r.MaxLength, r.Y, r.MaxWidth);
                 int z = 0;
                 foreach (var zone in Approaches(t, mirrored, r))

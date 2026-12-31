@@ -147,6 +147,12 @@ namespace Pulsar4X.Colonies.Layout
         /// <summary>One more with each change to the layout.</summary>
         [JsonProperty] public int LayoutRevision { get; set; }
 
+        /// <summary>
+        /// Attached when the colony was founded (<see cref="ColonyLayouts.Found"/>) but not made yet: no terrain, complexes or plots. The first
+        /// read through <see cref="ColonyLayouts.Saved"/> or <see cref="ColonyLayouts.Ensure"/> makes it, so founding and game start stay cheap.
+        /// </summary>
+        [JsonProperty] public bool Pending { get; set; }
+
         /// <summary>One more with each allocation; seeds variation and new ids.</summary>
         [JsonProperty] public long AllocationCounter { get; set; }
 
@@ -168,6 +174,7 @@ namespace Pulsar4X.Colonies.Layout
         {
             GeneratorVersion = db.GeneratorVersion;
             LayoutRevision = db.LayoutRevision;
+            Pending = db.Pending;
             AllocationCounter = db.AllocationCounter;
             Terrain = db.Terrain;
             Complexes = db.Complexes.Select(c => c.Clone()).ToList();

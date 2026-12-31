@@ -150,8 +150,14 @@ public class ColonyLayoutAssaultTests
         var rules = game.GroundCombat.Rules.Clash!;
         var colony = Colony(game, "Earth HQ");
         var body = colony.Blob<ColonyInfoDB>().PlanetEntity;
+        // Game start attaches the layout pending (made on first use); a colony without one has its battle ground made as before.
+        Assert.That(colony.Blob<ColonyLayoutDB>().Pending, Is.True, "game start attaches a pending layout");
+        var stub = colony.Blob<ColonyLayoutDB>();
+        colony.RemoveDataBlob<ColonyLayoutDB>();
         Assert.That(BattleTerrain.AtColony(colony, Pulsar4X.Galaxy.BodySurfaces.SurfaceFor(body), rules), Is.Null, "without a saved layout it is made as before");
+        colony.SetDataBlob(stub);
         var saved = ColonyLayouts.Ensure(colony)!;
+        Assert.That(saved, Is.SameAs(stub), "the pending layout is made in place");
         var ground = saved.Terrain;
         Assert.That(ground.IsFlat, Is.False);
         var battle = BattleTerrain.AtColony(colony, Pulsar4X.Galaxy.BodySurfaces.SurfaceFor(body), rules)!;

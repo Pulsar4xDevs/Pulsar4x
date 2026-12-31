@@ -20,7 +20,8 @@ namespace Pulsar4X.Tests;
 /// <summary>
 /// Item 64 round 3, slice 5: pictures of the saved colony layout (<see cref="ColonyLayoutDB"/>) on its saved terrain (<see cref="ColonyTerrain"/>),
 /// for looking at. Contours and steep ground, water in blue, turned lots coloured by kind, curved roads in grey, bridges in pale stone and the
-/// reserved complex, corridor and approach outlines faint. Explicit: it checks nothing.
+/// reserved complex, corridor and approach outlines faint, earthworks-graded pads pale with a brown embankment, the colony's middle a yellow
+/// dot. The terrain is as generated, not softened. Written to <c>ITEM64_PREVIEW_DIR</c> (default /tmp). Explicit: it checks nothing.
 /// </summary>
 [TestFixture, Explicit]
 public class ColonyLayoutPreviews
@@ -28,7 +29,7 @@ public class ColonyLayoutPreviews
     const int Width = 1600, Height = 1100;
 
     [Test]
-    public void WriteV3Previews()
+    public void WriteV4Previews()
     {
         var created = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.WarpTechStart", 12345);
         var game = created.Game;
@@ -50,24 +51,17 @@ public class ColonyLayoutPreviews
         // Sites near the colony's own, scored for each picture.
         var sites = new List<(double Lat, double Lon, ColonyTerrain Terrain)>();
         double lat0 = info.SiteLatitudeDeg ?? 0, lon0 = info.SiteLongitudeDeg ?? 0;
-        // Only sites where the founding Spaceport Complex fits, as a colony would be founded.
-        for (int i = 0; i < 60 && sites.Count < 24; i++)
+        // Only sites where the founding Spaceport Complex fits, as a colony would be founded: the generated relief as it is, earthworks
+        // grading the runway and pads where the natural fall is at most 0.08.
+        for (int i = 0; i < 60 && sites.Count < 12; i++)
         {
             double lat = Math.Clamp(lat0 + (i % 6 - 2.5) * 4, -60, 60), lon = lon0 + (i / 6 - 4.5) * 7;
             var generated = ColonyTerrain.Generate(surface, lat, lon, rules);
-            // The founding complex rarely fits the generated relief (its runway wants every 50 m cell under 0.03 at the site itself), so
-            // the pictures soften the heights by the least that lets it fit, keeping the generated water, rivers, roads and ground.
-            foreach (double relief in new[] { 1, 0.5, 0.3, 0.2, 0.1 })
-            {
-                var terrain = relief == 1 ? generated : Softened(generated, relief);
-                string? why = ColonyComplexes.ReserveAtFounding(new ColonyLayoutDB(terrain), game.StartingGameData);
-                TestContext.Out.WriteLine($"site {lat:0.0}, {lon:0.0} relief x{relief}: {terrain.Rivers.Count} rivers, wet {terrain.Water.Count(w => w != TerrainWater.None) / (double)terrain.Water.Count:P0}: {why ?? "founding complex fits"}");
-                if (why == null)
-                {
-                    sites.Add((lat, lon, terrain));
-                    break;
-                }
-            }
+            // A trial on a copy: reserving grades the terrain it is given.
+            string? why = ColonyComplexes.ReserveAtFounding(new ColonyLayoutDB(Copy(generated)), game.StartingGameData);
+            TestContext.Out.WriteLine($"site {lat:0.0}, {lon:0.0}: {generated.Rivers.Count} rivers, wet {generated.Water.Count(w => w != TerrainWater.None) / (double)generated.Water.Count:P0}: {why ?? "founding complex fits"}");
+            if (why == null)
+                sites.Add((lat, lon, generated));
         }
         Assert.That(sites, Is.Not.Empty, "no site fits a founding complex");
         static double WetShare(ColonyTerrain t) => t.Water.Count(w => w != TerrainWater.None) / (double)t.Water.Count;
@@ -89,19 +83,15 @@ public class ColonyLayoutPreviews
         Write("constrained", colony, tight.Terrain, inner.Concat(others.Take(24)).ToList());
     }
 
-    /// <summary>The same ground with its heights scaled by <paramref name="relief"/> about their lowest; everything else as generated.</summary>
-    static ColonyTerrain Softened(ColonyTerrain t, double relief)
-    {
-        double low = t.HeightsM.Min();
-        var heights = t.HeightsM.Select(h => (float)(low + (h - low) * relief)).ToArray();
-        return new ColonyTerrain(t.Source, t.Frame, t.CellM, t.Columns, t.Rows, heights, t.Ground.ToArray(), t.Water.ToArray(), t.Ways.ToArray(),
+    /// <summary>The same ground as generated, in arrays of its own, for each picture to grade its own copy.</summary>
+    static ColonyTerrain Copy(ColonyTerrain t)
+        => new(t.Source, t.Frame, t.CellM, t.Columns, t.Rows, t.HeightsM.ToArray(), t.Ground.ToArray(), t.Water.ToArray(), t.Ways.ToArray(),
             t.Rivers, t.RegionalRoads);
-    }
 
     static void Write(string name, Entity colony, ColonyTerrain terrain, List<ComponentInstance> facilities)
     {
         var data = colony.Manager!.Game!.StartingGameData;
-        var layout = new ColonyLayoutDB(terrain);
+        var layout = new ColonyLayoutDB(Copy(terrain));
         ColonyComplexes.ReserveAtFounding(layout, data);
         ColonyPlacement.RerouteRegionalRoads(layout);
         int refused = 0;
@@ -112,7 +102,9 @@ public class ColonyLayoutPreviews
                 refused++;
                 TestContext.Out.WriteLine($"{name}: {facility.Design.Name} refused: {reason}");
             }
-        string path = $"/tmp/item64-v3-{name}.png";
+        string dir = Environment.GetEnvironmentVariable("ITEM64_PREVIEW_DIR") ?? "/tmp";
+        Directory.CreateDirectory(dir);
+        string path = Path.Combine(dir, $"item64-v4-{name}.png");
         TestContext.Out.WriteLine($"{path}: {terrain.Source}, {terrain.Rivers.Count} rivers, {layout.Plots.Count} plots ({layout.Plots.Count(p => p.Status == PlotStatus.Built)} built, "
             + $"{refused} refused), {layout.Roads.Count} roads, {layout.Roads.Sum(r => r.Bridges.Count)} bridges, complexes {string.Join(", ", layout.Complexes.Select(c => c.Variant))}");
         var canvas = new Canvas(Width, Height);
@@ -216,6 +208,14 @@ public class ColonyLayoutPreviews
             }
         }
 
+        // Earthworks: each graded pad level and pale, with a brown cut-and-fill embankment round it.
+        foreach (var graded in terrain.Graded)
+        {
+            var pad = graded.Pad.Expanded(terrain.CellM / 2).Corners().Select(Px).ToList();
+            canvas.Fill(pad, (205, 190, 150), 0.55);
+            canvas.Outline(pad, 3, (130, 95, 55), 0.85);
+        }
+
         // Plots: the shared runway, reserved member slots faint, built lots filled by kind at their saved angles.
         foreach (var plot in layout.Plots.OrderBy(p => p.Role == ColonyComplexes.RunwayRole ? 0 : 1))
         {
@@ -252,6 +252,10 @@ public class ColonyLayoutPreviews
                 var to = Px(pad.PositionM + new Vec2(Math.Cos(pad.DownrangeRad), Math.Sin(pad.DownrangeRad)) * (60 / Math.Max(scale, 0.05) * scale + 40));
                 canvas.Line(new List<(double, double)> { at, to }, 1.5, (250, 250, 250), 0.7);
             }
+
+        // The colony's middle (the site), so the edge placement reads.
+        canvas.Disc(Px(new Vec2(0, 0)), 6, (20, 20, 20), 1);
+        canvas.Disc(Px(new Vec2(0, 0)), 3, (250, 230, 60), 1);
 
         // A scale bar of 500 m.
         double bar = 500 * scale;

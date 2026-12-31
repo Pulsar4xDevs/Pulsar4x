@@ -39,21 +39,48 @@ namespace Pulsar4X.Colonies.Layout
             }
         }
 
-        /// <summary>The colony's saved layout, attached and filled the first time it is asked for. Null for an orbital station or a non-colony.</summary>
+        /// <summary>
+        /// Founding a surface colony attaches its layout as a pending stub (<see cref="ColonyLayoutDB.Pending"/>): the terrain, the founding
+        /// complexes and the plots are made on first use, not here, so founding and game start do not generate the terrain map.
+        /// </summary>
+        public static void Found(Entity colony)
+        {
+            if (colony.HasDataBlob<ColonyLayoutDB>() || !colony.HasDataBlob<ColonyInfoDB>() || Pulsar4X.Ships.Stations.IsStation(colony))
+                return;
+            colony.SetDataBlob(new ColonyLayoutDB { Pending = true });
+        }
+
+        /// <summary>The colony's saved layout, made now if founding left it pending. Null when none is attached; attaches none.</summary>
+        public static ColonyLayoutDB? Saved(Entity colony)
+        {
+            if (!colony.TryGetDataBlob<ColonyLayoutDB>(out var layout))
+                return null;
+            return layout.Pending ? Ensure(colony) : layout;
+        }
+
+        /// <summary>The colony's saved layout if it is made; null when none is attached or founding's is still pending. Makes nothing.</summary>
+        public static ColonyLayoutDB? Made(Entity colony)
+            => colony.TryGetDataBlob<ColonyLayoutDB>(out var layout) && !layout.Pending ? layout : null;
+
+        /// <summary>The colony's saved layout, attached (or made from its pending stub) and filled the first time it is asked for. Null for an orbital station or a non-colony.</summary>
         public static ColonyLayoutDB? Ensure(Entity colony)
         {
-            if (colony.TryGetDataBlob<ColonyLayoutDB>(out var existing))
+            colony.TryGetDataBlob<ColonyLayoutDB>(out var existing);
+            if (existing is { Pending: false })
                 return existing;
             if (!colony.HasDataBlob<ColonyInfoDB>())
                 return null;
             var terrain = ColonyTerrain.For(colony);
             if (terrain == null)
                 return null;
-            var layout = new ColonyLayoutDB(terrain);
+            var layout = existing ?? new ColonyLayoutDB();
+            layout.Terrain = terrain;
+            layout.Pending = false;
             if (colony.Manager?.Game?.StartingGameData is { } data)
                 ColonyComplexes.ReserveAtFounding(layout, data);
             ColonyPlacement.RerouteRegionalRoads(layout);
-            colony.SetDataBlob(layout);
+            if (existing == null)
+                colony.SetDataBlob(layout);
             if (colony.TryGetDataBlob<ComponentInstancesDB>(out var instances))
                 foreach (var (_, list) in instances.ComponentsByDesign)
                     foreach (var instance in list.ToList())
@@ -64,7 +91,8 @@ namespace Pulsar4X.Colonies.Layout
         /// <summary>An installation was added to a colony with a saved layout: its plot, as a built one.</summary>
         public static void Installed(Entity colony, ComponentInstance instance)
         {
-            if (_held > 0 || !colony.TryGetDataBlob<ColonyLayoutDB>(out var layout))
+            // A pending layout places every installation when it is made.
+            if (_held > 0 || !colony.TryGetDataBlob<ColonyLayoutDB>(out var layout) || layout.Pending)
                 return;
             Place(colony, layout, instance, true, out _);
         }
@@ -72,7 +100,7 @@ namespace Pulsar4X.Colonies.Layout
         /// <summary>An installation was removed: its plot is freed, kept for a later facility that fits.</summary>
         public static void Removed(Entity colony, ComponentInstance instance)
         {
-            if (_held > 0 || !colony.TryGetDataBlob<ColonyLayoutDB>(out var layout))
+            if (_held > 0 || !colony.TryGetDataBlob<ColonyLayoutDB>(out var layout) || layout.Pending)
                 return;
             ColonyComplexes.Remove(layout, instance.UniqueID);
             ColonyPlacement.Free(layout, instance.UniqueID);

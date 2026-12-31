@@ -33,6 +33,10 @@ namespace Pulsar4X.Colonies.Layout
             }
             foreach (var zone in layout.ClearanceZones)
                 outlines.Add(new ColonyOutlineView(zone.Id, zone.Kind.ToString(), Ps(zone.Polygon)));
+            // Earthworks: each runway or pad graded flat, as far as its graded cells reach.
+            int g = 0;
+            foreach (var graded in layout.Terrain.Graded)
+                outlines.Add(new ColonyOutlineView($"graded-{g++}", "Graded", Ps(graded.Pad.Expanded(layout.Terrain.CellM / 2).Corners())));
             var pads = layout.Complexes.SelectMany(c => c.LaunchPads.Select(p => new ColonyLaunchPadView(c.Id, P(p.PositionM), p.DownrangeRad))).ToList();
             return new ColonySavedLayoutView(layout.LayoutRevision, plots, roads, rivers, outlines) { LaunchPads = pads };
         }
