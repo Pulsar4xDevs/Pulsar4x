@@ -166,6 +166,7 @@ namespace Pulsar4X.Colonies.Layout
 
             readonly ColonyLayoutDB _layout;
             readonly List<IReadOnlyList<Vec2>> _shapes = new();
+            readonly List<(double MinX, double MinY, double MaxX, double MaxY)> _boxes = new();
             readonly List<(Vec2 A, Vec2 B, double HalfWidth, ColonyLayoutRoad Road)> _pieces = new();
             readonly Dictionary<(int, int), List<int>> _shapeBuckets = new(), _pieceBuckets = new();
             int[] _seen = Array.Empty<int>();
@@ -198,7 +199,8 @@ namespace Pulsar4X.Colonies.Layout
             public void Add(IReadOnlyList<Vec2> shape)
             {
                 _shapes.Add(shape);
-                Bucket(_shapeBuckets, _shapes.Count - 1, Box(shape, 0));
+                _boxes.Add(Box(shape, 0));
+                Bucket(_shapeBuckets, _shapes.Count - 1, _boxes[^1]);
                 Seen();
                 Take(shape);
             }
@@ -296,8 +298,10 @@ namespace Pulsar4X.Colonies.Layout
             /// <summary>Whether a shape shares no ground with any plot, reserved boundary, growth corridor or clearance zone (as <see cref="ColonyComplexes.IsFree"/>).</summary>
             public bool Free(IReadOnlyList<Vec2> shape)
             {
-                foreach (int i in Near(_shapeBuckets, Box(shape, 0)).ToList())
-                    if (ColonyGeometry.PolygonsOverlap(shape, _shapes[i]))
+                var box = Box(shape, 0);
+                foreach (int i in Near(_shapeBuckets, box))
+                    if (_boxes[i].MinX <= box.MaxX && _boxes[i].MaxX >= box.MinX && _boxes[i].MinY <= box.MaxY && _boxes[i].MaxY >= box.MinY
+                        && ColonyGeometry.PolygonsOverlap(shape, _shapes[i]))
                         return false;
                 return true;
             }
@@ -305,7 +309,7 @@ namespace Pulsar4X.Colonies.Layout
             /// <summary>Whether any road, other than <paramref name="off"/>, runs into a shape.</summary>
             public bool Crossed(IReadOnlyList<Vec2> shape, ColonyLayoutRoad? off = null)
             {
-                foreach (int i in Near(_pieceBuckets, Box(shape, 0)).ToList())
+                foreach (int i in Near(_pieceBuckets, Box(shape, 0)))
                     if (_pieces[i].Road != off && ColonyGeometry.SegmentHitsPolygon(_pieces[i].A, _pieces[i].B, shape))
                         return true;
                 return false;
@@ -318,9 +322,11 @@ namespace Pulsar4X.Colonies.Layout
                 fall = 0;
                 if (Taken(rect) || !Free(rect.Expanded(LotGapM).Corners()))
                     return false;
-                var reach = rect.Expanded(LotGapM);
-                foreach (int i in Near(_pieceBuckets, Box(reach.Corners(), 0)).ToList())
-                    if (ColonyGeometry.SegmentHitsPolygon(_pieces[i].A, _pieces[i].B, rect.Expanded(ColonyTown.VergeM - 0.01 + _pieces[i].HalfWidth).Corners()))
+                var box = Box(rect.Expanded(LotGapM).Corners(), 0);
+                foreach (int i in Near(_pieceBuckets, box))
+                    if (Math.Min(_pieces[i].A.X, _pieces[i].B.X) <= box.MaxX + _pieces[i].HalfWidth && Math.Max(_pieces[i].A.X, _pieces[i].B.X) >= box.MinX - _pieces[i].HalfWidth
+                        && Math.Min(_pieces[i].A.Y, _pieces[i].B.Y) <= box.MaxY + _pieces[i].HalfWidth && Math.Max(_pieces[i].A.Y, _pieces[i].B.Y) >= box.MinY - _pieces[i].HalfWidth
+                        && ColonyGeometry.SegmentHitsPolygon(_pieces[i].A, _pieces[i].B, rect.Expanded(ColonyTown.VergeM - 0.01 + _pieces[i].HalfWidth).Corners()))
                         return false;
                 var check = _layout.Terrain.Check(rect, ColonyTerrain.BuildingSlopeLimit);
                 fall = check.SpreadSlope * Math.Max(rect.Length, rect.Width);
