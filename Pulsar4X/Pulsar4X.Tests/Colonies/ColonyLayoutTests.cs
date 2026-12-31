@@ -84,8 +84,10 @@ public class ColonyLayoutTests
     }
 
     [Test]
-    public void Shipyard_StandsNextToTheSpaceport_OnTheSameShelf()
+    public void Shipyards_AreListedRightAfterTheSpaceport()
     {
+        // Where a shipyard stands beside the spaceport is the spaceport complex's rule now (ColonyComplexTests); the hard-coded yard lane is
+        // retired. The listing order stays, as ShipBuildScene.YardOf still reads it until slice 5 moves launches to stored positions.
         var layout = Layout();
         var spaceport = layout.Lots.SingleOrDefault(l => l.Kind == "spaceport");
         var yards = layout.Lots.Where(l => l != spaceport && ColonyLayoutBuilder.IsShipyard(l.Design)).ToList();
@@ -95,9 +97,6 @@ public class ColonyLayoutTests
         int at = layout.Lots.ToList().IndexOf(spaceport!);
         for (int k = 0; k < yards.Count; k++)
             Assert.That(layout.Lots[at + 1 + k], Is.SameAs(yards[k]), "shipyards follow the spaceport");
-        var first = yards[0];
-        Assert.That(first.RectM.MinY, Is.EqualTo(spaceport!.RectM.MinY).Within(1e-6), "same shelf");
-        Assert.That(first.RectM.MinX - spaceport.RectM.MaxX, Is.EqualTo(layout.RoadM).Within(1e-6), "one road apart");
     }
 
     [Test]

@@ -199,8 +199,12 @@ public static class FacilityUpgrade
         }
 
         // Mount first so a shared blob such as the construction queue never drops to empty mid-swap.
-        colony.AddComponent(fresh);
-        colony.RemoveComponent(old);
+        // The plot passes from the old instance to the new one below, so the layout does not see this add and remove.
+        using (ColonyLayouts.Hold())
+        {
+            colony.AddComponent(fresh);
+            colony.RemoveComponent(old);
+        }
 
         var added = new List<(ICargoable Item, long Units)>();
         bool ok = industry.ProductionLines.TryGetValue(fresh.UniqueID, out var newLine);
@@ -228,8 +232,11 @@ public static class FacilityUpgrade
         {
             foreach (var (item, units) in added)
                 storage.RemoveCargoByUnit(item, units);
-            colony.RemoveComponent(fresh);
-            colony.AddComponent(old);
+            using (ColonyLayouts.Hold())
+            {
+                colony.RemoveComponent(fresh);
+                colony.AddComponent(old);
+            }
             industry.ProductionLines[lineId] = oldLine;
             if (job.Instance != null)
                 storage.AddCargoByUnit(job.Instance, 1);

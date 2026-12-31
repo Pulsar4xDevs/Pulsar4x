@@ -13,10 +13,11 @@ namespace Pulsar4X.Colonies.Layout
     /// A colony's installations laid out on the ground, top-down, metres: +X east, +Y north, the spaceport's centre at the
     /// origin. <see cref="LengthM"/> by <see cref="WidthM"/> is the frame about the origin that holds every lot and road.
     /// One <see cref="ColonyLot"/> per installed design, each a grid of cells at the facility's own footprint.
-    /// <see cref="Roads"/> reach every lot; <see cref="RiverM"/> is the river through the colony, if there is one.
+    /// <see cref="Roads"/> reach every lot. Rivers, lakes and the rest of the ground come from the colony's saved terrain
+    /// (<see cref="ColonyLayoutDB.Terrain"/>), not from this layout.
     /// </summary>
     public sealed record ColonyLayout(double LengthM, double WidthM, IReadOnlyList<ColonyLot> Lots, double RoadM = ColonyLayoutBuilder.MinRoadM,
-        IReadOnlyList<ColonyRoad>? Roads = null, RectM? RiverM = null)
+        IReadOnlyList<ColonyRoad>? Roads = null)
     {
         /// <summary>The lot holding <paramref name="slotId"/>, or null.</summary>
         public ColonyLot? LotOf(string slotId) => Lots.FirstOrDefault(l => l.Cells.Any(c => c.SlotIds.Contains(slotId)));
@@ -44,14 +45,8 @@ namespace Pulsar4X.Colonies.Layout
     /// <summary>One drawn copy of a facility at <see cref="RectM"/> (unturned), standing for the installations in <see cref="SlotIds"/>.</summary>
     public sealed record ColonyLayoutCell(RectM RectM, IReadOnlyList<string> SlotIds);
 
-    /// <summary>A piece of road, axis-aligned; <see cref="Bridge"/> where it crosses the river.</summary>
+    /// <summary>A piece of road, axis-aligned; <see cref="Bridge"/> where it crosses water.</summary>
     public sealed record ColonyRoad(RectM RectM, bool Bridge);
-
-    /// <summary>
-    /// A river running south to north through the colony, its west bank <see cref="FromWestM"/> east of the spaceport's centre
-    /// (negative: west of it). A river that would run through the spaceport goes east of the spaceport instead.
-    /// </summary>
-    public sealed record ColonyRiver(double FromWestM, double WidthM);
 
     /// <summary>
     /// Lays out a colony's installed components (see <see cref="ColonyLayout"/>). Pure and deterministic: the same installations
@@ -72,8 +67,7 @@ namespace Pulsar4X.Colonies.Layout
         /// <summary>Road width as a share of the square root of the lots' total area.</summary>
         public const double RoadShare = 0.02;
 
-        /// <param name="river">A river through the colony, or null: the lots keep out of it and the roads cross it on bridges.</param>
-        public static ColonyLayout Build(ComponentInstancesDB instances, ModDataStore? data, ColonyRiver? river = null)
+        public static ColonyLayout Build(ComponentInstancesDB instances, ModDataStore? data)
         {
             var drafts = new List<Draft>();
             foreach (var (designId, list) in instances.ComponentsByDesign)
@@ -110,18 +104,18 @@ namespace Pulsar4X.Colonies.Layout
             }
             if (drafts.Count == 0)
                 return new ColonyLayout(0, 0, Array.Empty<ColonyLot>());
-            return Grow(drafts, river);
+            return Grow(drafts);
         }
 
         /// <summary>
         /// Grows the colony out from the spaceport at the origin, one lot at a time in the order the designs were installed
         /// (<see cref="ComponentInstancesDB.ComponentsByDesign"/>), so a design installed later never moves a lot laid before it.
         /// Each lot takes the first free place on rings around the spaceport, starting at a bearing seeded by its design id, with
-        /// a seeded extra gap; a road then branches to it from the nearest road. Shipyards go east of the spaceport in a chain
-        /// along its south edge, in a lane the other lots keep out of. Road width is fixed by the first lots' area (see
-        /// <see cref="RoadShare"/>) and so is the same for every lot laid with it.
+        /// a seeded extra gap; a road then branches to it from the nearest road. Shipyards take their place like any other lot; where
+        /// they stand in the spaceport complex is the saved layout's (<see cref="ColonyComplexes"/>). Road width is fixed by the first
+        /// lots' area (see <see cref="RoadShare"/>) and so is the same for every lot laid with it.
         /// </summary>
-        static ColonyLayout Grow(List<Draft> drafts, ColonyRiver? river)
+        static ColonyLayout Grow(List<Draft> drafts)
         {
             var spaceport = drafts.FirstOrDefault(d => d.Kind == "spaceport") ?? drafts[0];
             bool hasSpaceport = spaceport.Kind == "spaceport";
@@ -131,32 +125,16 @@ namespace Pulsar4X.Colonies.Layout
             double road = Math.Max(MinRoadM, RoadShare * 5 * Math.Sqrt(spaceport.LengthM * spaceport.WidthM));
 
             var spaceRect = new RectM(0, 0, spaceport.LengthM, spaceport.WidthM);
-            double riverWest = 0, riverEast = 0;
-            if (river != null)
-            {
-                riverWest = river.FromWestM;
-                if (riverWest < spaceRect.MaxX + road && riverWest + river.WidthM > spaceRect.MinX - road)
-                    riverWest = spaceRect.MaxX + road;
-                riverEast = riverWest + river.WidthM;
-            }
-            var yardLane = RectM.FromMinMax(spaceRect.MaxX, spaceRect.MinY - road, spaceRect.MaxX + 4 * spaceRect.Length + 2 * road,
-                spaceRect.MinY + 2 * spaceRect.Width);
 
             var placed = new Dictionary<Draft, RectM>();
             var lotRects = new List<RectM>();
             var legs = new List<(Vec2 A, Vec2 B)>();
             var legRects = new List<RectM>();
 
-            bool InRiver(RectM r, double margin) => river != null && r.MaxX > riverWest - margin && r.MinX < riverEast + margin;
-
-            // Clear of the river, the other lots by the clearance, the roads by half a road, and (but for a shipyard) the yard lane.
-            bool Free(RectM r, double clearance, bool yard)
+            // Clear of the other lots by the clearance, and of the roads by half a road.
+            bool Free(RectM r, double clearance)
             {
-                if (InRiver(r, road))
-                    return false;
                 var grown = r.Expanded(clearance);
-                if (!yard && grown.OverlapArea(yardLane) > 0)
-                    return false;
                 foreach (var other in lotRects)
                     if (grown.OverlapArea(other) > 0)
                         return false;
@@ -170,23 +148,18 @@ namespace Pulsar4X.Colonies.Layout
             RectM LegRect(Vec2 a, Vec2 b) => RectM.FromMinMax(Math.Min(a.X, b.X) - road / 2, Math.Min(a.Y, b.Y) - road / 2,
                 Math.Max(a.X, b.X) + road / 2, Math.Max(a.Y, b.Y) + road / 2);
 
-            bool LegClear(RectM leg, RectM own, bool yard)
+            bool LegClear(RectM leg, RectM own)
             {
                 if (leg.OverlapArea(own) > 1e-9)
-                    return false;
-                if (!yard && leg.OverlapArea(yardLane) > 1e-9)
                     return false;
                 foreach (var other in lotRects)
                     if (leg.OverlapArea(other) > 1e-9)
                         return false;
-                // A road meets the river only to cross it, east to west, from dry bank to dry bank.
-                if (river != null && leg.MaxX > riverWest && leg.MinX < riverEast)
-                    return leg.Width <= road + 1e-9 && leg.MinX < riverWest - road / 2 && leg.MaxX > riverEast + road / 2;
                 return true;
             }
 
             // The shortest road from the lot to the roads laid so far: out from the middle of one of its sides, then one turn.
-            List<(Vec2 A, Vec2 B)>? Route(RectM r, bool yard)
+            List<(Vec2 A, Vec2 B)>? Route(RectM r)
             {
                 var c = r.Centre;
                 var starts = new[]
@@ -218,7 +191,7 @@ namespace Pulsar4X.Colonies.Layout
                         var path = new List<(Vec2 A, Vec2 B)> { (s, turn) };
                         if (Math.Abs(t.X - turn.X) + Math.Abs(t.Y - turn.Y) > 1e-9)
                             path.Add((turn, t));
-                        if (path.All(p => LegClear(LegRect(p.A, p.B), r, yard)))
+                        if (path.All(p => LegClear(LegRect(p.A, p.B), r)))
                         {
                             best = path;
                             bestCost = cost;
@@ -239,34 +212,12 @@ namespace Pulsar4X.Colonies.Layout
                 }
             }
 
-            // The spaceport at the origin, with its gate road running north as far again as the spaceport is wide, so the
-            // shipyards beside it reach it from their north side.
+            // The spaceport at the origin, with its gate road running north as far again as the spaceport is wide.
             var gate = new Vec2(0, spaceRect.MaxY + road / 2);
             Lay(spaceport, spaceRect, new List<(Vec2 A, Vec2 B)> { (gate, new Vec2(0, gate.Y + spaceRect.Width + 2 * road)) });
 
-            double yardX = spaceRect.MaxX + road;
             foreach (var d in order.Skip(1))
             {
-                if (hasSpaceport && IsShipyard(d.Design))
-                {
-                    // East of the spaceport and the shipyards before it, along the spaceport's south edge.
-                    for (int tries = 0; tries < 400 && !placed.ContainsKey(d); tries++, yardX += road)
-                    {
-                        var r = RectM.FromMinMax(yardX, spaceRect.MinY, yardX + d.LengthM, spaceRect.MinY + d.WidthM);
-                        if (InRiver(r, road))
-                        {
-                            yardX = riverEast + road;
-                            r = RectM.FromMinMax(yardX, spaceRect.MinY, yardX + d.LengthM, spaceRect.MinY + d.WidthM);
-                        }
-                        if (!Free(r, road - 1e-9, true) || Route(r, true) is not { } path)
-                            continue;
-                        Lay(d, r, path);
-                        yardX = r.MaxX;
-                    }
-                    if (placed.ContainsKey(d))
-                        continue;
-                }
-
                 double clearance = road * (1.5 + 3 * SeedShare(d.DesignId + "#gap"));
                 double step = Math.Max(2 * road, 0.35 * Math.Sqrt(d.LengthM * d.WidthM));
                 double bearing = 2 * Math.PI * SeedShare(d.DesignId);
@@ -282,7 +233,7 @@ namespace Pulsar4X.Colonies.Layout
                         double angle = bearing + 2 * Math.PI * j / around;
                         double wobble = 1 + 0.25 * (SeedShare(d.DesignId + "#" + ring + ":" + k) - 0.5);
                         var r = new RectM(new Vec2(radius * wobble * Math.Cos(angle), radius * wobble * Math.Sin(angle)), d.LengthM, d.WidthM);
-                        if (!Free(r, clearance, false) || Route(r, false) is not { } path)
+                        if (!Free(r, clearance) || Route(r) is not { } path)
                             continue;
                         Lay(d, r, path);
                         break;
@@ -319,26 +270,8 @@ namespace Pulsar4X.Colonies.Layout
                 halfX = Math.Max(halfX, Math.Max(Math.Abs(r.MinX), Math.Abs(r.MaxX)));
                 halfY = Math.Max(halfY, Math.Max(Math.Abs(r.MinY), Math.Abs(r.MaxY)));
             }
-            if (river != null)
-                halfX = Math.Max(halfX, Math.Max(Math.Abs(riverWest), Math.Abs(riverEast)));
-
-            // Where a road crosses the river it is a bridge.
-            RectM? riverRect = river == null ? null : RectM.FromMinMax(riverWest, -halfY, riverEast, halfY);
-            var pieces = new List<ColonyRoad>();
-            foreach (var leg in legRects)
-            {
-                if (riverRect == null || leg.MaxX <= riverWest || leg.MinX >= riverEast)
-                {
-                    pieces.Add(new ColonyRoad(leg, false));
-                    continue;
-                }
-                if (leg.MinX < riverWest)
-                    pieces.Add(new ColonyRoad(RectM.FromMinMax(leg.MinX, leg.MinY, riverWest, leg.MaxY), false));
-                pieces.Add(new ColonyRoad(RectM.FromMinMax(Math.Max(leg.MinX, riverWest), leg.MinY, Math.Min(leg.MaxX, riverEast), leg.MaxY), true));
-                if (leg.MaxX > riverEast)
-                    pieces.Add(new ColonyRoad(RectM.FromMinMax(riverEast, leg.MinY, leg.MaxX, leg.MaxY), false));
-            }
-            return new ColonyLayout(2 * halfX, 2 * halfY, lots, road, pieces, riverRect);
+            var pieces = legRects.Select(leg => new ColonyRoad(leg, false)).ToList();
+            return new ColonyLayout(2 * halfX, 2 * halfY, lots, road, pieces);
         }
 
         /// <summary>A share 0..1 that depends on the design id only (FNV-1a), the same in every run.</summary>

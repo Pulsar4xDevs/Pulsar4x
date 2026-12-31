@@ -506,6 +506,66 @@ public class FacilityUpgradeTests
         Assert.That(layout.Plots.Any(p => p.InstallationId == oldCrate.UniqueID), Is.False);
     }
 
+    [Test]
+    public void ALiveColony_GetsItsLayoutWithTheFoundingComplexFirst_AndAPlotForEveryCopy_ThatNeverMoves()
+    {
+        var world = NewSystem();
+        var colony = Colony(world, pointsPerDay: 100);
+        // A shipyard installed before any spaceport still goes in the founding complex's yard envelope.
+        var yard = Facility(world, "Yard Mk1", "shipyard", rate: 10, siteOnly: false);
+        var works = Facility(world, "Works Mk1", "works", rate: 10, siteOnly: false);
+        string yardId = Install(colony, yard);
+        var ids = Enumerable.Range(0, 38).Select(_ => Install(colony, works)).ToList();
+        Assert.That(colony.HasDataBlob<Pulsar4X.Colonies.Layout.ColonyLayoutDB>(), Is.False, "nothing is attached until asked for");
+
+        var layout = Pulsar4X.Colonies.Layout.ColonyLayouts.Ensure(colony)!;
+        Assert.That(layout, Is.Not.Null);
+        Assert.That(layout.Complexes.Single(c => c.Founding).DefinitionId, Is.EqualTo("spaceport-complex"));
+        var yardPlot = layout.Plots.Single(p => p.InstallationId == yardId);
+        Assert.That(yardPlot.ComplexId, Is.Not.Null);
+        foreach (var id in ids)
+            Assert.That(layout.Plots.Count(p => p.InstallationId == id), Is.EqualTo(1), "every copy has its own plot, past the old 36-cell lot");
+        var lots = layout.Plots.Where(p => p.ComplexId == null).ToList();
+        Assert.That(lots, Has.Count.EqualTo(38));
+        foreach (var lot in lots)
+        {
+            var corners = lot.Envelope.Corners();
+            foreach (var complex in layout.Complexes)
+                Assert.That(Pulsar4X.Colonies.Layout.ColonyGeometry.PolygonsOverlap(corners, complex.ReservedBoundary), Is.False, "no lot on reserved ground");
+            foreach (var zone in layout.ClearanceZones)
+                Assert.That(Pulsar4X.Colonies.Layout.ColonyGeometry.PolygonsOverlap(corners, zone.Polygon), Is.False, "no lot in an approach zone");
+            foreach (var other in layout.Plots.Where(p => p != lot))
+                Assert.That(lot.Envelope.Overlaps(other.Envelope), Is.False, "no lot on another plot");
+        }
+        var before = layout.Plots.Where(p => p.InstallationId != null).ToDictionary(p => p.Id, p => p.Envelope);
+        var roads = layout.Roads.ToDictionary(r => r.Id, r => r.Points.ToList());
+
+        // Install and remove through the colony: the layout follows, and nothing placed moves.
+        string more = Install(colony, works);
+        Assert.That(layout.Plots.Count(p => p.InstallationId == more), Is.EqualTo(1));
+        var removed = colony.GetDataBlob<ComponentInstancesDB>().AllComponents[ids[5]];
+        colony.RemoveComponent(removed);
+        Assert.That(layout.Plots.Any(p => p.InstallationId == ids[5]), Is.False);
+        foreach (var (id, envelope) in before)
+            Assert.That(layout.Plots.Single(p => p.Id == id).Envelope, Is.EqualTo(envelope), id);
+        foreach (var (id, points) in roads)
+            Assert.That(layout.Roads.Single(r => r.Id == id).Points, Is.EqualTo(points), id);
+        Assert.That(Pulsar4X.Colonies.Layout.ColonyLayouts.Ensure(colony), Is.SameAs(layout));
+
+        // The owner's view reads the saved layout, turned plots and road polylines included, and opening it changes nothing.
+        int revision = layout.LayoutRevision;
+        var view = new GameProjector(Game).ProjectEntity(colony, colony.FactionOwnerID).GetView<ColonyLayoutView>()!;
+        Assert.That(view.Saved, Is.Not.Null);
+        Assert.That(view.Saved!.Revision, Is.EqualTo(revision));
+        Assert.That(view.Saved.Plots.Count(p => p.InstallationId != null), Is.EqualTo(layout.Plots.Count(p => p.InstallationId != null)));
+        Assert.That(view.Saved.Outlines.Any(o => o.Kind == "Complex"), "the founding complex's reserved outline");
+        Assert.That(view.Saved.Roads.Sum(r => r.Points.Count), Is.EqualTo(layout.Roads.Sum(r => r.Points.Count)));
+        Assert.That(layout.LayoutRevision, Is.EqualTo(revision), "a view does not change the saved layout");
+        string more2 = Install(colony, works);
+        var again = new GameProjector(Game).ProjectEntity(colony, colony.FactionOwnerID).GetView<ColonyLayoutView>()!;
+        Assert.That(again.Saved!.Plots.Any(p => p.InstallationId == more2), "the cache follows the layout revision");
+    }
+
     static CommandResult Translate(World world, Entity colony, GameCommand command)
         => new CommandTranslator(Game).Translate(world.Faction, colony, command);
 
