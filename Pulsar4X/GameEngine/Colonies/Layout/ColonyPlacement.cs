@@ -32,6 +32,9 @@ namespace Pulsar4X.Colonies.Layout
         /// <summary>The lots tried for each copy: this many that fit the ground, best first, each with its road.</summary>
         const int Shortlist = 12;
 
+        /// <summary>How many shortlists are tried before a lot is refused for want of a road.</summary>
+        const int ShortlistBatches = 4;
+
         const double RingStepM = 40;
         const double ClimbCost = 30;
         const double RoadReuse = 0.35;
@@ -85,43 +88,54 @@ namespace Pulsar4X.Colonies.Layout
             var terrain = layout.Terrain;
             var related = layout.Plots.Where(p => p.ComplexId == null && p.Role == kind).Select(p => p.Envelope.Centre).ToList();
             var outward = behind == null ? new Vec2(0, 0) : ColonyComplexes.Outward(behind.Transform);
-            double anchor = behind == null ? 0 : Dot(behind.Transform.OriginM, outward) - LotGapM;
-            var candidates = Candidates(layout, footprint, seed ^ layout.AllocationCounter * 7919);
-            var shortlist = new List<(RotatedRect Rect, double Score, int Order)>();
-            int order = 0;
-            foreach (var rect in candidates)
+            // The town keeps the same gap from the spaceport complex's anchor line as a further complex does.
+            double anchor = behind == null ? 0 : Dot(behind.Transform.OriginM, outward) - ColonyComplexes.EdgeGapM;
+            var centre = ColonyComplexes.TownCentre(layout);
+            var occupancy = new Occupancy(layout);
+            using var candidates = Candidates(layout, footprint, seed ^ layout.AllocationCounter * 7919).GetEnumerator();
+            int order = 0, tried = 0;
+            Grid? grid = null;
+            // A shortlist of the lots that fit, best first, each tried with its road; when none of them has one, the next shortlist.
+            for (int batch = 0; batch < ShortlistBatches; batch++)
             {
-                order++;
-                if (behind != null && rect.Corners().Any(p => Dot(p, outward) > anchor))
-                    continue;
-                if (!Fits(layout, rect))
-                    continue;
-                var (_, spread) = terrain.SlopesUnder(rect);
-                double near = NearestRoadDistance(layout, rect.Centre) ?? rect.Centre.Length;
-                double score = spread * 2000 + near;
-                if (related.Any(r => (r - rect.Centre).Length < 400))
-                    score -= 40;
-                shortlist.Add((rect, score, order));
-                if (shortlist.Count >= Shortlist)
+                var shortlist = new List<(RotatedRect Rect, double Score, int Order)>();
+                while (shortlist.Count < Shortlist && candidates.MoveNext())
+                {
+                    var rect = candidates.Current;
+                    order++;
+                    if (behind != null && rect.Corners().Any(p => Dot(p, outward) > anchor))
+                        continue;
+                    if (!occupancy.Fits(rect))
+                        continue;
+                    var (_, spread) = terrain.SlopesUnder(rect);
+                    double near = NearestRoadDistance(layout, rect.Centre) ?? (rect.Centre - centre).Length;
+                    double score = spread * 2000 + near;
+                    if (related.Any(r => (r - rect.Centre).Length < 400))
+                        score -= 40;
+                    shortlist.Add((rect, score, order));
+                }
+                tried += shortlist.Count;
+                foreach (var (rect, _, _) in shortlist.OrderBy(s => s.Score).ThenBy(s => s.Order))
+                {
+                    // One search grid for every try: the layout does not change until a lot is taken.
+                    var road = RoadTo(layout, rect, grid ??= new Grid(layout, LocalRoadWidthM, null, null));
+                    if (road == null)
+                        continue;
+                    layout.AllocationCounter++;
+                    var plot = new ColonyPlot { Id = $"plot-{layout.AllocationCounter}", Role = kind, Envelope = rect };
+                    layout.Plots.Add(plot);
+                    if (road.Points.Count > 1)
+                    {
+                        road.Id = $"road-{layout.AllocationCounter}";
+                        layout.Roads.Add(road);
+                    }
+                    Claim(layout, plot, installationId, designId, built, rect);
+                    return plot;
+                }
+                if (shortlist.Count < Shortlist)
                     break;
             }
-            foreach (var (rect, _, _) in shortlist.OrderBy(s => s.Score).ThenBy(s => s.Order))
-            {
-                var road = RoadTo(layout, rect);
-                if (road == null)
-                    continue;
-                layout.AllocationCounter++;
-                var plot = new ColonyPlot { Id = $"plot-{layout.AllocationCounter}", Role = kind, Envelope = rect };
-                layout.Plots.Add(plot);
-                if (road.Points.Count > 1)
-                {
-                    road.Id = $"road-{layout.AllocationCounter}";
-                    layout.Roads.Add(road);
-                }
-                Claim(layout, plot, installationId, designId, built, rect);
-                return plot;
-            }
-            reason = shortlist.Count == 0
+            reason = tried == 0
                 ? "No room for this facility: no dry, gentle ground is left clear of water, other plots, reservations and roads."
                 : "No room for this facility: no free lot can be reached by a road.";
             return null;
@@ -170,7 +184,7 @@ namespace Pulsar4X.Colonies.Layout
                             continue;
                         if (++tried > Shortlist * 4)
                             goto none;
-                        var road = RoadTo(layout, terminal);
+                        var road = RoadTo(layout, terminal, null);
                         if (road == null)
                             continue;
                         layout.AllocationCounter++;
@@ -215,32 +229,116 @@ namespace Pulsar4X.Colonies.Layout
         }
 
         /// <summary>Whether a lot fits the ground and is clear of every plot, reservation, zone and road.</summary>
-        public static bool Fits(ColonyLayoutDB layout, RotatedRect rect)
+        public static bool Fits(ColonyLayoutDB layout, RotatedRect rect) => new Occupancy(layout).Fits(rect);
+
+        /// <summary>
+        /// What stands, is reserved or kept clear on a layout, and its roads, bucketed by place so that a test of one lot looks only at what is
+        /// near it. Made once for many tests while the layout does not change.
+        /// </summary>
+        internal sealed class Occupancy
         {
-            if (!layout.Terrain.Check(rect, ColonyTerrain.BuildingSlopeLimit).Fits)
-                return false;
-            var clear = rect.Expanded(LotGapM);
-            if (!ColonyComplexes.IsFree(layout, clear))
-                return false;
-            foreach (var road in layout.Roads)
+            const double BucketM = 250;
+
+            readonly ColonyLayoutDB _layout;
+            readonly List<IReadOnlyList<Vec2>> _shapes = new();
+            readonly List<(Vec2 A, Vec2 B, double HalfWidth)> _pieces = new();
+            readonly Dictionary<(int, int), List<int>> _shapeBuckets = new(), _pieceBuckets = new();
+            int[] _seen = Array.Empty<int>();
+            int _stamp;
+
+            public Occupancy(ColonyLayoutDB layout)
             {
-                var corners = rect.Expanded(LotGapM + road.WidthM / 2).Corners();
-                for (int i = 1; i < road.Points.Count; i++)
-                    if (ColonyGeometry.SegmentHitsPolygon(road.Points[i - 1], road.Points[i], corners))
-                        return false;
+                _layout = layout;
+                foreach (var shape in Obstacles(layout))
+                {
+                    _shapes.Add(shape);
+                    Bucket(_shapeBuckets, _shapes.Count - 1, Box(shape, 0));
+                }
+                foreach (var road in layout.Roads)
+                    for (int i = 1; i < road.Points.Count; i++)
+                    {
+                        _pieces.Add((road.Points[i - 1], road.Points[i], road.WidthM / 2));
+                        Bucket(_pieceBuckets, _pieces.Count - 1, Box(new[] { road.Points[i - 1], road.Points[i] }, road.WidthM / 2));
+                    }
+                _seen = new int[Math.Max(_shapes.Count, _pieces.Count)];
             }
-            return true;
+
+            static (double MinX, double MinY, double MaxX, double MaxY) Box(IReadOnlyList<Vec2> points, double margin)
+            {
+                double minX = double.PositiveInfinity, minY = double.PositiveInfinity, maxX = double.NegativeInfinity, maxY = double.NegativeInfinity;
+                foreach (var p in points)
+                    (minX, minY, maxX, maxY) = (Math.Min(minX, p.X), Math.Min(minY, p.Y), Math.Max(maxX, p.X), Math.Max(maxY, p.Y));
+                return (minX - margin, minY - margin, maxX + margin, maxY + margin);
+            }
+
+            static void Bucket(Dictionary<(int, int), List<int>> buckets, int index, (double MinX, double MinY, double MaxX, double MaxY) box)
+            {
+                for (int i = (int)Math.Floor(box.MinX / BucketM); i <= (int)Math.Floor(box.MaxX / BucketM); i++)
+                    for (int j = (int)Math.Floor(box.MinY / BucketM); j <= (int)Math.Floor(box.MaxY / BucketM); j++)
+                    {
+                        if (!buckets.TryGetValue((i, j), out var list))
+                            buckets[(i, j)] = list = new List<int>();
+                        list.Add(index);
+                    }
+            }
+
+            /// <summary>Each index bucketed near a box, once.</summary>
+            IEnumerable<int> Near(Dictionary<(int, int), List<int>> buckets, (double MinX, double MinY, double MaxX, double MaxY) box)
+            {
+                _stamp++;
+                for (int i = (int)Math.Floor(box.MinX / BucketM); i <= (int)Math.Floor(box.MaxX / BucketM); i++)
+                    for (int j = (int)Math.Floor(box.MinY / BucketM); j <= (int)Math.Floor(box.MaxY / BucketM); j++)
+                        if (buckets.TryGetValue((i, j), out var list))
+                            foreach (int index in list)
+                                if (_seen[index] != _stamp)
+                                {
+                                    _seen[index] = _stamp;
+                                    yield return index;
+                                }
+            }
+
+            /// <summary>Whether a shape shares no ground with any plot, reserved boundary, growth corridor or clearance zone (as <see cref="ColonyComplexes.IsFree"/>).</summary>
+            public bool Free(IReadOnlyList<Vec2> shape)
+            {
+                foreach (int i in Near(_shapeBuckets, Box(shape, 0)).ToList())
+                    if (ColonyGeometry.PolygonsOverlap(shape, _shapes[i]))
+                        return false;
+                return true;
+            }
+
+            /// <summary>Whether any road runs into a shape.</summary>
+            public bool Crossed(IReadOnlyList<Vec2> shape)
+            {
+                foreach (int i in Near(_pieceBuckets, Box(shape, 0)).ToList())
+                    if (ColonyGeometry.SegmentHitsPolygon(_pieces[i].A, _pieces[i].B, shape))
+                        return true;
+                return false;
+            }
+
+            /// <summary>Whether a lot fits: clear of every plot, reservation and zone by <see cref="LotGapM"/>, of every road by that and its half width, and on ground it fits.</summary>
+            public bool Fits(RotatedRect rect)
+            {
+                if (!Free(rect.Expanded(LotGapM).Corners()))
+                    return false;
+                var reach = rect.Expanded(LotGapM);
+                foreach (int i in Near(_pieceBuckets, Box(reach.Corners(), 0)).ToList())
+                    if (ColonyGeometry.SegmentHitsPolygon(_pieces[i].A, _pieces[i].B, rect.Expanded(LotGapM + _pieces[i].HalfWidth).Corners()))
+                        return false;
+                return _layout.Terrain.Check(rect, ColonyTerrain.BuildingSlopeLimit).Fits;
+            }
         }
 
         /// <summary>
-        /// Lots to try, in a fixed order: rings round the colony from its middle outward, a fixed number of points on each, and at each point
-        /// the contour heading, 15 degrees either side of it and the other axis (on flat ground, facing the nearest road with a seeded turn).
+        /// Lots to try, in a fixed order: rings round the town's middle (<see cref="ColonyComplexes.TownCentre"/>) outward, a fixed number of
+        /// points on each, and at each point the contour heading, 15 degrees either side of it and the other axis (on flat ground, facing the
+        /// nearest road with a seeded turn).
         /// </summary>
         static IEnumerable<RotatedRect> Candidates(ColonyLayoutDB layout, FacilityFootprint footprint, long seed)
         {
             var terrain = layout.Terrain;
             var area = terrain.BuildableArea;
-            double reach = Math.Max(Math.Max(Math.Abs(area.MinX), Math.Abs(area.MaxX)), Math.Max(Math.Abs(area.MinY), Math.Abs(area.MaxY)));
+            var middle = ColonyComplexes.TownCentre(layout);
+            double reach = Math.Max(Math.Max(Math.Abs(area.MinX - middle.X), Math.Abs(area.MaxX - middle.X)), Math.Max(Math.Abs(area.MinY - middle.Y), Math.Abs(area.MaxY - middle.Y)));
             double step = Math.Max(RingStepM, Math.Min(footprint.LengthM, footprint.WidthM) / 2);
             var random = new Random((int)(seed & 0x7fffffff));
             for (double radius = 0; radius <= reach * 1.42; radius += step)
@@ -250,7 +348,7 @@ namespace Pulsar4X.Colonies.Layout
                 for (int k = 0; k < around; k++)
                 {
                     double a = 2 * Math.PI * (k + phase) / around;
-                    var centre = new Vec2(radius * Math.Cos(a), radius * Math.Sin(a));
+                    var centre = middle + new Vec2(radius * Math.Cos(a), radius * Math.Sin(a));
                     if (centre.X < area.MinX || centre.X > area.MaxX || centre.Y < area.MinY || centre.Y > area.MaxY)
                         continue;
                     double turn = (random.NextDouble() * 2 - 1) * FlatTurnRad;
@@ -298,23 +396,166 @@ namespace Pulsar4X.Colonies.Layout
         /// The road from a lot's entrance, the middle of its long side toward the network, to the nearest road. Null when none reaches it.
         /// With no road yet, the lot starts the network with a stub at its entrance.
         /// </summary>
-        static ColonyLayoutRoad? RoadTo(ColonyLayoutDB layout, RotatedRect lot)
+        static ColonyLayoutRoad? RoadTo(ColonyLayoutDB layout, RotatedRect lot, Grid? grid)
         {
             var target = NearestRoadPoint(layout, lot.Centre);
             var side = lot.Across;
             if (target is { } t && Dot(t - lot.Centre, side) < 0)
                 side = side * -1;
-            var door = lot.Centre + side * (lot.Width / 2);
+            return RoadFrom(layout, lot.Centre + side * (lot.Width / 2), side, lot, grid: grid);
+        }
+
+        /// <summary>
+        /// A local road from a door facing <paramref name="side"/> to the nearest road of the network, leaving it straight for a few metres first;
+        /// with no road yet, a stub that starts the network. <paramref name="extra"/> is ground not yet in the layout that it keeps out of.
+        /// <paramref name="grid"/>, when given, is the search grid of the layout as it is, made once for many tries.
+        /// </summary>
+        static ColonyLayoutRoad? RoadFrom(ColonyLayoutDB layout, Vec2 door, Vec2 side, RotatedRect? extra, ColonyPlot? own = null, Grid? grid = null)
+        {
             var entrance = door + side * (LotGapM + LocalRoadWidthM / 2 + 1);
-            if (target == null)
-                return new ColonyLayoutRoad { Kind = LayoutRoadKind.Local, WidthM = LocalRoadWidthM, Points = new List<Vec2> { door, entrance } };
-            var grid = new Grid(layout, LocalRoadWidthM, lot, null);
-            var routed = grid.Route(entrance, null);
-            if (routed == null)
-                return null;
-            var (points, bridges) = routed.Value;
-            points.Insert(0, door);
+            // The first road of the network reaches two cells out, so that the next joins it in the open, not at the door.
+            var points = new List<Vec2> { door, entrance + side * (2 * layout.Terrain.CellM) };
+            var bridges = new List<ColonyBridge>();
+            if (NearestRoadPoint(layout, door) != null)
+            {
+                grid ??= new Grid(layout, LocalRoadWidthM, null, null);
+                // The lot being tried is closed for this search only.
+                var closed = extra is { } lot ? grid.Close(lot.Corners()) : new List<int>();
+                var routed = grid.Route(entrance, null);
+                grid.Reopen(closed);
+                if (routed == null)
+                    return null;
+                (points, bridges) = routed.Value;
+                points.Insert(0, door);
+            }
+            // The search keeps to open cells, but its ends (the door, and the step onto the road it joins) do not: a road whose middle line
+            // runs into a plot, its own lot included, is refused. It may meet a plot's edge, at a door.
+            var plots = layout.Plots.Where(p => p != own).Select(p => p.Envelope).ToList();
+            if ((extra ?? own?.Footprint) is { } self)
+                plots.Add(self);
+            var inner = plots.Where(p => p.Length > 1 && p.Width > 1).Select(p => (p with { Length = p.Length - 1, Width = p.Width - 1 }).Corners()).ToList();
+            for (int i = 1; i < points.Count; i++)
+                if (inner.Any(p => ColonyGeometry.SegmentHitsPolygon(points[i - 1], points[i], p)))
+                    return null;
             return new ColonyLayoutRoad { Kind = LayoutRoadKind.Local, WidthM = LocalRoadWidthM, Points = points, Bridges = bridges };
+        }
+
+        // ----- complexes on the network -----
+
+        /// <summary>
+        /// Joins a complex's own ways to the road network by a gate road: a packed complex from the middle of its first lane, out across its
+        /// anchor edge toward the town; another from each end of a service way that lies on the side of its reserved boundary, out that side.
+        /// False when no gate could be routed. The gate roads go with the complex when it is released.
+        /// </summary>
+        public static bool ConnectComplex(ColonyLayoutDB layout, ColonyComplex complex)
+        {
+            var t = complex.Transform;
+            var along = new Vec2(Math.Cos(t.HeadingRad), Math.Sin(t.HeadingRad));
+            var outward = ColonyComplexes.Outward(t);
+            var gates = new List<(Vec2 Door, Vec2 Side)>();
+            var own = layout.Roads.Where(r => r.Id.StartsWith(complex.Id + "-way-", StringComparison.Ordinal) && r.Kind == LayoutRoadKind.Service).ToList();
+            if (complex.Packed)
+            {
+                // The lanes start at the spine, x = 0 of the complex: the gate's door is on the town side of the first lane there.
+                var lane = own.FirstOrDefault(r => r.Id.Contains("-way-lane0", StringComparison.Ordinal));
+                if (lane == null)
+                    return false;
+                gates.Add((lane.Points[0] - outward * (lane.WidthM / 2), outward * -1));
+            }
+            else
+            {
+                var boundary = complex.ReservedBoundary;
+                double Along(Vec2 p) => Dot(p - t.OriginM, along);
+                double min = boundary.Min(Along), max = boundary.Max(Along);
+                foreach (var way in own)
+                    foreach (var end in new[] { way.Points[0], way.Points[^1] })
+                    {
+                        double x = Along(end);
+                        if (Math.Abs(x - min) < 1)
+                            gates.Add((end, along * -1));
+                        else if (Math.Abs(x - max) < 1)
+                            gates.Add((end, along));
+                    }
+            }
+            bool any = false;
+            int n = 0;
+            foreach (var (door, side) in gates)
+            {
+                string id = $"{complex.Id}-way-gate{n++}";
+                if (layout.Roads.Any(r => r.Id == id))
+                {
+                    any = true;
+                    continue;
+                }
+                var road = RoadFrom(layout, door, side, null);
+                if (road == null)
+                    continue;
+                road.Id = id;
+                layout.Roads.Add(road);
+                layout.LayoutRevision++;
+                any = true;
+            }
+            return any;
+        }
+
+        /// <summary>Whether a footprint has a road at its side: one that is not a taxiway, no further than <see cref="LotGapM"/> and a metre and a half from it.</summary>
+        public static bool Reached(ColonyLayoutDB layout, RotatedRect footprint)
+        {
+            foreach (var road in layout.Roads.Where(r => r.Kind != LayoutRoadKind.Taxiway))
+            {
+                var corners = footprint.Expanded(LotGapM + road.WidthM / 2 + 1.5).Corners();
+                for (int i = 1; i < road.Points.Count; i++)
+                    if (ColonyGeometry.SegmentHitsPolygon(road.Points[i - 1], road.Points[i], corners))
+                        return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Gives a complex's member a road when it has none at its side: a straight drive to the nearest of its complex's own service ways that
+        /// runs through no other plot, else a local road from its side toward the colony's middle (its anchor edge) to the network. False when
+        /// neither is found.
+        /// </summary>
+        public static bool ConnectPlot(ColonyLayoutDB layout, ColonyPlot plot)
+        {
+            if (plot.Footprint is not { } f || Reached(layout, f))
+                return true;
+            var complex = layout.Complexes.FirstOrDefault(c => c.Id == plot.ComplexId);
+            string prefix = complex == null ? "road-" : complex.Id + "-way-drive-";
+            if (complex != null)
+            {
+                var others = layout.Plots.Where(p => p != plot).Select(p => p.Envelope.Corners()).ToList();
+                (Vec2 From, Vec2 To)? best = null;
+                foreach (var way in layout.Roads.Where(r => r.Id.StartsWith(complex.Id + "-way-", StringComparison.Ordinal) && r.Kind == LayoutRoadKind.Service))
+                    foreach (var side in new[] { f.Along, f.Along * -1, f.Across, f.Across * -1 })
+                    {
+                        var door = f.Centre + side * (Math.Abs(Dot(side, f.Along)) > 0.5 ? f.Length / 2 : f.Width / 2);
+                        for (int i = 1; i < way.Points.Count; i++)
+                        {
+                            var to = Closest(way.Points[i - 1], way.Points[i], door);
+                            if (Dot(to - door, side) <= 1e-6 || best is { } b && (b.To - b.From).Length <= (to - door).Length)
+                                continue;
+                            var band = new RotatedRect((door + to) * 0.5, (to - door).Length, LocalRoadWidthM, Math.Atan2((to - door).Y, (to - door).X));
+                            if (others.Any(o => ColonyGeometry.PolygonsOverlap(band.Corners(), o)))
+                                continue;
+                            best = (door, to);
+                        }
+                    }
+                if (best is { } drive)
+                {
+                    layout.Roads.Add(new ColonyLayoutRoad { Id = prefix + plot.Id, Kind = LayoutRoadKind.Service, WidthM = LocalRoadWidthM, Points = new List<Vec2> { drive.From, drive.To } });
+                    layout.LayoutRevision++;
+                    return true;
+                }
+            }
+            var toward = complex == null ? f.Across : ColonyComplexes.Outward(complex.Transform) * -1;
+            var road = RoadFrom(layout, f.Centre + toward * (Math.Abs(Dot(toward, f.Across)) > 0.5 ? f.Width / 2 : f.Length / 2), toward, null, plot);
+            if (road == null)
+                return false;
+            road.Id = prefix + plot.Id;
+            layout.Roads.Add(road);
+            layout.LayoutRevision++;
+            return true;
         }
 
         static double Dot(Vec2 a, Vec2 b) => a.X * b.X + a.Y * b.Y;
@@ -454,6 +695,25 @@ namespace Pulsar4X.Colonies.Layout
                                 _onRoad[cell] = true;
                         }
                     }
+            }
+
+            /// <summary>Closes the cells under a shape and its margin that are open; returns those, for <see cref="Reopen"/>.</summary>
+            public List<int> Close(IReadOnlyList<Vec2> shape)
+            {
+                var closed = new List<int>();
+                foreach (int cell in _terrain.CellsUnder(Grow(shape, _halfWidth + 1)))
+                    if (!_closed[cell])
+                    {
+                        _closed[cell] = true;
+                        closed.Add(cell);
+                    }
+                return closed;
+            }
+
+            public void Reopen(List<int> cells)
+            {
+                foreach (int cell in cells)
+                    _closed[cell] = false;
             }
 
             /// <summary>A polygon pushed out from its middle by <paramref name="margin"/>; enough for the convex shapes plots and zones are.</summary>

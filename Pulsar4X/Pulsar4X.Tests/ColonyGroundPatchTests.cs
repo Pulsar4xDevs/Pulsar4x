@@ -32,7 +32,7 @@ public class ColonyGroundPatchTests
     const double Apron = ColonyGroundPatchBuilder.ApronHeightM;
 
     // A Spaceport (a disc landing pad, 0.5 m high, and a 12 m crane) and two fuel tanks (round, 9 m), as the projector sends them.
-    static ColonyLayoutView TwoLots(bool padZone = true, int tanks = 2)
+    internal static ColonyLayoutView TwoLots(bool padZone = true, int tanks = 2)
     {
         var portZones = new List<ColonyZoneView>
         {
@@ -55,7 +55,7 @@ public class ColonyGroundPatchTests
         return new ColonyLayoutView(2 * Math.Max(40, 5 + 8 * tanks), 22, new List<ColonyLotView> { port, tank }, side);
     }
 
-    static IEnumerable<(double X, double Y, double Z)> Points(Mesh3D mesh)
+    internal static IEnumerable<(double X, double Y, double Z)> Points(Mesh3D mesh)
     {
         for (int i = 0; i + 2 < mesh.Points.Length; i += 3)
             yield return (mesh.Points[i], mesh.Points[i + 1], mesh.Points[i + 2]);
@@ -544,7 +544,7 @@ public class ColonyGroundPatchTests
     });
 
     // A plain slope up to the east, 1 m in 10, of grass: the site in its middle.
-    static ColonyGroundView Slope(string key = "slope")
+    internal static ColonyGroundView Slope(string key = "slope")
     {
         const int columns = 120, rows = 80;
         const double cell = 50;
@@ -555,7 +555,7 @@ public class ColonyGroundPatchTests
     }
 
     // The height of the patch's ground (its first GroundTriangles) under a place, from the triangle it is over.
-    static double GroundAt(ColonyGroundPatch patch, double x, double y)
+    internal static double GroundAt(ColonyGroundPatch patch, double x, double y)
     {
         var m = patch.Mesh;
         for (int k = 0; k < patch.GroundTriangles; k++)
@@ -1087,5 +1087,59 @@ public class ColonyGroundPatchLayoutTests
         Assert.That(Math.Abs(pad.EastM - first.CentreX), Is.LessThanOrEqualTo(port.CellLengthM / 2));
         Assert.That(Math.Abs(pad.NorthM - first.CentreY), Is.LessThanOrEqualTo(port.CellWidthM / 2));
         Assert.That(pad.UpM, Is.GreaterThan(ColonyGroundPatchBuilder.ApronHeightM));
+    }
+
+    /// <summary>
+    /// Item 64 R3 follow-up B (Overlaps 1, 3 and 4 retired): on the ground of its site, a colony with a saved layout is drawn from it. Each
+    /// built plot stands turned at its saved centre and heading (no SiteFit move), the ways are the saved road's segments and its bridge (no
+    /// streets or links of the patch's own), and the complex's one runway is drawn turned where it was saved, not a separate airfield strip.
+    /// </summary>
+    [Test]
+    public void WithASavedLayout_ThePatchDrawsItsTurnedPlots_ItsRoadsAndBridges_AndOneRunway()
+    {
+        static ColonyPointView P(double x, double y) => new(x, y);
+        var plots = new List<ColonyPlotView>
+        {
+            new("c1-plot-0", "Built", "spaceport", "c1", "i1", "spaceport", P(300, 200), 40, 30, 0.5, P(300, 200), 30, 22),
+            new("c1-plot-1", "Built", "airfield", "c1", "i2", "airfield", P(360, 260), 30, 20, 0.5, P(360, 260), 20, 14),
+            new("c1-runway", "Reserved", "runway", "c1", null, null, P(420, 120), 600, 45, 0.5, null, 0, 0),
+            new("lot-1", "Built", "fuel", null, "i3", "fuel-tank", P(-200, -150), 20, 12, 1.0, P(-200, -150), 18, 10),
+            new("lot-2", "Reserved", "fuel", null, null, null, P(-100, 300), 20, 12, 0.2, null, 0, 0),
+        };
+        var road = new ColonyWayView("road-1", "Local", 8, new List<ColonyPointView> { P(-200, -120), P(0, -40), P(250, 160) },
+            new List<ColonyBridgeView> { new(P(0, -40), P(60, 0)) }, null, null);
+        var saved = new ColonySavedLayoutView(7, plots, new List<ColonyWayView> { road }, new List<ColonyWaterLineView>(), new List<ColonyOutlineView>());
+        var view = ColonyGroundPatchTests.TwoLots() with { Saved = saved };
+
+        var patch = ColonyGroundPatchBuilder.Build(view, SpaceportStyle.Runway, ColonyGroundPatchTests.Slope());
+        var points = ColonyGroundPatchTests.Points(patch.Mesh).ToList();
+        bool HasXY(double x, double y) => points.Any(p => Math.Abs(p.X - x) < 1e-2 && Math.Abs(p.Y - y) < 1e-2);
+        (double X, double Y) Corner(ColonyPlotView p, double u, double v)
+            => (p.Centre.X + u * Math.Cos(p.HeadingRad) - v * Math.Sin(p.HeadingRad), p.Centre.Y + u * Math.Sin(p.HeadingRad) + v * Math.Cos(p.HeadingRad));
+
+        // The tank's facility, turned at its saved heading, at its saved place.
+        var tank = plots[3];
+        foreach (var (u, v) in new[] { (9.0, 5.0), (-9.0, 5.0), (9.0, -5.0), (-9.0, -5.0) })
+        {
+            var (x, y) = Corner(tank, u, v);
+            Assert.That(HasXY(x, y), $"the tank's corner ({x:0.0}, {y:0.0}) is where the saved plot has it, turned");
+        }
+        // The reserved lot has nothing on it.
+        Assert.That(points.Any(p => Math.Abs(p.X + 100) < 5 && Math.Abs(p.Y - 300) < 5 && p.Z > ColonyGroundPatchTests.GroundAt(patch, -100, 300) + 1), Is.False);
+
+        // The saved road's two segments and its bridge, and nothing else.
+        Assert.That(patch.Ways, Has.Count.EqualTo(3));
+        Assert.That(patch.Ways.Count(w => w.Kind == ColonyWayKind.Bridge), Is.EqualTo(1));
+        Assert.That(patch.Ways.Any(w => w.Kind is ColonyWayKind.Link), Is.False, "no links of the patch's own");
+        Assert.That(patch.Ways[0].A, Is.EqualTo(new System.Numerics.Vector2(-200, -120)));
+
+        // One runway: the complex's saved one, turned, its middle the strip.
+        var runway = plots[2];
+        var (rx, ry) = Corner(runway, 300, 22.5);
+        Assert.That(HasXY(rx, ry), "the runway's corner is where the saved plot has it, turned");
+        Assert.That(patch.Strip, Is.Not.Null);
+        Assert.That(patch.Strip!.Value.EastM, Is.EqualTo(420).Within(1e-9));
+        Assert.That(patch.Strip!.Value.NorthM, Is.EqualTo(120).Within(1e-9));
+        Assert.That(patch.Revision, Does.Contain("saved:7"));
     }
 }

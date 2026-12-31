@@ -176,6 +176,19 @@ internal sealed partial class InteriorScene3D : GroundPainter3D
                 Put(site.Middle, site.Rim(i), site.Rim(i + 1), floor);
                 Quad(site.Rim(i, -3) + Lift(0.2f), site.Rim(i) + Lift(0.2f), site.Rim(i + 1) + Lift(0.2f), site.Rim(i + 1, -3) + Lift(0.2f), holder * 0.8f);
             }
+        else if (site.Turned)
+        {
+            // A turned room: its floor between its corners, and whose it is round the floor's edge.
+            var c = site.Corners.Select(p => new Vector3(p, site.Z)).ToArray();
+            var middle = (c[0] + c[1] + c[2] + c[3]) / 4;
+            Quad(c[0], c[1], c[2], c[3], floor);
+            for (int i = 0; i < 4; i++)
+            {
+                Vector3 a = c[i], b = c[(i + 1) % 4];
+                float inA = MathF.Min(1, 1.8f / MathF.Max(1e-3f, Vector3.Distance(a, middle))), inB = MathF.Min(1, 1.8f / MathF.Max(1e-3f, Vector3.Distance(b, middle)));
+                Quad(a + Lift(0.3f), b + Lift(0.3f), Vector3.Lerp(b, middle, inB) + Lift(0.3f), Vector3.Lerp(a, middle, inA) + Lift(0.3f), holder * 0.8f);
+            }
+        }
         else
         {
             Level(site.X0, site.Y0, site.X1, site.Y1, site.Z, floor);
@@ -247,7 +260,7 @@ internal sealed partial class InteriorScene3D : GroundPainter3D
             }
             return;
         }
-        Vector2[] corners = { new(site.X0, site.Y0), new(site.X1, site.Y0), new(site.X1, site.Y1), new(site.X0, site.Y1) };
+        var corners = site.Corners;
         for (int side = 0; side < 4; side++)
         {
             Vector2 from = corners[side], to = corners[(side + 1) % 4], along = Vector2.Normalize(to - from);
@@ -443,7 +456,11 @@ internal sealed partial class InteriorScene3D : GroundPainter3D
         var at = middle + new Vector3(Off(group, figure), 0);
         if (room < 0 || _sites[room] is not { Round: false } site)
             return at;
-        return new Vector3(Math.Clamp(at.X, site.X0 + 3, site.X1 - 3), Math.Clamp(at.Y, site.Y0 + 3, site.Y1 - 3), at.Z);
+        // 3 m inside its floor's sides, which a facility of the saved layout turns.
+        Vector2 corner = site.Corners[0], along = site.Corners[1] - corner, across = site.Corners[3] - corner;
+        float Share(Vector2 side) => Math.Clamp(Vector2.Dot(Flat(at) - corner, side) / side.LengthSquared(), MathF.Min(0.5f, 3 / side.Length()), MathF.Max(0.5f, 1 - 3 / side.Length()));
+        var on = corner + Share(along) * along + Share(across) * across;
+        return new Vector3(on.X, on.Y, at.Z);
     }
 
     void Place(int beat, float clock, bool playing)
@@ -696,7 +713,7 @@ internal sealed partial class InteriorScene3D : GroundPainter3D
     public (Vector3 From, Vector3 To) NearEdge(int room)
     {
         var s = _sites[room];
-        var corners = new Vector3[] { new(s.X0, s.Y0, s.Z), new(s.X1, s.Y0, s.Z), new(s.X1, s.Y1, s.Z), new(s.X0, s.Y1, s.Z) };
+        var corners = s.Corners.Select(c => new Vector3(c, s.Z)).ToArray();
         int side = Enumerable.Range(0, 4).MinBy(i => Vector3.Dot((corners[i] + corners[(i + 1) % 4]) / 2 - s.Middle, Camera.Ahead with { Z = 0 }) / Vector3.Distance(corners[(i + 1) % 4], corners[(i + 2) % 4]));
         return (corners[side], corners[(side + 1) % 4]);
     }

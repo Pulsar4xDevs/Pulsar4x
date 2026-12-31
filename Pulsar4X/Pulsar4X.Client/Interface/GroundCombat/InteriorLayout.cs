@@ -7,10 +7,27 @@ using Pulsar4X.Api;
 namespace Pulsar4X.Client;
 
 /// <summary>A room as it is drawn: a box, or a circle for a dome that other rooms stand in.</summary>
-internal readonly record struct RoomShape(Vector2 Centre, Vector2 Half, bool Round)
+internal readonly record struct RoomShape(Vector2 Centre, Vector2 Half, bool Round, float Turn = 0)
 {
+    /// <summary>Its own axes in the plan: <see cref="Half"/>.X along the first, .Y along the second, turned by <see cref="Turn"/> (radians, plan frame).</summary>
+    Vector2 AxisX => new(MathF.Cos(Turn), MathF.Sin(Turn));
+    Vector2 AxisY => new(-MathF.Sin(Turn), MathF.Cos(Turn));
+
+    /// <summary>A plan point in its own unturned frame about its middle.</summary>
+    public Vector2 Local(Vector2 p) => new(Vector2.Dot(p - Centre, AxisX), Vector2.Dot(p - Centre, AxisY));
+
+    /// <summary>The plan point of a point in its own frame (<see cref="Local"/>).</summary>
+    public Vector2 Plan(Vector2 local) => Centre + AxisX * local.X + AxisY * local.Y;
+
+    /// <summary>Its four corners in the plan, counter-clockwise in its own frame from the corner at -Half.</summary>
+    public Vector2[] Corners()
+    {
+        Vector2 x = AxisX * Half.X, y = AxisY * Half.Y;
+        return new[] { Centre - x - y, Centre + x - y, Centre + x + y, Centre - x + y };
+    }
+
     public bool Contains(Vector2 p, float margin = 0) => Round ? Vector2.Distance(p, Centre) <= Half.X + margin
-        : MathF.Abs(p.X - Centre.X) <= Half.X + margin && MathF.Abs(p.Y - Centre.Y) <= Half.Y + margin;
+        : MathF.Abs(Local(p).X) <= Half.X + margin && MathF.Abs(Local(p).Y) <= Half.Y + margin;
 
     /// <summary>The point of its edge in a direction from its middle.</summary>
     public Vector2 Edge(Vector2 way)
@@ -18,7 +35,8 @@ internal readonly record struct RoomShape(Vector2 Centre, Vector2 Half, bool Rou
         if (way.LengthSquared() < 1e-6f)
             way = -Vector2.UnitX;
         way = Vector2.Normalize(way);
-        return Centre + way * (Round ? Half.X : MathF.Min(Half.X / MathF.Max(1e-4f, MathF.Abs(way.X)), Half.Y / MathF.Max(1e-4f, MathF.Abs(way.Y))));
+        var own = new Vector2(Vector2.Dot(way, AxisX), Vector2.Dot(way, AxisY));
+        return Centre + way * (Round ? Half.X : MathF.Min(Half.X / MathF.Max(1e-4f, MathF.Abs(own.X)), Half.Y / MathF.Max(1e-4f, MathF.Abs(own.Y))));
     }
 
     /// <summary>Whether a line leads over it, more than along its edge.</summary>
@@ -26,9 +44,9 @@ internal readonly record struct RoomShape(Vector2 Centre, Vector2 Half, bool Rou
     {
         // How much of the line is between its sides, and between its top and bottom.
         float first = 0, last = 1;
-        foreach (var axis in new[] { Vector2.UnitX, Vector2.UnitY })
+        foreach (var (axis, halfOf) in new[] { (AxisX, Half.X), (AxisY, Half.Y) })
         {
-            float start = Vector2.Dot(from - Centre, axis), way = Vector2.Dot(to - from, axis), half = Vector2.Dot(Half, axis) - 0.5f;
+            float start = Vector2.Dot(from - Centre, axis), way = Vector2.Dot(to - from, axis), half = halfOf - 0.5f;
             if (MathF.Abs(way) < 1e-4f)
             {
                 if (MathF.Abs(start) >= half)
@@ -42,7 +60,7 @@ internal readonly record struct RoomShape(Vector2 Centre, Vector2 Half, bool Rou
     }
 
     public float DistanceTo(Vector2 p) => Round ? MathF.Max(0, Vector2.Distance(p, Centre) - Half.X)
-        : Vector2.Max(Vector2.Zero, Vector2.Abs(p - Centre) - Half).Length();
+        : Vector2.Max(Vector2.Zero, Vector2.Abs(Local(p)) - Half).Length();
 }
 
 /// <summary>A door or wall as it is drawn.</summary>
@@ -297,7 +315,8 @@ internal sealed class InteriorLayout
             if (_plan != null && cells.Count == 1 && room.Key >= 0 && attackers > 0 && attackers < all)
             {
                 // Room for one, and both sides are there: at its two ends, so that both show.
-                var aside = new Vector2(Rooms[room.Key].Half.X - Token.X / 2 - 1, 0);
+                var shape = Rooms[room.Key];
+                var aside = shape.Plan(new Vector2(shape.Half.X - Token.X / 2 - 1, 0)) - shape.Centre;
                 cells = new[] { cells[0] - aside, cells[0] + aside }.OrderBy(c => Vector2.Distance(c, entry)).ToList();
             }
             // A full room is shared out, so that neither side hides the other.
@@ -309,9 +328,15 @@ internal sealed class InteriorLayout
                 var cell = cells[attacker ? n % share : cells.Count - 1 - n % share];
                 // The pile stays in its room, which in a ship can be small.
                 int deep = ((attacker ? attackers : all - attackers) - 1) / share;
-                var step = _plan == null || room.Key < 0 || deep == 0 ? new Vector2(6, 5)
-                    : Vector2.Clamp((Rooms[room.Key].Centre + Rooms[room.Key].Half - new Vector2(4) - cell) / deep, Vector2.Zero, new Vector2(6, 5));
-                places[i] = cell + n / share * step;
+                if (_plan == null || room.Key < 0 || deep == 0)
+                {
+                    places[i] = cell + n / share * new Vector2(6, 5);
+                    continue;
+                }
+                // In the room's own frame, which a facility of the saved layout turns.
+                var own = Rooms[room.Key];
+                var step = Vector2.Clamp((own.Half - new Vector2(4) - own.Local(cell)) / deep, Vector2.Zero, new Vector2(6, 5));
+                places[i] = own.Plan(own.Local(cell) + n / share * step);
             }
         }
         return places;
@@ -330,7 +355,8 @@ internal sealed class InteriorLayout
     IEnumerable<Vector2> Cells(int room)
     {
         var step = Token + new Vector2(5, 5);
-        var (min, max) = room < 0 ? (_origin + new Vector2(6, 34), _origin + _size - new Vector2(6)) : (Rooms[room].Centre - Rooms[room].Half + new Vector2(3), Rooms[room].Centre + Rooms[room].Half - new Vector2(3));
+        // A room's cells are laid out in its own frame, which a facility of the saved layout turns.
+        var (min, max) = room < 0 ? (_origin + new Vector2(6, 34), _origin + _size - new Vector2(6)) : (-Rooms[room].Half + new Vector2(3), Rooms[room].Half - new Vector2(3));
         if (room >= 0 && !Rooms[room].Round)
             min.Y += WrapsNames ? WrappedLabelPx : LabelPx;
         int columns = Math.Max(1, (int)((max.X - min.X) / step.X)), rows = Math.Max(1, (int)((max.Y - min.Y) / step.Y));
@@ -339,6 +365,8 @@ internal sealed class InteriorLayout
             for (int column = 0; column < columns; column++)
             {
                 var c = from + new Vector2(column, row) * step;
+                if (room >= 0)
+                    c = Rooms[room].Plan(c);
                 var corners = new[] { c - Token / 2, c + Token / 2, c + new Vector2(Token.X, -Token.Y) / 2, c + new Vector2(-Token.X, Token.Y) / 2 };
                 bool inside = room < 0 ? Rooms.All(r => corners.All(p => !r.Contains(p, 12))) && (Hull.Length == 0 || corners.All(p => !_plan!.InHull(p)))
                     : !Rooms[room].Round || corners.All(p => Rooms[room].Contains(p, -4)) && c.Y > Rooms[room].Centre.Y - Rooms[room].Half.Y + LabelPx + 14

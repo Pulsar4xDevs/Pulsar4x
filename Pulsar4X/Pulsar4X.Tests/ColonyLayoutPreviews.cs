@@ -29,7 +29,7 @@ public class ColonyLayoutPreviews
     const int Width = 1600, Height = 1100;
 
     [Test]
-    public void WriteV4Previews()
+    public void WritePreviews()
     {
         var created = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.WarpTechStart", 12345);
         var game = created.Game;
@@ -92,8 +92,11 @@ public class ColonyLayoutPreviews
     {
         var data = colony.Manager!.Game!.StartingGameData;
         var layout = new ColonyLayoutDB(Copy(terrain));
+        // As ColonyLayouts.Ensure makes a colony's layout.
         ColonyComplexes.ReserveAtFounding(layout, data);
         ColonyPlacement.RerouteRegionalRoads(layout);
+        foreach (var complex in layout.Complexes.Where(c => c.Founding))
+            ColonyPlacement.ConnectComplex(layout, complex);
         int refused = 0;
         // A fresh instance per copy, as a live install would have: the same design may be placed many times.
         foreach (var facility in facilities)
@@ -104,7 +107,7 @@ public class ColonyLayoutPreviews
             }
         string dir = Environment.GetEnvironmentVariable("ITEM64_PREVIEW_DIR") ?? "/tmp";
         Directory.CreateDirectory(dir);
-        string path = Path.Combine(dir, $"item64-v4-{name}.png");
+        string path = Path.Combine(dir, $"item64-v5-{name}.png");
         TestContext.Out.WriteLine($"{path}: {terrain.Source}, {terrain.Rivers.Count} rivers, {layout.Plots.Count} plots ({layout.Plots.Count(p => p.Status == PlotStatus.Built)} built, "
             + $"{refused} refused), {layout.Roads.Count} roads, {layout.Roads.Sum(r => r.Bridges.Count)} bridges, complexes {string.Join(", ", layout.Complexes.Select(c => c.Variant))}");
         var canvas = new Canvas(Width, Height);
@@ -121,10 +124,19 @@ public class ColonyLayoutPreviews
         double minX = points.Min(p => p.X), maxX = points.Max(p => p.X), minY = points.Min(p => p.Y), maxY = points.Max(p => p.Y);
         double margin = Math.Max(150, 0.12 * Math.Max(maxX - minX, maxY - minY));
         minX -= margin; maxX += margin; minY -= margin; maxY += margin;
+        // The map's own extent, colony frame. The view is kept on it: past its edge there are no cells, and sampling there would only
+        // repeat the edge cells (HeightAt clamps), drawing streaks.
+        double mapMinX = -terrain.Frame.OriginInTerrainM.X, mapMaxX = mapMinX + terrain.LengthM;
+        double mapMinY = -terrain.Frame.OriginInTerrainM.Y, mapMaxY = mapMinY + terrain.WidthM;
+        (minX, maxX) = (Math.Max(minX, mapMinX), Math.Min(maxX, mapMaxX));
+        (minY, maxY) = (Math.Max(minY, mapMinY), Math.Min(maxY, mapMaxY));
         double scale = Math.Min(Width / (maxX - minX), Height / (maxY - minY));
-        double cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+        // The picture's other axis shows more than the frame: slide it back onto the map where the map is wide enough.
+        static double OnMap(double centre, double half, double lo, double hi) => hi - lo <= 2 * half ? (lo + hi) / 2 : Math.Clamp(centre, lo + half, hi - half);
+        double cx = OnMap((minX + maxX) / 2, Width / 2.0 / scale, mapMinX, mapMaxX), cy = OnMap((minY + maxY) / 2, Height / 2.0 / scale, mapMinY, mapMaxY);
         (double X, double Y) Px(Vec2 p) => (Width / 2.0 + (p.X - cx) * scale, Height / 2.0 - (p.Y - cy) * scale);
         Vec2 World(int x, int y) => new(cx + (x + 0.5 - Width / 2.0) / scale, cy - (y + 0.5 - Height / 2.0) / scale);
+        bool OffMap(Vec2 w) => w.X < mapMinX || w.X > mapMaxX || w.Y < mapMinY || w.Y > mapMaxY;
 
         // The ground: height tint with a hill shade, 5 m contours, steep ground reddish, water by kind.
         var heights = new double[Width * Height];
@@ -132,6 +144,8 @@ public class ColonyLayoutPreviews
         for (int y = 0; y < Height; y++)
             for (int x = 0; x < Width; x++)
             {
+                if (OffMap(World(x, y)))
+                    continue;
                 double h = terrain.HeightAt(World(x, y));
                 heights[y * Width + x] = h;
                 lo = Math.Min(lo, h);
@@ -142,9 +156,17 @@ public class ColonyLayoutPreviews
             for (int x = 0; x < Width; x++)
             {
                 var w = World(x, y);
+                if (OffMap(w))
+                {
+                    canvas.Set(x, y, 90, 90, 90, 1);
+                    continue;
+                }
                 double h = heights[y * Width + x];
                 double t = hi > lo ? (h - lo) / (hi - lo) : 0.5;
-                double hx = x + 1 < Width ? heights[y * Width + x + 1] - h : 0, hy = y + 1 < Height ? heights[(y + 1) * Width + x] - h : 0;
+                // A neighbour off the map is taken as level with this pixel, so the map's edge draws neither a shade nor a contour.
+                double east = x + 1 < Width && !OffMap(World(x + 1, y)) ? heights[y * Width + x + 1] : h;
+                double south = y + 1 < Height && !OffMap(World(x, y + 1)) ? heights[(y + 1) * Width + x] : h;
+                double hx = east - h, hy = south - h;
                 double shade = Math.Clamp(1 - (hx - hy) * scale * 0.6, 0.75, 1.15);
                 var (r, g, b) = (150 + 60 * t, 175 + 35 * t, 120 + 40 * t);
                 int cell = terrain.CellAt(w);
@@ -161,8 +183,7 @@ public class ColonyLayoutPreviews
                     (r, g, b, shade) = (230, 90, 30, 1);
                 else if (water != TerrainWater.None)
                     (r, g, b, shade) = (55, 110, 190, 1);
-                else if (x + 1 < Width && y + 1 < Height && (Math.Floor(h / step) != Math.Floor(heights[y * Width + x + 1] / step)
-                    || Math.Floor(h / step) != Math.Floor(heights[(y + 1) * Width + x] / step)))
+                else if (Math.Floor(h / step) != Math.Floor(east / step) || Math.Floor(h / step) != Math.Floor(south / step))
                     (r, g, b) = (r * 0.7, g * 0.7, b * 0.65);
                 canvas.Set(x, y, r * shade, g * shade, b * shade, 1);
             }

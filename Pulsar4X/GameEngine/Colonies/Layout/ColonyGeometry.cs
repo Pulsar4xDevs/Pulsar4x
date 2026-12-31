@@ -105,6 +105,9 @@ namespace Pulsar4X.Colonies.Layout
         /// </summary>
         public static bool PolygonsOverlap(IReadOnlyList<Vec2> a, IReadOnlyList<Vec2> b)
         {
+            // Bounding boxes apart (or only touching): no shared area. Most pairs on a colony's ground end here.
+            if (BoxesApart(a, b))
+                return false;
             if (IsConvex(a) && IsConvex(b))
                 return !Separated(a, b) && !Separated(b, a);
             for (int i = 0, j = a.Count - 1; i < a.Count; j = i++)
@@ -112,6 +115,17 @@ namespace Pulsar4X.Colonies.Layout
                     if (SegmentsCross(a[j], a[i], b[l], b[k]))
                         return true;
             return AnyStrictlyInside(a, b) || AnyStrictlyInside(b, a);
+        }
+
+        static bool BoxesApart(IReadOnlyList<Vec2> a, IReadOnlyList<Vec2> b)
+        {
+            double aMinX = double.PositiveInfinity, aMinY = double.PositiveInfinity, aMaxX = double.NegativeInfinity, aMaxY = double.NegativeInfinity;
+            for (int i = 0; i < a.Count; i++)
+                (aMinX, aMinY, aMaxX, aMaxY) = (Math.Min(aMinX, a[i].X), Math.Min(aMinY, a[i].Y), Math.Max(aMaxX, a[i].X), Math.Max(aMaxY, a[i].Y));
+            double bMinX = double.PositiveInfinity, bMinY = double.PositiveInfinity, bMaxX = double.NegativeInfinity, bMaxY = double.NegativeInfinity;
+            for (int i = 0; i < b.Count; i++)
+                (bMinX, bMinY, bMaxX, bMaxY) = (Math.Min(bMinX, b[i].X), Math.Min(bMinY, b[i].Y), Math.Max(bMaxX, b[i].X), Math.Max(bMaxY, b[i].Y));
+            return aMaxX <= bMinX + Eps || bMaxX <= aMinX + Eps || aMaxY <= bMinY + Eps || bMaxY <= aMinY + Eps;
         }
 
         static bool AnyStrictlyInside(IReadOnlyList<Vec2> of, IReadOnlyList<Vec2> polygon)
