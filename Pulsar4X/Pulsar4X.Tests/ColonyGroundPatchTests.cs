@@ -809,13 +809,12 @@ public class ColonyGroundPatchLayoutTests
     [Test]
     public void WithASavedLayout_ThePatchDrawsItsTurnedPlots_ItsRoadsAndBridges_AndOneRunway()
     {
-        static ColonyPointView P(double x, double y) => new(x, y);
         var plots = new List<ColonyPlotView>
         {
             new("c1-plot-0", "Built", "spaceport", "c1", "i1", "spaceport", P(300, 200), 40, 30, 0.5, P(300, 200), 30, 22),
             new("c1-plot-1", "Built", "airfield", "c1", "i2", "airfield", P(360, 260), 30, 20, 0.5, P(360, 260), 20, 14),
             new("c1-runway", "Reserved", "runway", "c1", null, null, P(420, 120), 600, 45, 0.5, null, 0, 0),
-            new("lot-1", "Built", "fuel", null, "i3", "fuel-tank", P(-200, -150), 20, 12, 1.0, P(-200, -150), 18, 10),
+            new("lot-1", "Built", "fuel", null, "i3", "fuel-tank", P(-200, -150), 20, 12, 1.0, P(-200, -150), 6, 6),
             new("lot-2", "Reserved", "fuel", null, null, null, P(-100, 300), 20, 12, 0.2, null, 0, 0),
         };
         var road = new ColonyWayView("road-1", "Local", 8, new List<ColonyPointView> { P(-200, -120), P(0, -40), P(250, 160) },
@@ -829,9 +828,9 @@ public class ColonyGroundPatchLayoutTests
         (double X, double Y) Corner(ColonyPlotView p, double u, double v)
             => (p.Centre.X + u * Math.Cos(p.HeadingRad) - v * Math.Sin(p.HeadingRad), p.Centre.Y + u * Math.Sin(p.HeadingRad) + v * Math.Cos(p.HeadingRad));
 
-        // The tank's facility, turned at its saved heading, at its saved place.
+        // The tank's plot, turned at its saved heading, at its saved place, and the tank, 6 m across, on it.
         var tank = plots[3];
-        foreach (var (u, v) in new[] { (9.0, 5.0), (-9.0, 5.0), (9.0, -5.0), (-9.0, -5.0) })
+        foreach (var (u, v) in new[] { (10.0, 6.0), (-10.0, 6.0), (10.0, -6.0), (-10.0, -6.0), (3.0, 0.0) })
         {
             var (x, y) = Corner(tank, u, v);
             Assert.That(HasXY(x, y), $"the tank's corner ({x:0.0}, {y:0.0}) is where the saved plot has it, turned");
@@ -854,10 +853,91 @@ public class ColonyGroundPatchLayoutTests
         Assert.That(patch.Revision, Does.Contain("saved:7"));
     }
 
+    static ColonyPointView P(double x, double y) => new(x, y);
+
+    // Fuel tank plots 20 by 12 m on a slope of 1 in 10 up to the east, at places along it, by a street up the slope if any.
+    static ColonyGroundPatch OnTheSlope(double headingRad, List<ColonyPointView> street, params (double X, double Y)[] places)
+    {
+        var plots = places.Select((at, i) => new ColonyPlotView($"p{i}", "Built", "fuel", null, $"i{i}", "fuel-tank", P(at.X, at.Y), 20, 12, headingRad, P(at.X, at.Y), 6, 6)).ToList();
+        var roads = street.Count == 0 ? new List<ColonyWayView>() : new List<ColonyWayView> { new("street", "Main", 8, street, new List<ColonyBridgeView>(), null, null) };
+        var saved = new ColonySavedLayoutView(1, plots, roads, new List<ColonyWaterLineView>(), new List<ColonyOutlineView>());
+        return ColonyGroundPatchBuilder.Build(ColonyGroundPatchTests.TwoLots() with { Saved = saved }, null, ColonyGroundPatchTests.Slope());
+    }
+
+    // The heights of a patch's upright faces that are part of no facility: its retaining walls.
+    static List<double> Walls(ColonyGroundPatch patch)
+    {
+        var m = patch.Mesh;
+        int wall = Array.IndexOf(patch.Palette, ((byte)168, (byte)164, (byte)154));
+        return Enumerable.Range(patch.GroundTriangles + patch.WayTriangles, m.TriangleCount - patch.GroundTriangles - patch.WayTriangles).Where(k => m.Parts[k] == wall)
+            .Select(k => Enumerable.Range(0, 3).Max(v => (double)m.Points[3 * m.Triangles[3 * k + v] + 2]) - Enumerable.Range(0, 3).Min(v => (double)m.Points[3 * m.Triangles[3 * k + v] + 2])).ToList();
+    }
+
+    /// <summary>
+    /// Each plot is cut and filled level over its own turned rectangle, and no further than its banks: the ground is flat at the pad's height under
+    /// all of it, and the slope's own again a bank away. With room for a bank there is no wall; between two plots at different heights with no room
+    /// for one there is.
+    /// </summary>
+    [Test]
+    public void APlotIsCutAndFilledIntoTheSlope_WithBanks_AndAWallOnlyWhereThereIsNoRoomForThem()
+    {
+        const double turn = 0.6;
+        var alone = OnTheSlope(turn, new(), (100, 50), (200, -80));
+        foreach (var (x, y) in new[] { (100.0, 50.0), (200.0, -80.0) })
+        {
+            foreach (var (u, v) in new[] { (0.0, 0.0), (9.5, 5.5), (-9.5, 5.5), (9.5, -5.5), (-9.5, -5.5) })
+                Assert.That(ColonyGroundPatchTests.GroundAt(alone, x + u * Math.Cos(turn) - v * Math.Sin(turn), y + u * Math.Sin(turn) + v * Math.Cos(turn)), Is.EqualTo(0.1 * x).Within(0.3),
+                    $"level under the plot at ({x}, {y}), {u} along it and {v} across");
+            // The corner of the box round it, which is not its own: the slope as it was, but for the bank.
+            foreach (var (dx, dy) in new[] { (40.0, 0.0), (-40.0, 0.0), (0.0, 40.0), (0.0, -40.0) })
+                Assert.That(ColonyGroundPatchTests.GroundAt(alone, x + dx, y + dy), Is.EqualTo(0.1 * (x + dx)).Within(0.3), "the slope's own ground past its bank");
+        }
+        Assert.That(Walls(alone), Is.Empty, "no plot stands on walls on a gentle slope");
+
+        // One over the other up the slope, 3 m apart, 2.3 m of height between them: too steep for earth.
+        var close = OnTheSlope(0, new(), (100, 0), (123, 0));
+        Assert.That(Walls(close), Is.Not.Empty);
+        Assert.That(Walls(close).Max(), Is.LessThan(2.3 + 0.7), "no higher than the step it holds");
+    }
+
+    /// <summary>A plot by a street stands at the street's height at its entrance, but for what its drive climbs, and the street is level across.</summary>
+    [Test]
+    public void APlotsEntrance_IsLevelWithItsStreet_AndTheStreetIsGradedIntoTheSlope()
+    {
+        // The street along the slope's contour at 100 m east; the plot west of it, below, its front to the street.
+        var patch = OnTheSlope(Math.PI / 2, new() { P(100, -200), P(100, 200) }, (86, 0));
+        double entrance = 92, off = 100 - entrance;
+        double pad = ColonyGroundPatchTests.GroundAt(patch, 86, 0);
+        Assert.That(pad, Is.EqualTo(10).Within(ColonyGroundPatchBuilder.DriveSlope * off + 0.05), "the street is 10 m up there, the ground under the plot 8.6");
+        foreach (double y in new[] { -150.0, -60, 60, 150 })
+            Assert.That(ColonyGroundPatchTests.GroundAt(patch, 96.5, y) - ColonyGroundPatchTests.GroundAt(patch, 103.5, y), Is.EqualTo(0).Within(0.3), "level across, on a slope of 0.7 m across it");
+        // The drive: paving from the street's height to the plot's.
+        Assert.That(ColonyGroundPatchTests.Points(patch.Mesh).Count(p => Math.Abs(p.X - entrance) < 1e-3 && Math.Abs(p.Y) < 8 && Math.Abs(p.Z - pad - ColonyGroundPatchBuilder.RoadLiftM) < 0.01), Is.GreaterThanOrEqualTo(2));
+    }
+
+    /// <summary>Nothing is known of the ground past the edge of the site's map: there it is the planet's own surface, not the last cells drawn out.</summary>
+    [Test]
+    public void PastTheEdgeOfItsMap_TheGroundIsThePlanets()
+    {
+        // The map reaches 2 km north; a street 1900 m out makes the ground reach past 3 km.
+        var patch = OnTheSlope(0, new() { P(0, 0), P(1900, 0) }, (100, 50));
+        Assert.That(patch.GroundHalfM, Is.GreaterThan(3000));
+        double half = patch.GroundHalfM;
+        Assert.That(ColonyGroundPatchTests.GroundAt(patch, 300, 2400), Is.EqualTo(0).Within(1e-6));
+        (byte, byte, byte) planet = (120, 110, 90);
+        const int size = 256;
+        var pixels = ColonyGroundBake.Pixels(patch.Ground!, half, size, planet);
+        for (int column = 0; column < size; column++)
+        {
+            var uv = ColonyGroundBake.Uv(0, 2200, half);
+            int at = 4 * ((int)(uv.Y * size) * size + column);
+            Assert.That((pixels[at], pixels[at + 1], pixels[at + 2]), Is.EqualTo(planet));
+        }
+    }
+
     [Test]
     public void TurnedSavedBuildings_KeepFullRoofAndWallArea_AndRegionalRoadsDoNotBlowUpGroundOrBuildTime()
     {
-        static ColonyPointView P(double x, double y) => new(x, y);
         var plots = new List<ColonyPlotView>
         {
             new("b1", "Built", "factory", null, "i1", "d1", P(120, 80), 80, 40, 0.72, P(120, 80), 70, 34),

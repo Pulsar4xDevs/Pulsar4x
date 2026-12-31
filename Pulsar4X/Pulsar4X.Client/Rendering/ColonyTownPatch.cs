@@ -37,7 +37,8 @@ namespace Pulsar4X.Client.Rendering
         /// between two levels it is held by a wall.</summary>
         public const double DriveSlope = 0.08, BankSlope = 0.4;
 
-        // How far round a plot, a runway or a road its banks reach at most, metres.
+        // How far the ground is level round a plot, a runway or a road, and how far its banks reach at most, metres.
+        const double ShoulderM = 4;
         const double BankReachM = 60;
 
         // Colours of the ground's triangles kept: the rest take the nearest of these.
@@ -382,8 +383,7 @@ namespace Pulsar4X.Client.Rendering
                 {
                     if (off > BankReachM)
                         return;
-                    // A step level round it, then the bank.
-                    double fall = BankSlope * Math.Max(0, off - 1);
+                    double fall = BankSlope * Math.Max(0, off - ShoulderM);
                     low = Math.Max(low, up - fall);
                     high = Math.Min(high, up + fall);
                 }
@@ -427,7 +427,7 @@ namespace Pulsar4X.Client.Rendering
                     if (!built && length <= SquareM / 2)
                         return 0;
                     double h00 = Height(i, j), h10 = Height(i + size, j), h01 = Height(i, j + size), h11 = Height(i + size, j + size), worst = 0;
-                    int n = built ? Math.Max(2, (int)(length / 10)) : 2;
+                    int n = built ? Math.Max(2, (int)(length / 7)) : 2;
                     for (int q = 0; q <= n; q++)
                         for (int p = 0; p <= n; p++)
                         {

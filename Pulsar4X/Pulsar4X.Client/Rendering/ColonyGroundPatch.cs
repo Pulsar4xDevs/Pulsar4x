@@ -249,16 +249,8 @@ namespace Pulsar4X.Client.Rendering
                     // Wholly underground: the mouth of a pit or a shaft on the ground; a buried piece is not seen.
                     if (solid.Form is not ("Pit" or "Shaft"))
                         continue;
-                    AddPrism(b, x, y, rx, ry, headingRad, floor + 0.02, floor + 0.02, 4, 1, 1, ColonyGroundPatch.PitPart);
-                    skin.Cover(b, round ? ColonyLook.Pit : ColonyLook.Plain, x, y, rx, ry, headingRad: headingRad);
-                    // The benches of an open pit, one inside another and darker the deeper.
-                    for (int bench = 0; bench < 4 && solid.Form == "Pit" && !round; bench++)
-                    {
-                        double wide = 0.97 - 0.18 * bench, z = floor + 0.022 + 0.002 * bench;
-                        float light = 0.42f - 0.07f * bench;
-                        AddPrism(b, x, y, rx * wide, ry * wide, headingRad, z, z, 4, 1, 1, draft.Colour(ToBytes(light, 0.88f * light, 0.76f * light)));
-                        skin.Cover(b, ColonyLook.Earth, x, y, rx * wide, ry * wide, z, z, seed: ColonyPatchSkin.Seed(seed, 50 + bench), headingRad: headingRad);
-                    }
+                    AddPrism(b, x, y, rx, ry, headingRad, floor + 0.02, floor + 0.02, round ? DomeSides : 4, 1, 1, ColonyGroundPatch.PitPart);
+                    skin.Cover(b, round ? ColonyLook.Pit : ColonyLook.Plain, x, y, rx, ry, sides: round ? DomeSides : 4, headingRad: headingRad);
                     continue;
                 }
                 double z0 = floor + Math.Max(0, solid.MinZ), z1 = floor + Math.Max(solid.MaxZ, Math.Max(0, solid.MinZ) + MinPieceHeightM);
@@ -289,15 +281,6 @@ namespace Pulsar4X.Client.Rendering
                         skin.Cover(b, ColonyLook.Shell, x, y, rx, ry, mid, z1, DomeSides, 1, own, headingRad: headingRad);
                         break;
                     }
-                    case "Tower":
-                    {
-                        // Waisted three quarters of the way up.
-                        double waist = z0 + 0.75 * (z1 - z0);
-                        AddPrism(b, x, y, rx, ry, headingRad, z0, waist, DiscSides, 1, 0.66, part, roof: false);
-                        AddPrism(b, x, y, rx, ry, headingRad, waist, z1, DiscSides, 0.66, 0.74, part);
-                        skin.Cover(b, look, x, y, rx, ry, z0, z1, DiscSides, 0.74, own, headingRad: headingRad);
-                        break;
-                    }
                     case "Fence":
                     {
                         // Its four walls, a thickness to be seen.
@@ -312,7 +295,7 @@ namespace Pulsar4X.Client.Rendering
                     }
                     default:
                     {
-                        double taper = solid.Form == "Cone" ? 0.12 : 1;
+                        double taper = solid.Form switch { "Cone" => 0.12, "Tower" => 0.7, _ => 1 };
                         int sides = round ? DiscSides : 4;
                         AddPrism(b, x, y, rx, ry, headingRad, z0, z1, sides, 1, taper, part);
                         skin.Cover(b, look, x, y, rx, ry, z0, z1, sides, taper, own, headingRad: headingRad);

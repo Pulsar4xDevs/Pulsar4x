@@ -359,9 +359,6 @@ namespace Pulsar4X.Client.Rendering
                     case ColonyLook.Radiator:
                         Bays(ColonyTile.Radiator, 2, Math.Clamp(h / 2, 2, 10));
                         break;
-                    case ColonyLook.Pit:
-                        Stamp(ColonyTile.Pit, Vector2.Zero, _size, Vector2.Zero, Vector2.One, 0);
-                        break;
                     default:
                         Plain();
                         break;
@@ -387,6 +384,9 @@ namespace Pulsar4X.Client.Rendering
                         break;
                     case ColonyLook.Heap:
                         Once(ColonyTile.Heap);
+                        break;
+                    case ColonyLook.Pit:
+                        Once(ColonyTile.Pit);
                         break;
                     case ColonyLook.Truss:
                         Grid(ColonyTile.Truss, 4, 4, 4, 4, -_size, _size);
