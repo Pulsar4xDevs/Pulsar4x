@@ -107,7 +107,7 @@ public class ColonyLayoutPreviews
             }
         string dir = Environment.GetEnvironmentVariable("ITEM64_PREVIEW_DIR") ?? "/tmp";
         Directory.CreateDirectory(dir);
-        string path = Path.Combine(dir, $"item64-v5-{name}.png");
+        string path = Path.Combine(dir, $"item64-v6-{name}.png");
         TestContext.Out.WriteLine($"{path}: {terrain.Source}, {terrain.Rivers.Count} rivers, {layout.Plots.Count} plots ({layout.Plots.Count(p => p.Status == PlotStatus.Built)} built, "
             + $"{refused} refused), {layout.Roads.Count} roads, {layout.Roads.Sum(r => r.Bridges.Count)} bridges, complexes {string.Join(", ", layout.Complexes.Select(c => c.Variant))}");
         var canvas = new Canvas(Width, Height);
