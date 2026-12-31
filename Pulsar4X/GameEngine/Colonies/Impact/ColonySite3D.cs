@@ -128,11 +128,24 @@ public static class ColonySite3DBuilder
             throw new ArgumentException("The colony has no installations.", nameof(colony));
         var data = colony.Manager?.Game?.StartingGameData ?? new ModDataStore();
         colony.TryGetDataBlob<CargoStorageDB>(out var cargo);
-        return Build(ColonyLayoutBuilder.Build(instances, data), data, cargo, ColonySceneBuilder.RegolithAt(colony));
+        Dictionary<string, RotatedRect>? built = null;
+        if (colony.TryGetDataBlob<ColonyLayoutDB>(out var saved))
+        {
+            built = new Dictionary<string, RotatedRect>(StringComparer.Ordinal);
+            foreach (var plot in saved.Plots.Where(p => p.Status == PlotStatus.Built && p.Footprint != null && p.InstallationId != null))
+                if (instances.AllComponents.TryGetValue(plot.InstallationId!, out var part))
+                    built[part.SlotId ?? part.UniqueID] = plot.Footprint!.Value;
+        }
+        return Build(ColonyLayoutBuilder.Build(instances, data), data, cargo, ColonySceneBuilder.RegolithAt(colony), built);
     }
 
-    /// <summary>The site of <paramref name="layout"/> on <paramref name="regolithM"/> of regolith (<see cref="ColonySceneBuilder.RegolithAt"/>).</summary>
-    public static ColonySite3D Build(ColonyLayout layout, ModDataStore data, CargoStorageDB? cargo, double regolithM = ColonySceneBuilder.RegolithM)
+    /// <summary>
+    /// The site of <paramref name="layout"/> on <paramref name="regolithM"/> of regolith (<see cref="ColonySceneBuilder.RegolithAt"/>). With
+    /// <paramref name="built"/>, the built footprints of the colony's saved layout by slot id, each cell stands where its first installation's
+    /// footprint was saved, its box round that turned footprint, in the colony frame, and a cell with none is not on the ground.
+    /// </summary>
+    public static ColonySite3D Build(ColonyLayout layout, ModDataStore data, CargoStorageDB? cargo, double regolithM = ColonySceneBuilder.RegolithM,
+        IReadOnlyDictionary<string, RotatedRect>? built = null)
     {
         var table = new MaterialTable(data);
         var regolith = DamageMaterials.FromShape(table.PartMatProfile(ColonySceneBuilder.RegolithMaterial));
@@ -146,10 +159,16 @@ public static class ColonySite3DBuilder
             var lot = layout.Lots[l];
             foreach (var cell in lot.Cells)
             {
+                var c = cell.RectM;
+                if (built != null)
+                {
+                    if (cell.SlotIds.FirstOrDefault(built.ContainsKey) is not { } placed)
+                        continue;
+                    c = built[placed].Bounds();
+                }
                 var pieces = new List<SitePiece>();
                 string slot = cell.SlotIds.Count > 0 ? cell.SlotIds[0] : lot.Design.UniqueID;
-                AddFacility(pieces, digs, materials, table, data, cargo, slot, l, lot, cell.RectM.Centre.X, cell.RectM.Centre.Y, Math.Max(1, cell.SlotIds.Count));
-                var c = cell.RectM;
+                AddFacility(pieces, digs, materials, table, data, cargo, slot, l, lot, c.Centre.X, c.Centre.Y, Math.Max(1, cell.SlotIds.Count));
                 double hi = pieces.Count > 0 ? pieces.Max(p => p.Max.Z) : 0, lo = pieces.Count > 0 ? pieces.Min(p => p.Min.Z) : 0;
                 top = Math.Max(top, hi);
                 bottom = Math.Min(bottom, lo);
@@ -166,7 +185,10 @@ public static class ColonySite3DBuilder
             new(RockSlot, rock.Key, -regolithM, -groundDepth, rock.DensityKgM3),
         };
         double m = ColonySceneBuilder.MarginM;
-        return new ColonySite3D(-layout.LengthM / 2 - m, -layout.WidthM / 2 - m, layout.LengthM / 2 + m, layout.WidthM / 2 + m, top, -groundDepth,
+        double minX = -layout.LengthM / 2, minY = -layout.WidthM / 2, maxX = layout.LengthM / 2, maxY = layout.WidthM / 2;
+        if (built != null && cells.Count > 0)
+            (minX, minY, maxX, maxY) = (cells.Min(c => c.Min.X), cells.Min(c => c.Min.Y), cells.Max(c => c.Max.X), cells.Max(c => c.Max.Y));
+        return new ColonySite3D(minX - m, minY - m, maxX + m, maxY + m, top, -groundDepth,
             cells, digs, ground, materials.Values.ToList(), layout);
     }
 

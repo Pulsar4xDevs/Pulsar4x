@@ -351,8 +351,9 @@ public static class ColonyImpact
         var game = colony.Manager.Game;
         var data = game.StartingGameData;
         colony.TryGetDataBlob<CargoStorageDB>(out var cargo);
-        var layout = ColonyLayoutBuilder.Build(instances, data);
-        var site = ColonySite3DBuilder.Build(layout, data, cargo, ColonySceneBuilder.RegolithAt(colony));
+        // With a saved layout the cells stand on their saved footprints; the side cut stays the schematic line of the facilities.
+        var site = ColonySite3DBuilder.Build(colony);
+        var layout = site.Layout;
         var patch = ColonySurfacePatch.Of(colony);
         var impact = new Vec3d(spec.EastM, spec.NorthM, 0);
         bool air = ColonySceneBuilder.Environment(colony, ColonySideCut.Of(layout)).AirPressurePa > 0;
@@ -614,8 +615,8 @@ public static class ColonyImpact
         var data = colony.Manager.Game.StartingGameData;
         colony.TryGetDataBlob<CargoStorageDB>(out var cargo);
         colony.TryGetDataBlob<ColonyInfoDB>(out var info);
-        var layout = ColonyLayoutBuilder.Build(instances, data);
-        var site = ColonySite3DBuilder.Build(layout, data, cargo, ColonySceneBuilder.RegolithAt(colony));
+        var site = ColonySite3DBuilder.Build(colony);
+        var layout = site.Layout;
         var patch = ColonySurfacePatch.Of(colony);
         var struck = main.SlotId == null ? null : site.Cells.FirstOrDefault(c => c.SlotIds.Contains(main.SlotId));
         var impact = struck == null ? new Vec3d(0, 0, 0) : new Vec3d(struck.Centre.X + main.LateralM, struck.Centre.Y, 0);
