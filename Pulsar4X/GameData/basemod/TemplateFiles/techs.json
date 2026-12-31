@@ -21,7 +21,10 @@
           "tech-panel-density",
           "tech-thermal-efficiency"
         ]
-      }
+      },
+      "Themes": [
+        "Power"
+      ]
     }
   },
   {
@@ -67,7 +70,10 @@
           "tech-consumer-design",
           "tech-luxury-craft"
         ]
-      }
+      },
+      "Themes": [
+        "Industry & mining"
+      ]
     }
   },
   {
@@ -95,7 +101,10 @@
           "tech-field-medicine",
           "tech-diagnostic-medicine"
         ]
-      }
+      },
+      "Themes": [
+        "Colonies & society"
+      ]
     }
   },
   {
@@ -120,7 +129,10 @@
           "tech-coherent-processing",
           "tech-ground-optics"
         ]
-      }
+      },
+      "Themes": [
+        "Sensors & survey"
+      ]
     }
   },
   {
@@ -138,7 +150,10 @@
           "tech-gravitational-surveyor",
           "tech-spacetime-metric-theory"
         ]
-      }
+      },
+      "Themes": [
+        "Propulsion"
+      ]
     }
   },
   {
@@ -155,7 +170,10 @@
         "1": [
           "tech-early-warp-drive"
         ]
-      }
+      },
+      "Themes": [
+        "Propulsion"
+      ]
     }
   },
   {
@@ -172,7 +190,11 @@
         "2": [
           "moisture-harvester"
         ]
-      }
+      },
+      "Themes": [
+        "Colonies & society",
+        "Shipbuilding"
+      ]
     }
   },
   {
@@ -184,7 +206,10 @@
       "Category": "tech-category-biology-genetics",
       "MaxLevel": 6,
       "DataFormula": "0.1 + [Level] * 0.08",
-      "CostFormula": "1500 + [Level] * 1500"
+      "CostFormula": "1500 + [Level] * 1500",
+      "Themes": [
+        "Colonies & society"
+      ]
     }
   },
   {
@@ -196,7 +221,10 @@
       "Category": "tech-category-biology-genetics",
       "MaxLevel": 1,
       "DataFormula": "[Level]",
-      "CostFormula": "1000"
+      "CostFormula": "1000",
+      "Themes": [
+        "Colonies & society"
+      ]
     }
   },
   {
@@ -208,7 +236,10 @@
       "Category": "tech-category-biology-genetics",
       "MaxLevel": 5,
       "DataFormula": "[Level] * [Level] * 0.36",
-      "CostFormula": "2000 + [Level] * [Level] * 1500"
+      "CostFormula": "2000 + [Level] * [Level] * 1500",
+      "Themes": [
+        "Colonies & society"
+      ]
     }
   },
   {
@@ -220,7 +251,10 @@
       "Category": "tech-category-biology-genetics",
       "MaxLevel": 3,
       "DataFormula": "0.1 + [Level] * 0.05",
-      "CostFormula": "1500 + [Level] * 1500"
+      "CostFormula": "1500 + [Level] * 1500",
+      "Themes": [
+        "Colonies & society"
+      ]
     }
   },
   {
@@ -232,7 +266,10 @@
       "Category": "tech-category-biology-genetics",
       "MaxLevel": 5,
       "DataFormula": "[Level] * [Level] * 0.4",
-      "CostFormula": "1000 + [Level] * 1000"
+      "CostFormula": "1000 + [Level] * 1000",
+      "Themes": [
+        "Colonies & society"
+      ]
     }
   },
   {
@@ -244,7 +281,10 @@
       "Category": "tech-category-biology-genetics",
       "MaxLevel": 5,
       "DataFormula": "70 + [Level] * 40",
-      "CostFormula": "1500 + [Level] * 1500"
+      "CostFormula": "1500 + [Level] * 1500",
+      "Themes": [
+        "Colonies & society"
+      ]
     }
   },
   {
@@ -256,7 +296,10 @@
       "Category": "tech-category-biology-genetics",
       "MaxLevel": 5,
       "DataFormula": "[Level] * 40",
-      "CostFormula": "1000 + [Level] * 1000"
+      "CostFormula": "1000 + [Level] * 1000",
+      "Themes": [
+        "Colonies & society"
+      ]
     }
   },
   {
@@ -268,7 +311,10 @@
       "Category": "tech-category-biology-genetics",
       "MaxLevel": 5,
       "DataFormula": "[Level] * [Level] * 20",
-      "CostFormula": "2000 + [Level] * [Level] * 1500"
+      "CostFormula": "2000 + [Level] * [Level] * 1500",
+      "Themes": [
+        "Colonies & society"
+      ]
     }
   },
   {
@@ -296,7 +342,10 @@
         "4": [
           "tech-crust-mining"
         ]
-      }
+      },
+      "Themes": [
+        "Industry & mining"
+      ]
     }
   },
   {
@@ -308,7 +357,10 @@
       "Category": "tech-category-mining",
       "MaxLevel": 5,
       "DataFormula": "1 + [Level] * 0.2",
-      "CostFormula": "(1 + [Level]) * 600"
+      "CostFormula": "(1 + [Level]) * 600",
+      "Themes": [
+        "Industry & mining"
+      ]
     }
   },
   {
@@ -320,7 +372,10 @@
       "Category": "tech-category-mining",
       "MaxLevel": 4,
       "DataFormula": "1 + [Level] * 0.1",
-      "CostFormula": "(1 + [Level]) * 600"
+      "CostFormula": "(1 + [Level]) * 600",
+      "Themes": [
+        "Industry & mining"
+      ]
     }
   },
   {
@@ -332,7 +387,10 @@
       "Category": "tech-category-mining",
       "MaxLevel": 4,
       "DataFormula": "1 + [Level] * 0.1",
-      "CostFormula": "(1 + [Level]) * 600"
+      "CostFormula": "(1 + [Level]) * 600",
+      "Themes": [
+        "Industry & mining"
+      ]
     }
   },
   {
@@ -344,7 +402,10 @@
       "Category": "tech-category-mining",
       "MaxLevel": 4,
       "DataFormula": "1 + [Level] * 0.1",
-      "CostFormula": "(1 + [Level]) * 600"
+      "CostFormula": "(1 + [Level]) * 600",
+      "Themes": [
+        "Industry & mining"
+      ]
     }
   },
   {
@@ -356,7 +417,10 @@
       "Category": "tech-category-mining",
       "MaxLevel": 5,
       "DataFormula": "[Level] * 0.05",
-      "CostFormula": "(1 + [Level]) * 1000"
+      "CostFormula": "(1 + [Level]) * 1000",
+      "Themes": [
+        "Industry & mining"
+      ]
     }
   },
   {
@@ -368,7 +432,10 @@
       "Category": "tech-category-mining",
       "MaxLevel": 5,
       "DataFormula": "[Level] * 0.05",
-      "CostFormula": "(1 + [Level]) * 1000"
+      "CostFormula": "(1 + [Level]) * 1000",
+      "Themes": [
+        "Industry & mining"
+      ]
     }
   },
   {
@@ -380,7 +447,10 @@
       "Category": "tech-category-mining",
       "MaxLevel": 5,
       "DataFormula": "[Level] * 0.05",
-      "CostFormula": "(1 + [Level]) * 1000"
+      "CostFormula": "(1 + [Level]) * 1000",
+      "Themes": [
+        "Industry & mining"
+      ]
     }
   },
   {
@@ -397,7 +467,11 @@
         "2": [
           "tech-coil-launchers"
         ]
-      }
+      },
+      "Themes": [
+        "Power",
+        "Space combat"
+      ]
     }
   },
   {
@@ -409,7 +483,11 @@
       "Category": "tech-category-power",
       "MaxLevel": 10,
       "DataFormula": "1 + ([Level] / 5.0)",
-      "CostFormula": "(1 + [Level]) * 200"
+      "CostFormula": "(1 + [Level]) * 200",
+      "Themes": [
+        "Power",
+        "Shipbuilding"
+      ]
     }
   },
   {
@@ -426,7 +504,10 @@
         "1": [
           "tech-electric-thrusters"
         ]
-      }
+      },
+      "Themes": [
+        "Power"
+      ]
     }
   },
   {
@@ -443,7 +524,10 @@
         "1": [
           "tech-ion-engine"
         ]
-      }
+      },
+      "Themes": [
+        "Propulsion"
+      ]
     }
   },
   {
@@ -455,7 +539,10 @@
       "MaxLevel": 10,
       "DataFormula": "250 - [Level] * 20 ",
       "Category": "tech-category-power-propulsion",
-      "CostFormula": "500 + [Level] * 500"
+      "CostFormula": "500 + [Level] * 500",
+      "Themes": [
+        "Propulsion"
+      ]
     }
   },
   {
@@ -472,7 +559,10 @@
         "3": [
           "tech-alcubierre-miniaturization"
         ]
-      }
+      },
+      "Themes": [
+        "Propulsion"
+      ]
     }
   },
   {
@@ -493,7 +583,10 @@
         "6": [
           "tech-superluminal-metric-theory"
         ]
-      }
+      },
+      "Themes": [
+        "Propulsion"
+      ]
     }
   },
   {
@@ -510,7 +603,10 @@
         "3": [
           "tech-alcubierre-collapse-efficiency"
         ]
-      }
+      },
+      "Themes": [
+        "Propulsion"
+      ]
     }
   },
   {
@@ -522,7 +618,10 @@
       "MaxLevel": 10,
       "DataFormula": "0.7 + [Level] * 0.03",
       "Category": "tech-category-power-propulsion",
-      "CostFormula": "500 + [Level] * 500"
+      "CostFormula": "500 + [Level] * 500",
+      "Themes": [
+        "Propulsion"
+      ]
     }
   },
   {
@@ -534,7 +633,10 @@
       "MaxLevel": 15,
       "DataFormula": "0.0 + [Level] * 0.05 ",
       "Category": "tech-category-power-propulsion",
-      "CostFormula": "500 + [Level] * 500"
+      "CostFormula": "500 + [Level] * 500",
+      "Themes": [
+        "Propulsion"
+      ]
     }
   },
   {
@@ -546,7 +648,10 @@
       "MaxLevel": 7,
       "DataFormula": "1 + ([Level] * 1.5)",
       "Category": "tech-category-power-propulsion",
-      "CostFormula": "(1 + [Level]) * 100"
+      "CostFormula": "(1 + [Level]) * 100",
+      "Themes": [
+        "Propulsion"
+      ]
     }
   },
   {
@@ -558,7 +663,10 @@
       "MaxLevel": 7,
       "DataFormula": "0.9 - [Level] * 0.1",
       "Category": "tech-category-power-propulsion",
-      "CostFormula": "(1 + [Level]) * 100"
+      "CostFormula": "(1 + [Level]) * 100",
+      "Themes": [
+        "Propulsion"
+      ]
     }
   },
   {
@@ -570,7 +678,12 @@
       "MaxLevel": 10,
       "DataFormula": "1 - [Level] * 0.02",
       "Category": "tech-category-power-propulsion",
-      "CostFormula": "(1 + [Level]) * 200"
+      "CostFormula": "(1 + [Level]) * 200",
+      "Themes": [
+        "Propulsion",
+        "Space combat",
+        "Ground combat"
+      ]
     }
   },
   {
@@ -582,7 +695,10 @@
       "MaxLevel": 20,
       "DataFormula": "8400 + [Level] * 100",
       "Category": "tech-category-power-propulsion",
-      "CostFormula": "(1 + [Level]) * 500"
+      "CostFormula": "(1 + [Level]) * 500",
+      "Themes": [
+        "Propulsion"
+      ]
     }
   },
   {
@@ -594,7 +710,10 @@
       "MaxLevel": 10,
       "DataFormula": "100 - [Level] * 5",
       "Category": "tech-category-power-propulsion",
-      "CostFormula": "(1 + [Level]) * 500"
+      "CostFormula": "(1 + [Level]) * 500",
+      "Themes": [
+        "Propulsion"
+      ]
     }
   },
   {
@@ -606,7 +725,10 @@
       "MaxLevel": 10,
       "DataFormula": "[Level] * 100",
       "Category": "tech-category-power-propulsion",
-      "CostFormula": "(1 + [Level]) * 500"
+      "CostFormula": "(1 + [Level]) * 500",
+      "Themes": [
+        "Propulsion"
+      ]
     }
   },
   {
@@ -618,7 +740,10 @@
       "MaxLevel": 20,
       "DataFormula": "1 - [Level] * 0.01",
       "Category": "tech-category-power-propulsion",
-      "CostFormula": "(1 + [Level]) * 100"
+      "CostFormula": "(1 + [Level]) * 100",
+      "Themes": [
+        "Propulsion"
+      ]
     }
   },
   {
@@ -642,7 +767,10 @@
           "tech-conventional-engine-fuel-consumption",
           "tech-solid-fuel"
         ]
-      }
+      },
+      "Themes": [
+        "Propulsion"
+      ]
     }
   },
   {
@@ -660,7 +788,11 @@
           "tech-early-nuclear-power",
           "tech-nuclear-engines"
         ]
-      }
+      },
+      "Themes": [
+        "Power",
+        "Propulsion"
+      ]
     }
   },
   {
@@ -677,7 +809,11 @@
         "1": [
           "tech-nuclear-solid-engine"
         ]
-      }
+      },
+      "Themes": [
+        "Propulsion",
+        "Power"
+      ]
     }
   },
   {
@@ -694,7 +830,11 @@
         "3": [
           "tech-nuclear-pulse-engine"
         ]
-      }
+      },
+      "Themes": [
+        "Propulsion",
+        "Power"
+      ]
     }
   },
   {
@@ -706,7 +846,11 @@
       "MaxLevel": 1,
       "DataFormula": "5",
       "Category": "tech-category-power-propulsion",
-      "CostFormula": "(1 + [Level]) * 5000"
+      "CostFormula": "(1 + [Level]) * 5000",
+      "Themes": [
+        "Propulsion",
+        "Power"
+      ]
     }
   },
   {
@@ -726,7 +870,10 @@
           "tech-plasma-engine",
           "magnet-coil"
         ]
-      }
+      },
+      "Themes": [
+        "Propulsion"
+      ]
     }
   },
   {
@@ -748,7 +895,10 @@
           "advanced-control-unit",
           "superalloy"
         ]
-      }
+      },
+      "Themes": [
+        "Propulsion"
+      ]
     }
   },
   {
@@ -766,7 +916,10 @@
           "tech-jumppoint-stabilization-size-reduction",
           "tech-jumppoint-stabilization-time-reduction"
         ]
-      }
+      },
+      "Themes": [
+        "Propulsion"
+      ]
     }
   },
   {
@@ -778,7 +931,10 @@
       "Category": "tech-category-power-propulsion",
       "MaxLevel": 10,
       "DataFormula": "100 - [Level] * 5",
-      "CostFormula": "(1 + [Level]) * 2500"
+      "CostFormula": "(1 + [Level]) * 2500",
+      "Themes": [
+        "Propulsion"
+      ]
     }
   },
   {
@@ -790,7 +946,10 @@
       "Category": "tech-category-power-propulsion",
       "MaxLevel": 10,
       "DataFormula": "[Level]",
-      "CostFormula": "(1 + [Level]) * 2500"
+      "CostFormula": "(1 + [Level]) * 2500",
+      "Themes": [
+        "Propulsion"
+      ]
     }
   },
   {
@@ -809,7 +968,11 @@
           "tech-fragmentation-warheads",
           "tech-ejectable-magazines"
         ]
-      }
+      },
+      "Themes": [
+        "Space combat",
+        "Ground combat"
+      ]
     }
   },
   {
@@ -821,7 +984,10 @@
       "Category": "tech-category-missiles-kinetic-weapons",
       "MaxLevel": 1,
       "DataFormula": "[Level]",
-      "CostFormula": "(1 + [Level]) * 2000"
+      "CostFormula": "(1 + [Level]) * 2000",
+      "Themes": [
+        "Space combat"
+      ]
     }
   },
   {
@@ -833,7 +999,10 @@
       "Category": "tech-category-missiles-kinetic-weapons",
       "MaxLevel": 10,
       "DataFormula": "[Level]",
-      "CostFormula": "(1 + [Level]) * 2500"
+      "CostFormula": "(1 + [Level]) * 2500",
+      "Themes": [
+        "Space combat"
+      ]
     }
   },
   {
@@ -845,7 +1014,10 @@
       "Category": "tech-category-missiles-kinetic-weapons",
       "MaxLevel": 10,
       "DataFormula": "[Level]",
-      "CostFormula": "(1 + [Level]) * 2500"
+      "CostFormula": "(1 + [Level]) * 2500",
+      "Themes": [
+        "Space combat"
+      ]
     }
   },
   {
@@ -857,7 +1029,10 @@
       "Category": "tech-category-missiles-kinetic-weapons",
       "MaxLevel": 10,
       "DataFormula": "[Level]",
-      "CostFormula": "(1 + [Level]) * 2500"
+      "CostFormula": "(1 + [Level]) * 2500",
+      "Themes": [
+        "Space combat"
+      ]
     }
   },
   {
@@ -869,7 +1044,10 @@
       "Category": "tech-category-missiles-kinetic-weapons",
       "MaxLevel": 10,
       "DataFormula": "[Level]",
-      "CostFormula": "(1 + [Level]) * 2500"
+      "CostFormula": "(1 + [Level]) * 2500",
+      "Themes": [
+        "Space combat"
+      ]
     }
   },
   {
@@ -881,7 +1059,10 @@
       "Category": "tech-category-missiles-kinetic-weapons",
       "MaxLevel": 4,
       "DataFormula": "[Level]",
-      "CostFormula": "(1 + [Level]) * 500"
+      "CostFormula": "(1 + [Level]) * 500",
+      "Themes": [
+        "Space combat"
+      ]
     }
   },
   {
@@ -893,7 +1074,10 @@
       "Category": "tech-category-missiles-kinetic-weapons",
       "MaxLevel": 8,
       "DataFormula": "0.25 + [Level] * 0.15",
-      "CostFormula": "(1 + [Level]) * 400"
+      "CostFormula": "(1 + [Level]) * 400",
+      "Themes": [
+        "Space combat"
+      ]
     }
   },
   {
@@ -910,7 +1094,11 @@
         "3": [
           "tech-rail-launchers"
         ]
-      }
+      },
+      "Themes": [
+        "Space combat",
+        "Ground combat"
+      ]
     }
   },
   {
@@ -922,7 +1110,11 @@
       "Category": "tech-category-missiles-kinetic-weapons",
       "MaxLevel": 10,
       "DataFormula": "8 + [Level] * 2.5",
-      "CostFormula": "(1 + [Level]) * 2000"
+      "CostFormula": "(1 + [Level]) * 2000",
+      "Themes": [
+        "Space combat",
+        "Ground combat"
+      ]
     }
   },
   {
@@ -934,7 +1126,11 @@
       "Category": "tech-category-missiles-kinetic-weapons",
       "MaxLevel": 4,
       "DataFormula": "[Level]",
-      "CostFormula": "(1 + [Level]) * 500"
+      "CostFormula": "(1 + [Level]) * 500",
+      "Themes": [
+        "Space combat",
+        "Ground combat"
+      ]
     }
   },
   {
@@ -946,7 +1142,10 @@
       "Category": "tech-category-sensors",
       "MaxLevel": 9,
       "DataFormula": "(0.01 - [Level] * 0.001) * 0.0000000008",
-      "CostFormula": "(1 + [Level]) * 500"
+      "CostFormula": "(1 + [Level]) * 500",
+      "Themes": [
+        "Sensors & survey"
+      ]
     }
   },
   {
@@ -958,7 +1157,10 @@
       "Category": "tech-category-sensors",
       "MaxLevel": 25,
       "DataFormula": "0.75 + [Level] * 0.1",
-      "CostFormula": "(1 + [Level]) * 500"
+      "CostFormula": "(1 + [Level]) * 500",
+      "Themes": [
+        "Sensors & survey"
+      ]
     }
   },
   {
@@ -970,7 +1172,10 @@
       "Category": "tech-category-sensors",
       "MaxLevel": 95,
       "DataFormula": "1 + [Level] * 0.2",
-      "CostFormula": "(1 + [Level]) * 500"
+      "CostFormula": "(1 + [Level]) * 500",
+      "Themes": [
+        "Sensors & survey"
+      ]
     }
   },
   {
@@ -982,7 +1187,10 @@
       "Category": "tech-category-sensors",
       "MaxLevel": 1,
       "DataFormula": "10",
-      "CostFormula": "(1 + [Level]) * 1500"
+      "CostFormula": "(1 + [Level]) * 1500",
+      "Themes": [
+        "Sensors & survey"
+      ]
     }
   },
   {
@@ -999,7 +1207,10 @@
         "1": [
           "tech-detector-insb"
         ]
-      }
+      },
+      "Themes": [
+        "Sensors & survey"
+      ]
     }
   },
   {
@@ -1016,7 +1227,11 @@
         "1": [
           "tech-detector-hgcdte"
         ]
-      }
+      },
+      "Themes": [
+        "Sensors & survey",
+        "Ground combat"
+      ]
     }
   },
   {
@@ -1033,7 +1248,10 @@
         "1": [
           "tech-detector-bolometer"
         ]
-      }
+      },
+      "Themes": [
+        "Sensors & survey"
+      ]
     }
   },
   {
@@ -1045,7 +1263,10 @@
       "Category": "tech-category-sensors",
       "MaxLevel": 1,
       "DataFormula": "1000000",
-      "CostFormula": "(1 + [Level]) * 4000"
+      "CostFormula": "(1 + [Level]) * 4000",
+      "Themes": [
+        "Sensors & survey"
+      ]
     }
   },
   {
@@ -1057,7 +1278,10 @@
       "Category": "tech-category-sensors",
       "MaxLevel": 1,
       "DataFormula": "1e12",
-      "CostFormula": "(1 + [Level]) * 5000"
+      "CostFormula": "(1 + [Level]) * 5000",
+      "Themes": [
+        "Sensors & survey"
+      ]
     }
   },
   {
@@ -1075,7 +1299,10 @@
           "active-sensor",
           "advanced-control-unit"
         ]
-      }
+      },
+      "Themes": [
+        "Sensors & survey"
+      ]
     }
   },
   {
@@ -1087,7 +1314,10 @@
       "Category": "tech-category-construction-production",
       "MaxLevel": 10,
       "DataFormula": "(1 + [Level]) * 1000",
-      "CostFormula": "(1 + [Level]) * 2500"
+      "CostFormula": "(1 + [Level]) * 2500",
+      "Themes": [
+        "Industry & mining"
+      ]
     }
   },
   {
@@ -1099,7 +1329,10 @@
       "Category": "tech-category-construction-production",
       "MaxLevel": 100,
       "DataFormula": "(1 + [Level]) * 5000",
-      "CostFormula": "(1 + [Level]) * 500"
+      "CostFormula": "(1 + [Level]) * 500",
+      "Themes": [
+        "Shipbuilding"
+      ]
     }
   },
   {
@@ -1111,7 +1344,10 @@
       "Category": "tech-category-bureaucracy",
       "MaxLevel": 3,
       "DataFormula": "[Level] * 4",
-      "CostFormula": "(1 + [Level]) * 2000"
+      "CostFormula": "(1 + [Level]) * 2000",
+      "Themes": [
+        "Colonies & society"
+      ]
     }
   },
   {
@@ -1123,7 +1359,10 @@
       "Category": "tech-category-bureaucracy",
       "MaxLevel": 3,
       "DataFormula": "[Level] * 12",
-      "CostFormula": "(1 + [Level]) * 2000"
+      "CostFormula": "(1 + [Level]) * 2000",
+      "Themes": [
+        "Colonies & society"
+      ]
     }
   },
   {
@@ -1135,7 +1374,10 @@
       "Category": "tech-category-bureaucracy",
       "MaxLevel": 4,
       "DataFormula": "[Level]",
-      "CostFormula": "(1 + [Level]) * 1500"
+      "CostFormula": "(1 + [Level]) * 1500",
+      "Themes": [
+        "Colonies & society"
+      ]
     }
   },
   {
@@ -1155,7 +1397,11 @@
         "2": [
           "tech-crust-survey"
         ]
-      }
+      },
+      "Themes": [
+        "Sensors & survey",
+        "Industry & mining"
+      ]
     }
   },
   {
@@ -1176,7 +1422,11 @@
           "tech-seabed-survey",
           "advanced-control-unit"
         ]
-      }
+      },
+      "Themes": [
+        "Sensors & survey",
+        "Industry & mining"
+      ]
     }
   },
   {
@@ -1195,7 +1445,11 @@
           "mantle-mine",
           "tech-mantle-mining"
         ]
-      }
+      },
+      "Themes": [
+        "Sensors & survey",
+        "Industry & mining"
+      ]
     }
   },
   {
@@ -1213,7 +1467,11 @@
           "spice-harvester",
           "spice"
         ]
-      }
+      },
+      "Themes": [
+        "Industry & mining",
+        "Ground combat"
+      ]
     }
   },
   {
@@ -1232,7 +1490,11 @@
           "seabed-mine",
           "tech-seabed-mining"
         ]
-      }
+      },
+      "Themes": [
+        "Sensors & survey",
+        "Industry & mining"
+      ]
     }
   },
   {
@@ -1249,7 +1511,11 @@
         "1": [
           "asteroid-miner"
         ]
-      }
+      },
+      "Themes": [
+        "Industry & mining",
+        "Shipbuilding"
+      ]
     }
   },
   {
@@ -1269,7 +1535,10 @@
           "magnet-coil",
           "advanced-control-unit"
         ]
-      }
+      },
+      "Themes": [
+        "Sensors & survey"
+      ]
     }
   },
   {
@@ -1281,7 +1550,10 @@
       "Category": "tech-category-power",
       "MaxLevel": 25,
       "DataFormula": "12.0 + [Level] * 3.0",
-      "CostFormula": "(1 + [Level]) * 500"
+      "CostFormula": "(1 + [Level]) * 500",
+      "Themes": [
+        "Power"
+      ]
     }
   },
   {
@@ -1293,7 +1565,10 @@
       "Category": "tech-category-power",
       "MaxLevel": 10,
       "DataFormula": "200 + [Level] * 100",
-      "CostFormula": "(1 + [Level]) * 500"
+      "CostFormula": "(1 + [Level]) * 500",
+      "Themes": [
+        "Power"
+      ]
     }
   },
   {
@@ -1305,7 +1580,10 @@
       "Category": "tech-category-power",
       "MaxLevel": 10,
       "DataFormula": "0.2 - [Level] * 0.01",
-      "CostFormula": "(1 + [Level]) * 500"
+      "CostFormula": "(1 + [Level]) * 500",
+      "Themes": [
+        "Power"
+      ]
     }
   },
   {
@@ -1331,7 +1609,10 @@
           "tech-power-conversion",
           "superalloy"
         ]
-      }
+      },
+      "Themes": [
+        "Power"
+      ]
     }
   },
   {
@@ -1351,7 +1632,11 @@
           "tech-laser-warheads",
           "advanced-control-unit"
         ]
-      }
+      },
+      "Themes": [
+        "Space combat",
+        "Ground combat"
+      ]
     }
   },
   {
@@ -1373,7 +1658,10 @@
           "magnet-coil",
           "advanced-control-unit"
         ]
-      }
+      },
+      "Themes": [
+        "Propulsion"
+      ]
     }
   },
   {
@@ -1392,7 +1680,10 @@
           "magnet-coil",
           "advanced-control-unit"
         ]
-      }
+      },
+      "Themes": [
+        "Propulsion"
+      ]
     }
   },
   {
@@ -1413,7 +1704,10 @@
           "advanced-control-unit",
           "superalloy"
         ]
-      }
+      },
+      "Themes": [
+        "Power"
+      ]
     }
   },
   {
@@ -1430,7 +1724,10 @@
         "1": [
           "casimir-lattice"
         ]
-      }
+      },
+      "Themes": [
+        "Industry & mining"
+      ]
     }
   },
   {
@@ -1447,7 +1744,10 @@
         "1": [
           "tech-ftl-warp-drive"
         ]
-      }
+      },
+      "Themes": [
+        "Propulsion"
+      ]
     }
   },
   {
@@ -1469,7 +1769,10 @@
           "advanced-control-unit",
           "carbon-fibre"
         ]
-      }
+      },
+      "Themes": [
+        "Propulsion"
+      ]
     }
   },
   {
@@ -1481,7 +1784,10 @@
       "Category": "tech-category-power-propulsion",
       "MaxLevel": 10,
       "DataFormula": "Pow(0.85, [Level])",
-      "CostFormula": "5000 + [Level] * 2500"
+      "CostFormula": "5000 + [Level] * 2500",
+      "Themes": [
+        "Propulsion"
+      ]
     }
   },
   {
@@ -1493,7 +1799,10 @@
       "Category": "tech-category-power-propulsion",
       "MaxLevel": 10,
       "DataFormula": "1 + [Level] * 0.2",
-      "CostFormula": "5000 + [Level] * 2500"
+      "CostFormula": "5000 + [Level] * 2500",
+      "Themes": [
+        "Propulsion"
+      ]
     }
   },
   {
@@ -1510,7 +1819,10 @@
         "4": [
           "tech-combined-cycle"
         ]
-      }
+      },
+      "Themes": [
+        "Power"
+      ]
     }
   },
   {
@@ -1522,7 +1834,10 @@
       "Category": "tech-category-power",
       "MaxLevel": 1,
       "DataFormula": "1",
-      "CostFormula": "4000"
+      "CostFormula": "4000",
+      "Themes": [
+        "Power"
+      ]
     }
   },
   {
@@ -1539,7 +1854,10 @@
         "1": [
           "fission-plant"
         ]
-      }
+      },
+      "Themes": [
+        "Power"
+      ]
     }
   },
   {
@@ -1556,7 +1874,10 @@
         "4": [
           "tech-fusion-power"
         ]
-      }
+      },
+      "Themes": [
+        "Power"
+      ]
     }
   },
   {
@@ -1568,7 +1889,10 @@
       "Category": "tech-category-power",
       "MaxLevel": 10,
       "DataFormula": "0.30 + [Level] * 0.015",
-      "CostFormula": "(1 + [Level]) * 1000"
+      "CostFormula": "(1 + [Level]) * 1000",
+      "Themes": [
+        "Power"
+      ]
     }
   },
   {
@@ -1580,7 +1904,10 @@
       "Category": "tech-category-power",
       "MaxLevel": 8,
       "DataFormula": "0.92 + [Level] * 0.0075",
-      "CostFormula": "(1 + [Level]) * 500"
+      "CostFormula": "(1 + [Level]) * 500",
+      "Themes": [
+        "Power"
+      ]
     }
   },
   {
@@ -1592,7 +1919,10 @@
       "Category": "tech-category-construction-production",
       "MaxLevel": 8,
       "DataFormula": "1 - [Level] * 0.05",
-      "CostFormula": "(1 + [Level]) * 1000"
+      "CostFormula": "(1 + [Level]) * 1000",
+      "Themes": [
+        "Industry & mining"
+      ]
     }
   },
   {
@@ -1610,7 +1940,12 @@
           "carbon-fibre",
           "tech-composite-armour"
         ]
-      }
+      },
+      "Themes": [
+        "Industry & mining",
+        "Shipbuilding",
+        "Ground combat"
+      ]
     }
   },
   {
@@ -1628,7 +1963,12 @@
           "armour-steel",
           "armour-steel-armor"
         ]
-      }
+      },
+      "Themes": [
+        "Space combat",
+        "Shipbuilding",
+        "Ground combat"
+      ]
     }
   },
   {
@@ -1646,7 +1986,12 @@
           "carbon-fibre-armor",
           "tech-ceramic-armour"
         ]
-      }
+      },
+      "Themes": [
+        "Space combat",
+        "Shipbuilding",
+        "Ground combat"
+      ]
     }
   },
   {
@@ -1664,7 +2009,12 @@
           "ceramic",
           "ceramic-armor"
         ]
-      }
+      },
+      "Themes": [
+        "Space combat",
+        "Shipbuilding",
+        "Ground combat"
+      ]
     }
   },
   {
@@ -1676,7 +2026,11 @@
       "Category": "tech-category-construction-production",
       "MaxLevel": 4,
       "DataFormula": "[Level]",
-      "CostFormula": "(1 + [Level]) * 1000"
+      "CostFormula": "(1 + [Level]) * 1000",
+      "Themes": [
+        "Industry & mining",
+        "Shipbuilding"
+      ]
     }
   },
   {
@@ -1693,7 +2047,10 @@
         "1": [
           "tech-construction-bay"
         ]
-      }
+      },
+      "Themes": [
+        "Industry & mining"
+      ]
     }
   },
   {
@@ -1710,7 +2067,11 @@
         "1": [
           "ship-construction"
         ]
-      }
+      },
+      "Themes": [
+        "Industry & mining",
+        "Shipbuilding"
+      ]
     }
   },
   {
@@ -1727,7 +2088,11 @@
         "1": [
           "fuel-cell"
         ]
-      }
+      },
+      "Themes": [
+        "Power",
+        "Ground combat"
+      ]
     }
   },
   {
@@ -1744,7 +2109,11 @@
         "1": [
           "salvage-module"
         ]
-      }
+      },
+      "Themes": [
+        "Industry & mining",
+        "Shipbuilding"
+      ]
     }
   },
   {
@@ -1764,7 +2133,10 @@
           "scrap-reclamation",
           "residue-reprocessing"
         ]
-      }
+      },
+      "Themes": [
+        "Industry & mining"
+      ]
     }
   },
   {
@@ -1782,7 +2154,10 @@
           "precision-works",
           "tech-legged-locomotion"
         ]
-      }
+      },
+      "Themes": [
+        "Industry & mining"
+      ]
     }
   },
   {
@@ -1803,7 +2178,10 @@
           "bio-lab",
           "tech-diversified-farming"
         ]
-      }
+      },
+      "Themes": [
+        "Colonies & society"
+      ]
     }
   },
   {
@@ -1821,7 +2199,12 @@
           "explosives",
           "munitions-plant"
         ]
-      }
+      },
+      "Themes": [
+        "Industry & mining",
+        "Space combat",
+        "Ground combat"
+      ]
     }
   },
   {
@@ -1843,7 +2226,11 @@
           "tech-zero-g-crystals",
           "carbon-fibre"
         ]
-      }
+      },
+      "Themes": [
+        "Industry & mining",
+        "Shipbuilding"
+      ]
     }
   },
   {
@@ -1862,7 +2249,11 @@
           "carbon-fibre",
           "zero-g-alloy"
         ]
-      }
+      },
+      "Themes": [
+        "Shipbuilding",
+        "Industry & mining"
+      ]
     }
   },
   {
@@ -1879,7 +2270,11 @@
         "1": [
           "zero-g-armor"
         ]
-      }
+      },
+      "Themes": [
+        "Shipbuilding",
+        "Space combat"
+      ]
     }
   },
   {
@@ -1898,7 +2293,10 @@
           "tech-lab-instruments",
           "tech-casimir-lattice"
         ]
-      }
+      },
+      "Themes": [
+        "Industry & mining"
+      ]
     }
   },
   {
@@ -1916,7 +2314,11 @@
           "zero-g-optics",
           "lab-instruments"
         ]
-      }
+      },
+      "Themes": [
+        "Industry & mining",
+        "Colonies & society"
+      ]
     }
   },
   {
@@ -1933,7 +2335,11 @@
         "1": [
           "construction-yard"
         ]
-      }
+      },
+      "Themes": [
+        "Industry & mining",
+        "Shipbuilding"
+      ]
     }
   },
   {
@@ -1946,7 +2352,10 @@
       "MaxLevel": 7,
       "DataFormula": "9 + 3 * [Level]",
       "CostFormula": "(1 + [Level]) * 1000",
-      "Unlocks": {}
+      "Unlocks": {},
+      "Themes": [
+        "Shipbuilding"
+      ]
     }
   },
   {
@@ -1966,7 +2375,10 @@
           "tech-hull-ports",
           "tech-hull-bends"
         ]
-      }
+      },
+      "Themes": [
+        "Shipbuilding"
+      ]
     }
   },
   {
@@ -1983,7 +2395,10 @@
         "1": [
           "hull-node"
         ]
-      }
+      },
+      "Themes": [
+        "Shipbuilding"
+      ]
     }
   },
   {
@@ -2001,7 +2416,10 @@
           "hull-port",
           "tech-hull-spheres"
         ]
-      }
+      },
+      "Themes": [
+        "Shipbuilding"
+      ]
     }
   },
   {
@@ -2018,7 +2436,10 @@
         "1": [
           "hull-bend"
         ]
-      }
+      },
+      "Themes": [
+        "Shipbuilding"
+      ]
     }
   },
   {
@@ -2036,7 +2457,10 @@
           "hull-sphere",
           "tech-hull-disks"
         ]
-      }
+      },
+      "Themes": [
+        "Shipbuilding"
+      ]
     }
   },
   {
@@ -2053,7 +2477,10 @@
         "1": [
           "hull-disk"
         ]
-      }
+      },
+      "Themes": [
+        "Shipbuilding"
+      ]
     }
   },
   {
@@ -2066,7 +2493,10 @@
       "MaxLevel": 5,
       "DataFormula": "[Level]",
       "CostFormula": "(1 + [Level]) * 1500",
-      "Unlocks": {}
+      "Unlocks": {},
+      "Themes": [
+        "Ground combat"
+      ]
     }
   },
   {
@@ -2079,7 +2509,10 @@
       "MaxLevel": 5,
       "DataFormula": "[Level]",
       "CostFormula": "(1 + [Level]) * 1500",
-      "Unlocks": {}
+      "Unlocks": {},
+      "Themes": [
+        "Ground combat"
+      ]
     }
   },
   {
@@ -2092,7 +2525,11 @@
       "MaxLevel": 5,
       "DataFormula": "[Level]",
       "CostFormula": "(1 + [Level]) * 1500",
-      "Unlocks": {}
+      "Unlocks": {},
+      "Themes": [
+        "Ground combat",
+        "Sensors & survey"
+      ]
     }
   },
   {
@@ -2105,7 +2542,10 @@
       "MaxLevel": 5,
       "DataFormula": "[Level]",
       "CostFormula": "(1 + [Level]) * 1500",
-      "Unlocks": {}
+      "Unlocks": {},
+      "Themes": [
+        "Ground combat"
+      ]
     }
   },
   {
@@ -2123,7 +2563,10 @@
           "tech-high-explosives",
           "tech-guidance"
         ]
-      }
+      },
+      "Themes": [
+        "Ground combat"
+      ]
     }
   },
   {
@@ -2141,7 +2584,10 @@
           "tech-vectored-lift",
           "tech-flapping-flight"
         ]
-      }
+      },
+      "Themes": [
+        "Ground combat"
+      ]
     }
   },
   {
@@ -2154,7 +2600,10 @@
       "MaxLevel": 1,
       "DataFormula": "[Level]",
       "CostFormula": "(1 + [Level]) * 4000",
-      "Unlocks": {}
+      "Unlocks": {},
+      "Themes": [
+        "Ground combat"
+      ]
     }
   },
   {
@@ -2167,7 +2616,10 @@
       "MaxLevel": 1,
       "DataFormula": "[Level]",
       "CostFormula": "(1 + [Level]) * 4000",
-      "Unlocks": {}
+      "Unlocks": {},
+      "Themes": [
+        "Ground combat"
+      ]
     }
   },
   {
@@ -2180,7 +2632,10 @@
       "MaxLevel": 1,
       "DataFormula": "[Level]",
       "CostFormula": "(1 + [Level]) * 4000",
-      "Unlocks": {}
+      "Unlocks": {},
+      "Themes": [
+        "Ground combat"
+      ]
     }
   },
   {
@@ -2193,7 +2648,10 @@
       "MaxLevel": 5,
       "DataFormula": "[Level]",
       "CostFormula": "(1 + [Level]) * 1500",
-      "Unlocks": {}
+      "Unlocks": {},
+      "Themes": [
+        "Ground combat"
+      ]
     }
   },
   {
@@ -2210,7 +2668,10 @@
         "1": [
           "tech-power-armour"
         ]
-      }
+      },
+      "Themes": [
+        "Ground combat"
+      ]
     }
   },
   {
@@ -2223,7 +2684,10 @@
       "MaxLevel": 3,
       "DataFormula": "[Level]",
       "CostFormula": "(1 + [Level]) * 3000",
-      "Unlocks": {}
+      "Unlocks": {},
+      "Themes": [
+        "Ground combat"
+      ]
     }
   }
 ]

@@ -8,7 +8,10 @@
       "Category": "tech-category-bureaucracy",
       "MaxLevel": 5,
       "DataFormula": "[Level] + 1",
-      "CostFormula": "50000 * Pow([Level] + 1, 3)"
+      "CostFormula": "50000 * Pow([Level] + 1, 3)",
+      "Themes": [
+        "Colonies & society"
+      ]
     }
   },
   {
@@ -20,7 +23,11 @@
       "Category": "tech-category-bureaucracy",
       "MaxLevel": 3,
       "DataFormula": "[Level]",
-      "CostFormula": "(1 + [Level]) * 3000"
+      "CostFormula": "(1 + [Level]) * 3000",
+      "Themes": [
+        "Colonies & society",
+        "Industry & mining"
+      ]
     }
   }
 ]
