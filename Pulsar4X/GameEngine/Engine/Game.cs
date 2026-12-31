@@ -345,7 +345,7 @@ namespace Pulsar4X.Engine
             }
 
             Player? foundPlayer = Players.Find(player => player.ID == authToken?.PlayerID);
-            return foundPlayer?.IsTokenValid(authToken) != null ? foundPlayer : null;
+            return foundPlayer?.IsTokenValid(authToken) == true ? foundPlayer : null;
         }
 
         public GasBlueprint GetGasBySymbol(string symbol)
