@@ -108,7 +108,12 @@ public partial class ArmyTests
         Assert.That(labs.All(l => l.FactionOwnerID == red && l.Blob<ResearcherDB>().TechQueue.Count == 0), Is.True);
         Assert.That(colony.Blob<IndustryAbilityDB>().ProductionLines.Values.All(l => l.Jobs.Count == 0), Is.True);
         int prisoners = fight.Groups.Where(g => g.Side == 1 && g.Surrendered).Sum(g => g.State.Members.Where(m => (m.Condition & GroundCondition.Out) == 0).Sum(m => m.Count));
-        Assert.That(prisoners, Is.GreaterThan(0));
+        // Item 64 R4 fix 3: the siege makes the colony's pending layout first, so it is fought on the saved terrain layout, where the lab
+        // (the objective) and the factory are separate buildings. The lab's militia is knocked out and the other group is in the factory
+        // when the lab falls, so nobody surrenders (on the old strip the two rooms were joined and the militia gave up). Whoever is left
+        // standing in another building is not taken prisoner.
+        Assert.That(fight.Groups.Where(g => g.Side == 1).All(g => g.Surrendered || g.State.CountWithAny(GroundCondition.Out) == g.State.Members.Sum(m => m.Count)
+            || g.Room < 0 || !fight.Map.Rooms[g.Room].Objective), Is.True, "every defender gave up, is out, or stood in another building");
         Assert.That(before - Workforce.PopulationOf(colony), Is.EqualTo(fight.Groups.Where(g => g.Side == 1).Sum(g => g.State.CountWithAny(GroundCondition.Out)) + prisoners), "the militia's dead and prisoners were its people");
         Assert.That(Pulsar4X.Salvage.SalvageFactionDB.Of(world.Game.Factions[red]).Prisoners.GetValueOrDefault(blue), Is.EqualTo(prisoners), "Red holds them");
 
