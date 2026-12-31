@@ -287,4 +287,64 @@ public class ColonyComplexTests
         Assert.That(ColonyComplexes.Upgrade(loaded, "port-1", "port-2", "p", new FacilityFootprint(630, 310, 10)), Is.EqualTo(ColonyComplexes.Upgrade(a, "port-1", "port-2", "p", new FacilityFootprint(630, 310, 10))));
         Assert.That(Json(loaded), Is.EqualTo(Json(a)));
     }
+
+    static readonly string[] Stock = { "spaceport-complex", "mining-complex", "industry-park", "military-base", "housing-district", "farming-water" };
+
+    /// <summary>Slice 8: the six stock complexes load from the base mod, pass validation, and no template or kind is claimed twice.</summary>
+    [Test, Category("FastCheck")]
+    public void TheSixStockComplexes_Load_PassValidation_AndNoMemberMatchIsAmbiguous()
+    {
+        var store = new ModDataStore();
+        new ModLoader().LoadModManifest("Data/basemod/modInfo.json", store);
+        Assert.That(store.FacilityComplexes.Keys.OrderBy(k => k), Is.EqualTo(Stock.OrderBy(k => k)));
+        Assert.That(ColonyComplexes.Validate(store), Is.Empty);
+        Assert.That(store.FacilityComplexes.Values.Where(b => b.ReservedAtFounding).Select(b => b.UniqueID), Is.EqualTo(new[] { Complex }), "only the spaceport is reserved at founding");
+        var templates = store.FacilityComplexes.Values.SelectMany(b => b.Full.Members.SelectMany(m => m.TemplateIds)).ToList();
+        Assert.That(templates, Is.Unique, "each template belongs to one member of one complex");
+        Assert.That(templates.Where(id => !store.ComponentTemplates.ContainsKey(id)), Is.Empty, "every member names a real base mod template");
+
+        // A template put in a second complex is rejected.
+        store.FacilityComplexes["military-base"].Full.Members[0].TemplateIds.Add("factory");
+        Assert.That(ColonyComplexes.Validate(store), Has.Some.Contains("template 'factory' is a member of both"));
+    }
+
+    /// <summary>Slice 8: each further complex is reserved whole by its first member, at the colony's edge clear of the founding spaceport, and its members fill its envelopes.</summary>
+    [Test]
+    public void EachFurtherComplex_IsReservedByItsFirstMember_AndPlacesItsMembersCleanly()
+    {
+        var layout = Founded();
+        var builds = new (string Complex, string Template, double Length, double Width)[]
+        {
+            ("mining-complex", "dedicated-mine", 1225, 816), ("mining-complex", "smelter-foundry", 179, 112), ("mining-complex", "automine", 19, 11),
+            ("industry-park", "factory-site", 200, 100), ("industry-park", "refinery-site", 179, 112), ("industry-park", "local-construction-site", 106, 76),
+            ("industry-park", "fuel-farm", 365, 183), ("industry-park", "warehouse-site", 459, 183),
+            ("military-base", "ground-training-base", 106, 76), ("military-base", "naval-academy", 118, 85),
+            ("housing-district", "infrastructure-site", 245, 163), ("housing-district", "admin-complex", 84, 84), ("housing-district", "research-lab", 72, 55),
+            ("farming-water", "farm-site", 400, 250), ("farming-water", "water-works-site", 122, 82),
+        };
+        int n = 0;
+        foreach (var (complex, template, length, width) in builds)
+        {
+            var plot = ColonyComplexes.Claim(layout, Data(), $"i-{n++}", template + "-design", template, "", new FacilityFootprint(length, width, 10), true, out string? reason);
+            Assert.That(plot, Is.Not.Null, $"{template}: {reason}");
+            Assert.That(layout.Complexes.Single(c => c.Id == plot!.ComplexId).DefinitionId, Is.EqualTo(complex), template);
+            Assert.That(plot!.Footprint!.Value.Corners().All(c => plot.Envelope.Expanded(1e-6).Contains(c)), template);
+        }
+        Assert.That(layout.Complexes.Select(c => c.DefinitionId).OrderBy(d => d), Is.EqualTo(Stock.OrderBy(d => d)), "one of each, nothing rearranged");
+
+        // No two plots, and no plot and another complex's reserved ground, overlap.
+        foreach (var plot in layout.Plots)
+        {
+            foreach (var other in layout.Plots.Where(p => p != plot))
+                Assert.That(plot.Envelope.Overlaps(other.Envelope), Is.False, $"{plot.Id} and {other.Id}");
+            foreach (var complex in layout.Complexes.Where(c => c.Id != plot.ComplexId))
+                Assert.That(ColonyGeometry.PolygonsOverlap(plot.Envelope.Corners(), complex.ReservedBoundary), Is.False, $"{plot.Id} on {complex.Id}");
+            foreach (var zone in layout.ClearanceZones.Where(z => z.ComplexId != plot.ComplexId))
+                Assert.That(ColonyGeometry.PolygonsOverlap(plot.Envelope.Corners(), zone.Polygon), Is.False, $"{plot.Id} in {zone.Id}");
+        }
+
+        // A facility no complex takes, a modded one, gets no plot and no reason: it stands alone.
+        Assert.That(ColonyComplexes.Claim(layout, Data(), "odd", "odd-design", "odd-template", "", new FacilityFootprint(50, 50, 10), true, out string? none), Is.Null);
+        Assert.That(none, Is.Null);
+    }
 }

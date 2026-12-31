@@ -29,6 +29,13 @@ namespace Pulsar4X.Colonies.Layout
         public static List<string> Validate(ModDataStore data)
         {
             var errors = new List<string>();
+            // A template or kind belongs to one complex type: Claim takes the first that matches, so a second would never get it.
+            var owners = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var bp in data.FacilityComplexes.Values.OrderBy(b => b.UniqueID, StringComparer.Ordinal))
+                foreach (var key in bp.Full.Members.SelectMany(m => m.TemplateIds.Select(id => $"template '{id}'")
+                             .Concat(m.Kind.Length > 0 ? new[] { $"kind '{m.Kind}'" } : Array.Empty<string>())).Distinct())
+                    if (!owners.TryAdd(key, bp.UniqueID))
+                        errors.Add($"{key} is a member of both '{owners[key]}' and '{bp.UniqueID}'.");
             foreach (var bp in data.FacilityComplexes.Values.OrderBy(b => b.UniqueID, StringComparer.Ordinal))
                 foreach (var variant in VariantsOf(bp))
                 {
@@ -295,7 +302,8 @@ namespace Pulsar4X.Colonies.Layout
         /// <summary>
         /// Claims a plot for a facility when its construction is accepted (<paramref name="built"/> false: queued) or when it is installed at once.
         /// The next free envelope of its role, in fixed order; when every complex of that kind is full, a new complex at the best site left. Null,
-        /// with the reason, when none fits: nothing is spent then. A facility no complex takes gets null and no reason.
+        /// with the reason, when none fits: nothing is spent then. A facility no complex takes gets null and no reason, and so does one of a
+        /// complex not reserved at founding (all but the spaceport) when no complex of its kind fits: it stands alone by the terrain.
         /// </summary>
         public static ColonyPlot? Claim(ColonyLayoutDB layout, ModDataStore data, string installationId, string designId, string templateId, string kind,
             FacilityFootprint footprint, bool built, out string? reason)
@@ -313,13 +321,20 @@ namespace Pulsar4X.Colonies.Layout
                 var before = layout.Complexes.Count;
                 // A new complex, unless one with room was only too small for this footprint.
                 var complex = Reserve(layout, bp, out reason);
+                // Only the spaceport's members must stay together; a copy of any other complex then stands alone by the terrain (no reason).
                 if (complex == null)
+                {
+                    if (!bp.ReservedAtFounding)
+                        reason = null;
                     return null;
+                }
                 plot = FreeEnvelope(layout, bp, templateId, kind, footprint);
                 if (plot == null)
                 {
                     Release(layout, complex);
-                    reason = $"A {bp.Name} has no envelope for this facility ({footprint.LengthM:0} x {footprint.WidthM:0} m); build another complex type or a smaller design.";
+                    reason = bp.ReservedAtFounding
+                        ? $"A {bp.Name} has no envelope for this facility ({footprint.LengthM:0} x {footprint.WidthM:0} m); build another complex type or a smaller design."
+                        : null;
                     return null;
                 }
             }

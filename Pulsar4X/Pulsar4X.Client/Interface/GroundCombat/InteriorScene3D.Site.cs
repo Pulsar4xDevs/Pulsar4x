@@ -407,6 +407,10 @@ internal sealed partial class InteriorScene3D
         var roads = _view.Roads.Select(InPicture).ToList();
         var river = _view.River is { } w ? InPicture(w) : ((Vector2 Min, Vector2 Max, bool Bridge)?)null;
         static bool Within(Vector2 p, (Vector2 Min, Vector2 Max, bool Bridge) r) => p.X >= r.Min.X && p.X <= r.Max.X && p.Y >= r.Min.Y && p.Y <= r.Max.Y;
+        // With a saved layout: its curved roads, their straight bridge decks, and the terrain's rivers (frozen and lava ones in their own colours).
+        var ways = _view.Ways.Select(w => _layout.LineFromMetres(w.Points, w.WidthM / 2)).ToList();
+        var bridges = _view.Ways.SelectMany(w => w.Bridges.Select(b => _layout.LineFromMetres(new[] { b.From, b.To }, w.WidthM / 2 + 1))).ToList();
+        var rivers = _view.Rivers.Select(r => (Shape: _layout.LineFromMetres(r.Centre, r.HalfWidthM), r.Kind)).ToList();
         Parallel.For(0, height, y =>
         {
             for (int x = 0; x < width; x++)
@@ -450,6 +454,18 @@ internal sealed partial class InteriorScene3D
                     foreach (var road in roads)
                         if (Within(plan, road))
                             colour = road.Bridge ? new Vector3(0.80f, 0.78f, 0.72f) : new Vector3(0.42f, 0.40f, 0.36f) * (0.95f + 0.1f * grain);
+                    foreach (var (shape, kind) in rivers)
+                        if (InteriorLayout.Near(plan, shape.Line, shape.Half))
+                            colour = kind switch
+                            {
+                                "Frozen" => new Vector3(0.78f, 0.86f, 0.92f), "Lava" => new(0.85f, 0.32f, 0.08f), _ => new Vector3(0.20f, 0.40f, 0.57f),
+                            } * (0.95f + 0.1f * grain);
+                    foreach (var (path, half) in ways)
+                        if (InteriorLayout.Near(plan, path, half))
+                            colour = new Vector3(0.42f, 0.40f, 0.36f) * (0.95f + 0.1f * grain);
+                    foreach (var (deck, half) in bridges)
+                        if (InteriorLayout.Near(plan, deck, half))
+                            colour = new Vector3(0.80f, 0.78f, 0.72f);
                 }
                 colours[y * width + x] = Vector3.Clamp(colour, Vector3.Zero, Vector3.One);
             }

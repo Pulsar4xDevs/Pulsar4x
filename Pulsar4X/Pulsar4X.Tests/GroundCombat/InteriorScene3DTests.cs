@@ -303,4 +303,39 @@ public class InteriorScene3DTests
         }
         window.SetActive(false);
     }
+
+    /// <summary>
+    /// Item 64 round 3, slice 7: a siege with a saved layout draws its curved roads, their straight bridges and the terrain's rivers on the
+    /// ground, where the rooms' centres put the layout, and the scene still paints cleanly with turned rooms.
+    /// </summary>
+    [Test]
+    public void TheSiegeGround_DrawsTheSavedCurvedRoadsBridgesAndRivers()
+    {
+        var rooms = _colony.Rooms;
+        double x0 = rooms.Min(r => r.XM), x1 = rooms.Max(r => r.XM), y = rooms.Average(r => r.YM);
+        // A road bending round below the rooms, a bridge on it, and a river across it.
+        var road = new[] { new ColonyPointView(x0 - 40, y - 60), new ColonyPointView((x0 + x1) / 2, y - 90), new ColonyPointView(x1 + 40, y - 60) };
+        var bridge = new ColonyBridgeView(new ColonyPointView((x0 + x1) / 2 - 10, y - 90), new ColonyPointView((x0 + x1) / 2 + 10, y - 90));
+        var river = new[] { new ColonyPointView((x0 + x1) / 2, y - 200), new ColonyPointView((x0 + x1) / 2 + 5, y - 90), new ColonyPointView((x0 + x1) / 2, y + 200) };
+        var view = _colony with
+        {
+            Rooms = rooms.Select(r => r with { HeadingRad = 0.6 }).ToList(),
+            Ways = new[] { new ColonyWayView("way-0", "Road", 8, road, new[] { bridge }, null, null) },
+            Rivers = new[] { new ColonyWaterLineView("River", 12, river) },
+        };
+        var scene = new InteriorScene3D(view);
+        var layout = new InteriorLayout(view, default, new Vector2(scene.Relief.LengthM, scene.Relief.WidthM));
+
+        var (line, half) = layout.LineFromMetres(road, 4);
+        Assert.That(line, Has.Length.EqualTo(3), "the road's bend is kept");
+        Assert.That(line[1], Is.EqualTo(layout.FromMetres(road[1].X, road[1].Y)));
+        Assert.That(half, Is.GreaterThanOrEqualTo(1.5f));
+        Assert.That(InteriorLayout.Near((line[0] + line[1]) / 2, line, half), Is.True, "on the road between its first two points");
+        Assert.That(InteriorLayout.Near(line[1] + new Vector2(0, 10 * half + 10), line, half), Is.False, "well off it");
+
+        var player = new InteriorPlayer(view);
+        player.Seek(0);
+        scene.Paint(360, 240, player, null, 0, -1);
+        Assert.That(scene.Picture.Pixels.Distinct().Count(), Is.GreaterThan(1000));
+    }
 }
