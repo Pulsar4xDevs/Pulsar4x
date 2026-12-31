@@ -197,6 +197,8 @@ public static class NpcGroundCombatAi
             if (!game.Factions.TryGetValue(id, out var faction) || !IsNpcGroundFaction(game, faction))
                 continue;
             var info = faction.Need<FactionInfoDB>();
+            if (info.IsDormant)
+                continue;
             if (!info.NextGroundAiCheck.HasValue)
                 info.NextGroundAiCheck = new DateTime(now.Year, now.Month, now.Day, 0, 0, 0, now.Kind).AddDays(14);
             bool urgent = HasUncheckedBodyThreat(game, faction, info, now);

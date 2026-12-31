@@ -150,6 +150,8 @@ namespace Pulsar4X.Colonies
             systemBody.Manager.AddEntity(colonyEntity, blobs);
             ColonySites.Place(colonyEntity, colonyBlueprint.LatitudeDeg, colonyBlueprint.LongitudeDeg);
             factionInfo.Colonies.Add(colonyEntity);
+            factionInfo.HasHeldColony = true;
+            factionInfo.IsDormant = false;
             if (!faction.TryGetDataBlob<FactionOwnerDB>(out var factionOwnerDB)) throw new KeyNotFoundException(nameof(FactionOwnerDB));
             factionOwnerDB.SetOwned(colonyEntity);
 
@@ -602,6 +604,8 @@ namespace Pulsar4X.Colonies
             ColonySites.Place(colonyEntity, null, null);
             if (!factionEntity.TryGetDataBlob<FactionInfoDB>(out var factionInfo)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             factionInfo.Colonies.Add(colonyEntity);
+            factionInfo.HasHeldColony = true;
+            factionInfo.IsDormant = false;
             if (!factionEntity.TryGetDataBlob<FactionOwnerDB>(out var factionEntityFactionOwnerDB)) throw new KeyNotFoundException(nameof(FactionOwnerDB));
             factionEntityFactionOwnerDB.SetOwned(colonyEntity);
 

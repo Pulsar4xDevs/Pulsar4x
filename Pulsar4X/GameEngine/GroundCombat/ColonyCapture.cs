@@ -35,8 +35,11 @@ public static class ColonyCapture
         HandOverGoods(colony, from, to);
         LeavePosts(colony, fromInfo);
         fromInfo.Colonies.Remove(colony);
+        fromInfo.HasHeldColony = true;
         if (!toInfo.Colonies.Contains(colony))
             toInfo.Colonies.Add(colony);
+        toInfo.HasHeldColony = true;
+        toInfo.IsDormant = false;
         if (!toInfo.KnownSystems.Contains(colony.Manager.ManagerID))
             toInfo.KnownSystems.Add(colony.Manager.ManagerID);
         FactionSpawner.Rehome(colony, from, to);
@@ -75,6 +78,7 @@ public static class ColonyCapture
         Pulsar4X.Energy.ColonyPowerProcessor.RefreshDemand(colony);
 
         ColonyOccupations.Begin(colony, formerId, at);
+        FactionElimination.EvaluateById(game, fromId, at);
         ArmyHomes.AfterLossOf(colony, fromId, at);
     }
 
@@ -205,6 +209,7 @@ public static class ColonyOccupations
         {
             colony.RemoveDataBlob<ColonyOccupationDB>();
             ColonyAssaults.Tell(colony, at, $"The people of {name} have settled down under their new government.", ownerId, db.FormerOwnerId);
+            FactionElimination.EvaluateById(game, db.FormerOwnerId, at);
         }
         // A former owner that is no more has nobody to come back.
         else if (db.Control <= 0 && game.Factions.ContainsKey(db.FormerOwnerId))

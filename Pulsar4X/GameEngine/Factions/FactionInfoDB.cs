@@ -93,6 +93,14 @@ namespace Pulsar4X.Factions
         [PublicAPI]
         public List<Entity> Colonies { get; internal set; } = new ();
 
+        /// <summary>True once this faction has owned at least one colony; factions that never held a colony are never eliminated for having none.</summary>
+        [JsonProperty]
+        public bool HasHeldColony { get; internal set; }
+
+        /// <summary>True while an NPC faction has no colonies left but still has captured colonies under occupation that could rise up.</summary>
+        [JsonProperty]
+        public bool IsDormant { get; internal set; }
+
         /// <summary>
         /// True for a computer-run faction. It hires from its colonies' candidate pools on each refresh.
         /// A player faction never auto-hires.
