@@ -406,7 +406,7 @@ namespace Pulsar4X.Client
             Kit.StatTile("wf-staffed", "Staffed", work.Required > 0 ? $"{Math.Min(1, (double)staffed / work.Required) * 100:0}%" : "no jobs",
                 work.Required > 0 ? $"{Num(staffed)} at work of {Num(work.Required)}" + (work.Commuters > 0 ? $", {Num(work.Commuters)} commuting" : "") : "nothing here needs staff",
                 shortStaff ? Kit.Warning : work.Required > 0 ? Kit.Success : Kit.Faint, Kit.Glyph.Layers, width);
-            Kit.Tip("Facilities short of staff run slower. Raise the wage below to draw more people in.");
+            Kit.Tip("Facilities short of staff run slower. Raise the wage level to draw more people in.");
             ImGui.SameLine(0, 10);
             Kit.StatTile("wf-civilians", "Civilians", Num(work.Civilians), work.StaffWagesPerMonth > 0
                     ? $"wages {Stringify.Money(work.StaffWagesPerMonth, 0, CultureInfo.CurrentCulture)} a month" : "no wages paid",
@@ -422,23 +422,9 @@ namespace Pulsar4X.Client
                     + $"and the longer it lasts the more people leave or die ({Num(needs.LeftTotal)} left and {Num(needs.DeathsTotal)} died so far). "
                     + "Make or buy more in Stock & Logistics.", "Open Stock & Logistics"))
                     StockPanel.GetInstance().Open(colony.Id);
-            if (needs != null)
-            {
-                Kit.Small($"Satisfaction {needs.Satisfaction:0} of 100, heading for {needs.SatisfactionTarget:0}.", Kit.Muted);
-            }
 
-            if (Kit.BeginCard("wf-detail", padding: 14))
-            {
-                Kit.Label($"Jobs and wages at {NameOf(colony)}", Kit.Text, Kit.BodyPx + 1);
-                var system = galaxy.GetSystem(chosen.SystemId);
-                ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(8, 4));
-                ImGui.PushStyleVar(ImGuiStyleVar.FrameRounding, 6f);
-                ImGui.PushStyleColor(ImGuiCol.FrameBg, Kit.Sunken);
-                ColonyWorkforceDisplay.Display(colony.Id, work, _uiState, needs, system?.DateTime, colony.GetView<MigrationView>());
-                ImGui.PopStyleColor();
-                ImGui.PopStyleVar(2);
-            }
-            Kit.EndCard();
+            var system = galaxy.GetSystem(chosen.SystemId);
+            ColonyWorkforceDisplay.Display(colony.Id, work, _uiState, needs, system?.DateTime, colony.GetView<MigrationView>());
         }
 
         static void SupplyTile(string id, string what, double? days, bool shortNow, double perDay, float width)

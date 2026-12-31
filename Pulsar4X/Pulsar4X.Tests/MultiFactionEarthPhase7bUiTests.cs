@@ -10,7 +10,7 @@ namespace Pulsar4X.Tests
     public class MultiFactionEarthPhase7bUiTests
     {
         [Test]
-        public void Consumption_SevenBGoods_ShowDashBeforeFirstDraw()
+        public void Consumption_SevenBGoods_AreSuppliedWhileInStore()
         {
             var before = new ColonyNeedsView
             {
@@ -21,16 +21,16 @@ namespace Pulsar4X.Tests
             var goods = ColonyWorkforceDisplay.Goods(before);
             Assert.That(goods.Skip(2).Select(g => g.Name),
                 Is.EqualTo(new[] { "Consumer Goods", "Medical Supplies", "Luxury Goods" }));
-            Assert.That(goods.Skip(2).Select(ColonyWorkforceDisplay.StatusText), Is.EqualTo(new[] { "-", "-", "-" }));
+            Assert.That(goods.Skip(2).Select(ColonyWorkforceDisplay.StatusText), Is.EqualTo(new[] { "Supplied", "Supplied", "Supplied" }));
             Assert.That(goods.Skip(2).All(g => !ColonyWorkforceDisplay.StatusIsShort(g)));
             Assert.That(ColonyWorkforceDisplay.FormatPerDay(0.53), Is.EqualTo("0.53 a day"));
 
-            var shortMedical = before with { MedicalMet = false, MedicalShort = true, ConsumerGoodsMet = true, LuxuryMet = true };
-            var after = ColonyWorkforceDisplay.Goods(shortMedical);
-            Assert.That(ColonyWorkforceDisplay.StatusText(after[2]), Is.EqualTo("Met"));
+            var noMedical = before with { MedicalStock = 0, MedicalDaysOfStock = 0 };
+            var after = ColonyWorkforceDisplay.Goods(noMedical);
+            Assert.That(ColonyWorkforceDisplay.StatusText(after[2]), Is.EqualTo("Supplied"));
             Assert.That(ColonyWorkforceDisplay.StatusText(after[3]), Is.EqualTo("Short"));
             Assert.That(ColonyWorkforceDisplay.StatusIsShort(after[3]), Is.True);
-            Assert.That(ColonyWorkforceDisplay.StatusText(after[4]), Is.EqualTo("Met"));
+            Assert.That(ColonyWorkforceDisplay.StatusText(after[4]), Is.EqualTo("Supplied"));
         }
 
         [Test]
