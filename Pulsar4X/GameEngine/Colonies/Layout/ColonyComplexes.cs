@@ -118,21 +118,33 @@ namespace Pulsar4X.Colonies.Layout
         /// </summary>
         public static ColonyComplex? Reserve(ColonyLayoutDB layout, FacilityComplexBlueprint bp, out string? reason)
         {
-            foreach (var variant in VariantsOf(bp))
+            // Other complexes go on the town side of the founding spaceport complex, wholly behind its anchor line, so they never ring it;
+            // only if none fits there, beside it, but never further out than the outer edge of its growth corridor.
+            var port = layout.Complexes.FirstOrDefault(c => c.Founding && c.DefinitionId != bp.UniqueID);
+            var limits = new List<(Vec2 Outward, double Limit)?> { null };
+            if (port != null)
             {
-                var best = BestSite(layout, variant, bp.AllowMirror);
-                if (best == null)
-                    continue;
-                reason = null;
-                return Commit(layout, bp, variant, best.Value.Transform, best.Value.Mirrored);
+                var u = Outward(port.Transform);
+                double Out(Vec2 p) => p.X * u.X + p.Y * u.Y;
+                double outer = port.ReservedBoundary.Concat(port.GrowthCorridor?.Corners() ?? Array.Empty<Vec2>()).Max(Out);
+                limits = new List<(Vec2 Outward, double Limit)?> { (u, Out(port.Transform.OriginM) - EdgeGapM), (u, outer) };
             }
+            foreach (var limit in limits)
+                foreach (var variant in VariantsOf(bp))
+                {
+                    var best = BestSite(layout, variant, bp.AllowMirror, limit);
+                    if (best == null)
+                        continue;
+                    reason = null;
+                    return Commit(layout, bp, variant, best.Value.Transform, best.Value.Mirrored);
+                }
             reason = $"No room for a {bp.Name}: no site on the colony's ground keeps it clear of water, steep ground, the map's edge and other plots.";
             return null;
         }
 
         readonly record struct Site(ColonyTransform Transform, bool Mirrored, double Score);
 
-        static Site? BestSite(ColonyLayoutDB layout, FacilityComplexBlueprint.VariantBlueprint variant, bool allowMirror)
+        static Site? BestSite(ColonyLayoutDB layout, FacilityComplexBlueprint.VariantBlueprint variant, bool allowMirror, (Vec2 Outward, double Limit)? behind)
         {
             Site? best = null;
             // At the edge past the town core first; only if nothing fits there, a step further out each time; last, on a site too small for
@@ -156,7 +168,7 @@ namespace Pulsar4X.Colonies.Layout
                     foreach (bool mirrored in allowMirror ? new[] { false, true } : new[] { false })
                     {
                         var transform = new ColonyTransform(dir * edge, outward - Math.PI / 2);
-                        if (!Clear(layout, variant, transform, mirrored, out double runwaySpread, out int graded))
+                        if (!Clear(layout, variant, transform, mirrored, behind, out double runwaySpread, out int graded))
                             continue;
                         // Ground that needs no earthworks first, then the flattest runway, then nearer the middle; ties go to the first tried.
                         double score = graded * 10 + runwaySpread * 1000 + edge / 1000;
@@ -177,12 +189,25 @@ namespace Pulsar4X.Colonies.Layout
         static bool Workable(FootprintCheck check)
             => check.Fits || check.Problem == FootprintProblem.TooSteep && check.SpreadSlope <= ColonyTerrain.EarthworksSlopeLimit + 1e-9;
 
-        static bool Clear(ColonyLayoutDB layout, FacilityComplexBlueprint.VariantBlueprint variant, ColonyTransform t, bool mirrored, out double runwaySpread, out int graded)
+        static bool Clear(ColonyLayoutDB layout, FacilityComplexBlueprint.VariantBlueprint variant, ColonyTransform t, bool mirrored, (Vec2 Outward, double Limit)? behind,
+            out double runwaySpread, out int graded)
         {
             runwaySpread = 0;
             var terrain = layout.Terrain;
             var shapes = new List<Vec2[]>();
             graded = 0;
+            if (behind is { } keep)
+            {
+                // The whole reserved boundary, as Commit makes it, no further along the spaceport complex's outward side than the limit.
+                double minX = double.PositiveInfinity, maxX = double.NegativeInfinity, maxY = 0;
+                foreach (var e in variant.Members.SelectMany(m => m.Envelopes))
+                    (minX, maxX, maxY) = (Math.Min(minX, e.X - e.Length / 2), Math.Max(maxX, e.X + e.Length / 2), Math.Max(maxY, e.Y + e.Width / 2));
+                if (variant.Runway is { } rw)
+                    (minX, maxX, maxY) = (Math.Min(minX, rw.X - rw.MaxLength / 2), Math.Max(maxX, rw.X + rw.MaxLength / 2), Math.Max(maxY, rw.Y + rw.MaxWidth / 2));
+                var boundary = ToColony(t, mirrored, (minX + maxX) / 2, maxY / 2, maxX - minX, maxY);
+                if (boundary.Corners().Any(p => p.X * keep.Outward.X + p.Y * keep.Outward.Y > keep.Limit))
+                    return false;
+            }
             foreach (var member in variant.Members)
                 foreach (var e in member.Envelopes)
                 {

@@ -386,6 +386,23 @@ public class ColonyLayoutTests
                 Assert.That(ColonyGeometry.PolygonsOverlap(lot.Envelope.Corners(), zone), Is.False, "no town lot in the complex, its approaches or its corridor");
         int behind = town.Count(p => p.Envelope.Corners().All(c => Out(c) <= anchor));
         Assert.That(behind, Is.GreaterThanOrEqualTo(town.Count * 9 / 10), "the town is on the other side of the complex");
+
+        // Every other complex (mines, industry park, military base, housing, farms) is clear of the spaceport complex, its approaches and its
+        // corridor, and never further out than the corridor's outer edge. On a small or medium colony each is wholly on the town side, behind
+        // the anchor line, with its plots, so the spaceport complex is truly at the colony's edge; a large one fills the town side of this
+        // map and the last few stand beside the spaceport complex.
+        double outer = keepOut.SelectMany(z => z).Max(Out);
+        foreach (var other in layout.Complexes.Where(c => c.Id != port.Id))
+        {
+            foreach (var zone in keepOut)
+                Assert.That(ColonyGeometry.PolygonsOverlap(other.ReservedBoundary, zone), Is.False, $"{other.DefinitionId} is clear of the spaceport complex");
+            Assert.That(other.ReservedBoundary.Max(Out), Is.LessThanOrEqualTo(outer + 1e-6), $"{other.DefinitionId} is not past the spaceport complex");
+            if (lots <= 30)
+                Assert.That(other.ReservedBoundary.Max(Out), Is.LessThanOrEqualTo(anchor + 1e-6), $"{other.DefinitionId} is on the town side");
+        }
+        if (lots <= 30)
+            foreach (var plot in layout.Plots.Where(p => p.ComplexId != null && p.ComplexId != port.Id))
+                Assert.That(plot.Envelope.Corners().Max(Out), Is.LessThanOrEqualTo(anchor + 1e-6), $"{plot.Role} plot is on the town side");
     }
 
     [Test]
