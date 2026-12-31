@@ -230,5 +230,10 @@ namespace Pulsar4X.Events
         /// <summary>An army has no colony of its own left that it can reach, its people begin to desert, or the last of them have (<see cref="Pulsar4X.GroundCombat.ArmyHomes"/>).</summary>
         ArmyHomeless,
         #endregion
+
+        #region Faction elimination (appended so saved ordinals stay put)
+        /// <summary>An NPC faction lost all of its colonies (and any occupied former colonies settled) and was removed (<see cref="Pulsar4X.Factions.FactionElimination"/>).</summary>
+        FactionFallen,
+        #endregion
     }
 }

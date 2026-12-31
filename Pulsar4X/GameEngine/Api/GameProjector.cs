@@ -220,6 +220,8 @@ namespace Pulsar4X.Engine.Api
             {
                 if (id == viewerFactionId || id == _game.GameMasterFaction.Id || id == Game.NeutralFactionId)
                     continue;
+                if (viewerFactionId != _game.GameMasterFaction.Id && faction.TryGetDataBlob<FactionInfoDB>(out var candidateInfo) && candidateInfo.IsDormant)
+                    continue;
                 if (viewerFactionId != _game.GameMasterFaction.Id && !HasSeenFaction(viewerFactionId, info, id, faction))
                     continue;
 

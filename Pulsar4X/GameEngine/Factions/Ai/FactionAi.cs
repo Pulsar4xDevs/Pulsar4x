@@ -113,7 +113,8 @@ namespace Pulsar4X.Factions.Ai
             foreach (var id in game.Factions.Keys.OrderBy(k => k).ToList())
             {
                 if (!game.Factions.TryGetValue(id, out var faction) || !faction.IsValid
-                    || !faction.TryGetDataBlob<FactionAiDB>(out var db) || db.Kind == FactionAiProfileKind.Creature)
+                    || !faction.TryGetDataBlob<FactionAiDB>(out var db) || db.Kind == FactionAiProfileKind.Creature
+                    || (faction.TryGetDataBlob<FactionInfoDB>(out var fi) && fi.IsDormant))
                     continue;
                 if (now < db.NextPass)
                     continue;

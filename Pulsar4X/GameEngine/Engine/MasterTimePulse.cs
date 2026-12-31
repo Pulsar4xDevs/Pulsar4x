@@ -450,6 +450,9 @@ namespace Pulsar4X.Engine
                 // system has run, in faction then colony id order, so they read and write other systems' pools safely.
                 Pulsar4X.People.Recruitment.HireAbroad(_game);
 
+                // Eliminate NPC factions that have lost all colonies (keeping them dormant while former colonies remain under occupation).
+                Pulsar4X.Factions.FactionElimination.Sweep(_game, nextInterupt);
+
                 // The faction brain: on this thread, after every system has run, in faction id order (deterministic in both modes).
                 Pulsar4X.Factions.Ai.FactionAi.Tick(_game, nextInterupt);
 

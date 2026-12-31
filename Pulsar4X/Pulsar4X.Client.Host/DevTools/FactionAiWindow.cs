@@ -1,3 +1,4 @@
+using Pulsar4X.Factions;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -86,7 +87,8 @@ namespace Pulsar4X.Client
                         if (ImGui.Selectable(name + "##ai" + id, _selected == id, ImGuiSelectableFlags.SpanAllColumns))
                             _selected = id;
                         ImGui.TableNextColumn();
-                        ImGui.Text(db.Kind.ToString());
+                        bool dormant = game.Factions.TryGetValue(id, out var fe) && fe.TryGetDataBlob<FactionInfoDB>(out var finfo) && finfo.IsDormant;
+                        ImGui.Text(dormant ? $"{db.Kind} (dormant)" : db.Kind.ToString());
                         ImGui.TableNextColumn();
                         ImGui.Text(db.Passes.ToString());
                         ImGui.TableNextColumn();
