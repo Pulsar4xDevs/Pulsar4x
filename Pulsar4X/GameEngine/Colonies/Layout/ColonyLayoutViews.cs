@@ -23,7 +23,9 @@ namespace Pulsar4X.Colonies.Layout
                     lot.Footprint.LengthM, lot.Footprint.WidthM, lot.Footprint.HeightM, design.MassPerUnit,
                     lot.RectM.MinX, lot.RectM.MinY, lot.RectM.Length, lot.RectM.Width, cells, Zones(lot)));
             }
-            return new ColonyLayoutView(layout.LengthM, layout.WidthM, lots, Side(layout));
+            var roads = layout.RoadsOrEmpty.Select(r => new ColonyRoadView(r.RectM.MinX, r.RectM.MinY, r.RectM.MaxX, r.RectM.MaxY, r.Bridge)).ToList();
+            var river = layout.RiverM is { } w ? new ColonyRoadView(w.MinX, w.MinY, w.MaxX, w.MaxY, false) : null;
+            return new ColonyLayoutView(layout.LengthM, layout.WidthM, lots, Side(layout), roads, river);
         }
 
         /// <summary>The side cut of the layout, as <see cref="ColonySceneBuilder"/> builds the damage scene from it.</summary>

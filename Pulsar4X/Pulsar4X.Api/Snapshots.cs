@@ -1415,7 +1415,11 @@ public sealed record LaunchLimitView(bool OnSurface)
 /// A colony's installations laid out on a surface strip (the engine's ColonyLayout), for the colony window's Layout tab.
 /// Metres, top-down: +X east along the strip, +Y north, the strip centred on the origin.
 /// </summary>
-public sealed record ColonyLayoutView(double LengthM, double WidthM, IReadOnlyList<ColonyLotView> Lots, ColonySideView? Side = null) : IComponentView;
+public sealed record ColonyLayoutView(double LengthM, double WidthM, IReadOnlyList<ColonyLotView> Lots, ColonySideView? Side = null,
+    IReadOnlyList<ColonyRoadView>? Roads = null, ColonyRoadView? River = null) : IComponentView;
+
+/// <summary>A piece of the layout's roads (or its river), as min/max metres in the plan; <paramref name="Bridge"/> where a road crosses the river.</summary>
+public sealed record ColonyRoadView(double MinX, double MinY, double MaxX, double MaxY, bool Bridge);
 
 /// <summary>
 /// Prefab drop pods 1219: the last few drop-pod landings on a colony, oldest first, and the colony's game time now
