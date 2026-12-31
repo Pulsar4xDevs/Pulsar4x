@@ -31,6 +31,16 @@ public class ColonyLayoutPreviews
     [Test]
     public void WritePreviews()
     {
+        foreach (var scene in Scenes())
+            Write(scene);
+    }
+
+    /// <summary>A colony laid out for a picture: its colony, the ground it was generated with and the layout made on it.</summary>
+    internal sealed record Scene(string Name, Entity Colony, ColonyTerrain Terrain, ColonyLayoutDB Layout, int Refused);
+
+    /// <summary>The colonies of the pictures: small, medium, large, by a river, on constrained ground and on the hilliest ground found.</summary>
+    internal static List<Scene> Scenes()
+    {
         var created = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.WarpTechStart", 12345);
         var game = created.Game;
         var colony = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
@@ -76,11 +86,16 @@ public class ColonyLayoutPreviews
         if (airfield != null) inner.Add(airfield);
         if (shipyard != null) inner.Add(shipyard);
         var many = others.Concat(others).ToList();
+        var hilly = sites.Where(s => WetShare(s.Terrain) < 0.15).DefaultIfEmpty(sites[0]).MaxBy(s => Rough(s.Terrain));
+        var scenes = new List<Scene>();
+        void Write(string name, Entity at, ColonyTerrain ground, List<ComponentInstance> facilities) => scenes.Add(Lay(name, at, ground, facilities));
         Write("small", colony, sites[0].Terrain, new List<ComponentInstance> { spaceport });
         Write("medium", colony, rolling.Terrain, inner.Concat(others.Take(18)).ToList());
         Write("large", colony, sites[0].Terrain, inner.Concat(many.Take(90)).ToList());
         Write("river", colony, river.Terrain, inner.Concat(others.Take(30)).ToList());
         Write("constrained", colony, tight.Terrain, inner.Concat(others.Take(24)).ToList());
+        Write("hilly", colony, hilly.Terrain, inner.Concat(others.Take(40)).ToList());
+        return scenes;
     }
 
     /// <summary>The same ground as generated, in arrays of its own, for each picture to grade its own copy.</summary>
@@ -88,8 +103,9 @@ public class ColonyLayoutPreviews
         => new(t.Source, t.Frame, t.CellM, t.Columns, t.Rows, t.HeightsM.ToArray(), t.Ground.ToArray(), t.Water.ToArray(), t.Ways.ToArray(),
             t.Rivers, t.RegionalRoads);
 
-    static void Write(string name, Entity colony, ColonyTerrain terrain, List<ComponentInstance> facilities)
+    static Scene Lay(string name, Entity colony, ColonyTerrain terrain, List<ComponentInstance> facilities)
     {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
         var data = colony.Manager!.Game!.StartingGameData;
         var layout = new ColonyLayoutDB(Copy(terrain));
         // As ColonyLayouts.Ensure makes a colony's layout.
@@ -105,6 +121,13 @@ public class ColonyLayoutPreviews
                 refused++;
                 TestContext.Out.WriteLine($"{name}: {facility.Design.Name} refused: {reason}");
             }
+        TestContext.Out.WriteLine($"{name}: laid out in {watch.ElapsedMilliseconds} ms");
+        return new Scene(name, colony, terrain, layout, refused);
+    }
+
+    static void Write(Scene scene)
+    {
+        var (name, _, terrain, layout, refused) = scene;
         string dir = Environment.GetEnvironmentVariable("ITEM64_PREVIEW_DIR") ?? "/tmp";
         Directory.CreateDirectory(dir);
         string path = Path.Combine(dir, $"item64-v6-{name}.png");
