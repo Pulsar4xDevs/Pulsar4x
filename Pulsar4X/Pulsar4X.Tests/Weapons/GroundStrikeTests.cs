@@ -243,7 +243,7 @@ public class GroundStrikeTests
         int parts = componentInstancesDB.AllComponents.Count;
         var hit = GroundStrike.KineticRound(1000, 10000, 0, "tungsten", 0.25, "x"); // 50 GJ at the top of the air
         // It kills by what reaches the ground: slowed and worn by the air, less than it brought.
-        var landed = GroundStrike.ThroughTheAir(_colony, new GroundImpact(hit, null, 0)).Hit;
+        var landed = GroundStrike.ThroughTheAir(_colony, new GroundImpact(hit, null, 0))!.Hit;
         Assert.That(landed, Is.InstanceOf<KineticHit>(), "a tungsten tonne reaches the ground");
         Assert.That(landed.IncomingEnergyJ, Is.InRange(1e-3 * hit.IncomingEnergyJ, 0.99 * hit.IncomingEnergyJ));
         double expected = GroundStrike.LethalAreaM2(landed.IncomingEnergyJ) * GroundStrike.UrbanDensityPerM2;
@@ -254,6 +254,31 @@ public class GroundStrikeTests
         Assert.That(Population, Is.EqualTo(people - outcome.Casualties));
         if (!_colony.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB2)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
         Assert.That(componentInstancesDB2.AllComponents.Count, Is.EqualTo(parts));
+    }
+
+    [Test]
+    public void GrazingSlug_ThatSkipsOffTheAir_DoesNotStrikeColony()
+    {
+        long people = Population;
+        if (!_colony.TryGetDataBlob<ComponentInstancesDB>(out var instances)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        string slot = GroundStrike.Installations(_colony).First().SlotId!;
+        // 45 kg slug at ~11.4 km/s coming in at ~3° above horizontal skips back out of Earth's air.
+        double speed = 11400;
+        double angleRad = 3.0 * Math.PI / 180.0;
+        var grazing = GroundStrike.KineticRound(45, speed * Math.Sin(angleRad), speed * Math.Cos(angleRad), "tungsten", 0.08, "x");
+        Assert.That(GroundStrike.ThroughTheAir(_colony, new GroundImpact(grazing, slot, 0)), Is.Null, "grazing slug skips off the atmosphere");
+
+        long impactsBefore = _colony.TryGetDataBlob<ColonyStrikeDB>(out var beforeStrike) ? beforeStrike.Impacts : 0;
+        var outcome = GroundStrike.Strike(_colony, new[] { new GroundImpact(grazing, slot, 0) }, null, "a grazing slug", _colony.StarSysDateTime, 1);
+        Assert.That(outcome.Impacts, Is.EqualTo(0));
+        Assert.That(outcome.OpenGroundImpacts, Is.EqualTo(0));
+        Assert.That(outcome.InstallationsDamaged, Is.EqualTo(0));
+        Assert.That(outcome.InstallationsDestroyed, Is.EqualTo(0));
+        Assert.That(outcome.Casualties, Is.EqualTo(0));
+        Assert.That(outcome.Replays, Is.Empty);
+        Assert.That(Population, Is.EqualTo(people));
+        long impactsAfter = _colony.TryGetDataBlob<ColonyStrikeDB>(out var afterStrike) ? afterStrike.Impacts : 0;
+        Assert.That(impactsAfter, Is.EqualTo(impactsBefore), "a skipped salvo records no colony strike");
     }
 
     [Test]
