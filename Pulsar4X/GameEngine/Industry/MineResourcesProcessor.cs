@@ -95,11 +95,7 @@ namespace Pulsar4X.Industry
                         continue;
                     string cargoTypeID = mineral.CargoTypeID;
 
-                    // Worms on Arrakis now and then cost a day's spice harvest (planet hazard, seeded by body and day).
-                    double hazard = mineral.UniqueID == Spice.MineralId
-                        ? Spice.WormFactor(colonyInfoDB.PlanetEntity, colonyEntity.StarSysDateTime)
-                        : 1;
-                    var unitsMinableThisTick = (long)Math.Min(kvp.Value * infraEfficiency * powerEfficiency * hazard, mineralDeposit.Amount.Actual);
+                    var unitsMinableThisTick = (long)Math.Min(kvp.Value * infraEfficiency * powerEfficiency, mineralDeposit.Amount.Actual);
 
                     if(!stockpile.TypeStores.ContainsKey(cargoTypeID))
                     {

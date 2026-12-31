@@ -453,6 +453,10 @@ namespace Pulsar4X.Engine
                 // Eliminate NPC factions that have lost all colonies (keeping them dormant while former colonies remain under occupation).
                 Pulsar4X.Factions.FactionElimination.Sweep(_game, nextInterupt);
 
+                // Ground-unit spice harvesting and sandworm checks once per game day.
+                if (nextInterupt.Date > GameGlobalDateTime.Date)
+                    Pulsar4X.GroundCombat.SpiceHarvesting.TickDay(_game, nextInterupt);
+
                 // The faction brain: on this thread, after every system has run, in faction id order (deterministic in both modes).
                 Pulsar4X.Factions.Ai.FactionAi.Tick(_game, nextInterupt);
 
