@@ -1,7 +1,11 @@
 using System;
+using System.Linq;
 using NUnit.Framework;
 using Pulsar4X.Api;
+using Pulsar4X.Client;
 using Pulsar4X.Client.Rendering;
+using Pulsar4X.Orbital;
+using Pulsar4X.Tests.GroundCombat;
 
 namespace Pulsar4X.Tests;
 
@@ -105,5 +109,89 @@ public class ShipBuildSceneTests
         ShipBuildScene.Watch(6, new IndustryView(new[] { new ProductionLineView("y", "Y", 1) { IsShipyard = true, Jobs = new[] { Job("scout", 10) } } }), 0);
         ShipBuildScene.Watch(6, new IndustryView(new[] { new ProductionLineView("y", "Y", 1) { IsShipyard = true, Jobs = new[] { Job("scout", 0, 1) } } }), 1);
         Assert.That(ShipBuildScene.LaunchPhase(6, 1)?.Run.DesignId, Is.EqualTo("scout"));
+    }
+
+    /// <summary>
+    /// Pictures of the live layer (<see cref="PlanetaryTrafficLayer.UpdateBuilds"/>) at a start game's colony and one of its ships, a
+    /// replay and a launch set going, in the folder in PULSAR_SHOTS or the one for temporary files. Checks only that each is drawn.
+    /// </summary>
+    [Test, Explicit, Category("Slow")]
+    public void Draw()
+    {
+        string folder = Environment.GetEnvironmentVariable("PULSAR_SHOTS") ?? System.IO.Path.GetTempPath();
+        var (game, faction, colony) = LaunchPanelTests.Start();
+        using var screen = new HeadlessClient(game, faction.Id, 1280, 720);
+        screen.Client.Update();
+        var system = screen.Client.Galaxy.GetSystem(colony.Manager!.ManagerID)!;
+        var site = system.GetEntity(colony.Id)!.GetView<ColonyView>()!;
+        int planetId = site.PlanetEntityId!.Value;
+        var planet = system.GetEntity(planetId)!;
+        double radiusM = planet.GetView<MassVolumeView>()!.RadiusMetres;
+        var planetAt = new Pulsar4X.Orbital.Vector3(1.49e11, 2.1e9, 0);
+        var body = new SysBodyIcon(planet, system.SystemId, new StaticPosition(planetAt), radiusM / 1.495978707e11);
+        var bodies = new System.Collections.Generic.Dictionary<int, Icon> { [planetId] = body };
+        var ships = new System.Collections.Generic.Dictionary<int, Icon>();
+        const string design = "default-ship-design-freighter";
+        var siteAt = FerryGround.Of(planetAt, body.SurfaceInWorld(site.SiteLatitudeDeg!.Value, site.SiteLongitudeDeg!.Value),
+            ColonyPadAnchor.SiteCentre).PadM;
+        var traffic = new PlanetaryTrafficLayer();
+        var camera = new Camera(() => new Vector2(1280, 720));
+        double Wall() => System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency;
+
+        void Shot(string name, int pinned, Pulsar4X.Orbital.Vector3 at, double pxPerM)
+        {
+            // A colony is pinned on its ground, as the map pins it: on the planet's centre, held over the site.
+            bool ground = pinned == colony.Id;
+            camera.PinToPositionForTest(pinned, new StaticPosition(ground ? planetAt : at));
+            camera.PinnedOnSurface = ground;
+            camera.RenderZoom = 1;
+            camera.SetZoomLevel((float)(pxPerM * 1.495978707e11));
+            camera.SnapView();
+            if (ground)
+            {
+                camera.FaceSite();
+                var held = new SurfaceSite(planetAt, body.SurfaceInWorld(site.SiteLatitudeDeg!.Value, site.SiteLongitudeDeg!.Value));
+                camera.HoldSite(held);
+                camera.HoldSite(held);
+            }
+            // The design's model comes on a background task: a few frames for it.
+            for (int k = 0; k < 40 && (k < 3 || traffic.BuildsDrawn == 0); k++)
+            {
+                var matrix = camera.GetZoomMatrix();
+                body.OnFrameUpdate(matrix, camera);
+                foreach (var icon in ships.Values)
+                    icon.OnFrameUpdate(matrix, camera);
+                // As the map does each frame: the traffic first (which clears the last frame's), then the builds.
+                traffic.Update(system, camera, DateTime.Now, ships, bodies, new System.Collections.Generic.HashSet<int>());
+                traffic.UpdateBuilds(screen.Client, system, camera, ships, bodies, null);
+                System.Threading.Thread.Sleep(50);
+            }
+            screen.Map = r =>
+            {
+                body.Draw(r, camera);
+                foreach (var icon in ships.Values)
+                    icon.Draw(r, camera);
+                traffic.Draw(r);
+            };
+            screen.Frame(2);
+            screen.Save(System.IO.Path.Combine(folder, name));
+            Assert.That(traffic.BuildsDrawn, Is.EqualTo(1), name);
+        }
+
+        ShipBuildReplay.Start(colony.Id, design, Wall() - 0.7 * ShipBuildReplay.Seconds);
+        Shot("item62-live-colony-build.png", colony.Id, siteAt, 0.35);
+
+        ShipBuildReplay.Start(-1, "", -1000);
+        ShipBuildScene.StartLaunch(colony.Id, design, Wall() - 0.45 * ShipBuildScene.LaunchSeconds);
+        Shot("item62-live-launch.png", colony.Id, siteAt, 0.12);
+
+        ShipBuildScene.Clear();
+        var stationAt = planetAt + new Pulsar4X.Orbital.Vector3(radiusM + 400e3, 0, 0);
+        int stationId = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<Pulsar4X.Ships.ShipInfoDB>())
+            .First(s => s.FactionOwnerID == faction.Id && system.GetEntity(s.Id) != null).Id;
+        ships[stationId] = new ShipIcon(new StaticPosition(stationAt), null, (200, 200, 200), null);
+        ShipBuildReplay.Start(stationId, design, Wall() - 0.985 * ShipBuildReplay.Seconds);
+        Shot("item62-live-station-build.png", stationId, stationAt, 3);
+        screen.Map = null;
     }
 }
