@@ -5858,5 +5858,97 @@
         "spice-harvester": 1
       }
     }
+  },
+  {
+    "Type": "GroundRound",
+    "Payload": {
+      "UniqueID": "round-sandworm-maw",
+      "Name": "Sandworm Crushing Maw",
+      "CalibreMm": 120,
+      "MassKg": 25,
+      "CartridgeKg": 25,
+      "MuzzleSpeedMs": 420,
+      "DragCoefficient": 0.35,
+      "Material": "hard-steel",
+      "SuppressionShare": 0.6
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "sandworm-maws",
+      "Name": "Sandworm Maws",
+      "NeedsTech": "tech-spice-harvesting",
+      "Kind": "Gun",
+      "MassKg": 2500,
+      "HitPoints": 80,
+      "SizeM": [
+        2.5,
+        1.8,
+        1.8
+      ],
+      "Material": "steel",
+      "Round": "round-sandworm-maw",
+      "RangeM": 180,
+      "RoundsPerMinute": 6
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "sandworm-gullet",
+      "Name": "Sandworm Strike Reserve",
+      "NeedsTech": "tech-spice-harvesting",
+      "Kind": "Ammunition",
+      "MassKg": 800,
+      "HitPoints": 40,
+      "SizeM": [
+        1.5,
+        1.2,
+        1.2
+      ],
+      "Material": "steel",
+      "Round": "round-sandworm-maw",
+      "Rounds": 60
+    }
+  },
+  {
+    "Type": "GroundDesign",
+    "Payload": {
+      "UniqueID": "sandworm",
+      "Name": "Arrakis Sandworm",
+      "Components": [
+        "sandworm-maws",
+        "sandworm-gullet",
+        "crewman",
+        "crewman",
+        "tank-engine",
+        "large-fuel-tank",
+        "tank-track",
+        "tank-track"
+      ],
+      "CustomHull": {
+        "Spec": {
+          "Engine": "Rear",
+          "Material": "steel",
+          "FrontMm": 30,
+          "SidesMm": 22,
+          "RearMm": 18,
+          "RoofMm": 20,
+          "BellyMm": 35,
+          "FrontSlopeDeg": 25
+        }
+      }
+    }
+  },
+  {
+    "Type": "GroundGroup",
+    "Payload": {
+      "UniqueID": "sandworm-brood",
+      "Name": "sandworm",
+      "Members": {
+        "sandworm": 1
+      }
+    }
   }
 ]

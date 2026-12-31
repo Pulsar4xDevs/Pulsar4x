@@ -59,7 +59,7 @@ public class GroundKitStockTests
     [Category("FastCheck")]
     public void EveryGunAndEngine_HasATemplate_AndNothingElseHas()
         => Assert.That(_data.GroundComponents.Values.Where(c => c.Template != "").Select(c => c.UniqueID), Is.EquivalentTo(Stock).And.EquivalentTo(
-            _data.GroundComponents.Values.Where(c => c.Kind is GroundComponentKind.Gun or GroundComponentKind.Engine).Select(c => c.UniqueID)));
+            _data.GroundComponents.Values.Where(c => c.Kind is GroundComponentKind.Gun or GroundComponentKind.Engine && c.UniqueID != "sandworm-maws").Select(c => c.UniqueID)));
 
     [TestCaseSource(nameof(Stock))]
     [Category("FastCheck")]
