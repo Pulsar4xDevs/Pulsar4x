@@ -178,14 +178,18 @@ namespace Pulsar4X.Damage
             faces.Clear();
             var look = ShipPartFigures.LookOf(solids, fine, new List<ReplaySolid3D>());
             var side = ShipPartFigures.CategoryColour(category) ?? ShipPartFigures.CategoryColour("Other")!.Value;
+            // Item 47 R2: a figure's main skin has its windows, hatches and gauges standing on it; the map sorts it behind them (MeshColour.Backed).
+            // Not an engine's: its nozzle is no detail on its body, and stands well out from the hull behind it.
+            uint backed = look.Figure != null && category != "Engine" ? MeshColour.Backed : 0;
             uint ColourOf(ShipPartPaint paint)
             {
                 var c = look.Painted ? ShipPartFigures.Colour(paint, side) : side;
                 uint face = paint switch
                 {
-                    ShipPartPaint.Side => MeshColour.Body,
+                    ShipPartPaint.Side => MeshColour.Body | backed,
                     // A tank's second liquid is a darker band of the hull's colour on the map.
-                    ShipPartPaint.SideDark or ShipPartPaint.Oxidiser => MeshColour.Body | MeshColour.Dark,
+                    ShipPartPaint.Oxidiser => MeshColour.Body | MeshColour.Dark | backed,
+                    ShipPartPaint.SideDark => MeshColour.Body | MeshColour.Dark,
                     ShipPartPaint.SidePale => MeshColour.Body | MeshColour.Pale,
                     _ => MeshColour.Plain,
                 };

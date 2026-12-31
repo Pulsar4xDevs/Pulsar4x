@@ -152,7 +152,9 @@ namespace Pulsar4X.Client.Rendering
                 float cross = (_sx[b] - _sx[a]) * (_sy[c] - _sy[a]) - (_sy[b] - _sy[a]) * (_sx[c] - _sx[a]);
                 if (cross >= 0)
                     continue;
-                _depth[kept] = _sz[a] + _sz[b] + _sz[c];
+                // A part's skin that detail stands on goes by its farthest corner, so the detail on it is drawn after it (MeshColour.Backed).
+                uint face = k < ownTris ? mesh.Colours?[k] ?? 0 : with!.Colours?[k - ownTris] ?? 0;
+                _depth[kept] = MeshColour.IsBacked(face) ? 3 * Math.Min(_sz[a], Math.Min(_sz[b], _sz[c])) : _sz[a] + _sz[b] + _sz[c];
                 _order[kept] = k;
                 kept++;
             }

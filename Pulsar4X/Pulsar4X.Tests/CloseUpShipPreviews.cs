@@ -26,7 +26,7 @@ public class CloseUpShipPreviews
     public void WriteSheets()
     {
         string folder = Environment.GetEnvironmentVariable("SHIP_PREVIEW_OUT") ?? Path.Combine(Path.GetTempPath(), "ship-close-up");
-        string tag = Environment.GetEnvironmentVariable("SHIP_PREVIEW_TAG") ?? "preview";
+        string tag = Environment.GetEnvironmentVariable("SHIP_PREVIEW_TAG") ?? "after";
         Directory.CreateDirectory(folder);
         var created = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.WarpTechStart", 12345);
         var data = created.Game.StartingGameData;
@@ -68,10 +68,14 @@ public class CloseUpShipPreviews
             string file = $"{tag}-{i + 1}-{name.Replace(", ", "-").Replace(' ', '-')}";
             Designer(design, data, Path.Combine(folder, file + "-designer.png"), w, h);
             var model = ShipMapModels.Of(design, data)!;
-            ShipTexturePreviews.Sheet(folder, file + "-map.png", w, 2 * h, r =>
+            // The same model sorted as before item 47 R2, every triangle by its middle (no MeshColour.Backed).
+            var unbacked = model with { Fine = model.Fine with { Colours = model.Fine.Colours?.Select(c => c & ~Api.MeshColour.Backed).ToArray() } };
+            double focus = FocusOf(design, data);
+            ShipTexturePreviews.Sheet(folder, file + "-map.png", w, 3 * h, r =>
             {
                 ShipTexturePreviews.Ship(r, model, name + ", map near model", 0, 0, w, h, 3);
-                ShipTexturePreviews.Clip(r, 0, h, w, h, () => ShipTexturePreviews.Ship(r, model, name + ", close", 0, h, w, h, 3, lengthPx: 7 * w, focus: FocusOf(design, data)));
+                ShipTexturePreviews.Clip(r, 0, h, w, h, () => ShipTexturePreviews.Ship(r, model, name + ", close", 0, h, w, h, 3, lengthPx: 7 * w, focus: focus));
+                ShipTexturePreviews.Clip(r, 0, 2 * h, w, h, () => ShipTexturePreviews.Ship(r, unbacked, name + ", close, sorted by middles (before)", 0, 2 * h, w, h, 3, lengthPx: 7 * w, focus: focus));
             });
             TestContext.Out.WriteLine($"{name}: {model.Fine.TriangleCount} fine triangles, mid {model.Mid?.TriangleCount}, coarse {model.Coarse.TriangleCount}");
         }

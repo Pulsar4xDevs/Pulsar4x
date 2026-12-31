@@ -34,10 +34,17 @@ public static class MeshColour
     public const uint Body = 2u << 24;
     /// <summary>Beside <see cref="Body"/>: a darker or a paler shade of the part's main colour, which the map keeps as a shade of the hull's.</summary>
     public const uint Dark = 1u << 28, Pale = 2u << 28;
+    /// <summary>
+    /// Beside <see cref="Face"/>: a part's skin that detail stands on (windows, hatches, gauges). The map has no depth buffer and sorts each
+    /// triangle by its depth, so it sorts such a face by its farthest corner: whatever is raised over it then always comes after it.
+    /// </summary>
+    public const uint Backed = 4u << 24;
 
     public static uint Of(float r, float g, float b, uint face) => face | (Byte(r) << 16) | (Byte(g) << 8) | Byte(b);
     /// <summary>What kind of face it is: <see cref="Plain"/> or <see cref="Body"/>.</summary>
-    public static uint Face(uint colour) => colour & 0x0F000000u;
+    public static uint Face(uint colour) => colour & 0x03000000u;
+    /// <summary>Whether a face is <see cref="Backed"/>.</summary>
+    public static bool IsBacked(uint colour) => (colour & Backed) != 0;
     /// <summary>A <see cref="Body"/> face's shade: 0, <see cref="Dark"/> or <see cref="Pale"/>.</summary>
     public static uint Shade(uint colour) => colour & 0xF0000000u;
     public static (float R, float G, float B) Rgb(uint colour) => ((colour >> 16 & 255) / 255f, (colour >> 8 & 255) / 255f, (colour & 255) / 255f);
