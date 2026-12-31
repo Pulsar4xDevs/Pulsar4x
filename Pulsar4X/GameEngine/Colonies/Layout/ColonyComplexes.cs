@@ -13,7 +13,10 @@ namespace Pulsar4X.Colonies.Layout
     /// reserved, claimed by a queued build, built on, freed. Every change happens on the layout in the simulation; views only read it.
     /// <para>A complex goes at the colony's edge with its outward side (+Y of its own frame) facing open country, trying 16 headings and the
     /// mirrored arrangement in a fixed order. Beyond its outward edge a growth corridor is kept free; an upgrade past the reserved tier grows its
-    /// envelope outward into it from the fixed anchor edge, so nothing built moves.</para>
+    /// envelope outward into it from the fixed anchor edge (the town side), so nothing built moves. The Spaceport Complex has its shipyards on
+    /// the town side, then the spaceport, and its runway and airfield on the outward side, so the approach zones lie out in open country; a
+    /// growing spaceport pushes the runway (with its approach zones and taxiway) and an empty airfield envelope outward, unless a built airfield
+    /// uses the runway.</para>
     /// </summary>
     public static class ColonyComplexes
     {
@@ -709,6 +712,10 @@ namespace Pulsar4X.Colonies.Layout
                     plot.Envelope = envelope;
                 growth.Complex.GrowthCorridor = growth.Corridor;
                 growth.Complex.ReservedBoundary = growth.Boundary;
+                foreach (var (zone, polygon) in growth.Zones)
+                    zone.Polygon = polygon;
+                foreach (var (road, points) in growth.Taxiways)
+                    road.Points = points;
             }
             var own = layout.Plots.First(p => p.InstallationId == oldInstallationId);
             own.InstallationId = newInstallationId;
@@ -718,7 +725,8 @@ namespace Pulsar4X.Colonies.Layout
             return null;
         }
 
-        sealed record Growth(ColonyComplex Complex, List<(ColonyPlot Plot, RotatedRect Envelope)> Envelopes, RotatedRect? Corridor, List<Vec2> Boundary);
+        sealed record Growth(ColonyComplex Complex, List<(ColonyPlot Plot, RotatedRect Envelope)> Envelopes, RotatedRect? Corridor, List<Vec2> Boundary,
+            List<(ColonyClearanceZone Zone, List<Vec2> Polygon)> Zones, List<(ColonyLayoutRoad Road, List<Vec2> Points)> Taxiways);
 
         static string? PlanUpgrade(ColonyLayoutDB layout, string installationId, FacilityFootprint footprint, out Growth? growth)
         {
@@ -754,7 +762,7 @@ namespace Pulsar4X.Colonies.Layout
                 foreach (var other in layout.Plots.Where(p => p.ComplexId == complex.Id && p != plot && !moving.Contains(p)))
                     if (other.Envelope.Overlaps(sweep) || moving.Any(m => (m.Envelope with { Centre = m.Envelope.Centre + outward * grow }).Overlaps(other.Envelope)))
                     {
-                        if (other.InstallationId != null || other.Role == RunwayRole)
+                        if (other.InstallationId != null)
                             return $"The upgrade would grow onto the {other.Role}'s plot, which is in use." + another;
                         moving.Add(other);
                         more = true;
@@ -762,6 +770,27 @@ namespace Pulsar4X.Colonies.Layout
             }
             foreach (var m in moving)
                 envelopes.Add((m, m.Envelope with { Centre = m.Envelope.Centre + outward * grow }));
+            // The runway goes out with its approach zones and taxiways, and only while it serves no other built member.
+            var zones = new List<(ColonyClearanceZone Zone, List<Vec2> Polygon)>();
+            var taxiways = new List<(ColonyLayoutRoad Road, List<Vec2> Points)>();
+            if (moving.Any(m => m.Role == RunwayRole))
+            {
+                var runway = moving.First(m => m.Role == RunwayRole).Envelope;
+                if (layout.Plots.FirstOrDefault(p => p.ComplexId == complex.Id && p != plot && p.InstallationId != null && p.Envelope.Expanded(25).Overlaps(runway)) is { } user)
+                    return $"The upgrade would move the runway, which the {user.Role} uses." + another;
+                foreach (var zone in layout.ClearanceZones.Where(z => z.ComplexId == complex.Id && z.Kind == ClearanceKind.Approach))
+                {
+                    var polygon = zone.Polygon.Select(p => p + outward * grow).ToList();
+                    var area = layout.Terrain.BuildableArea;
+                    if (polygon.Any(p => p.X < area.MinX || p.X > area.MaxX || p.Y < area.MinY || p.Y > area.MaxY))
+                        return "The runway's approach zones would leave the map." + another;
+                    if (Blocked(layout, polygon, complex.Id))
+                        return "The runway's approach zones would run into another plot." + another;
+                    zones.Add((zone, polygon));
+                }
+                foreach (var road in layout.Roads.Where(r => r.Kind == LayoutRoadKind.Taxiway && r.Id.StartsWith(complex.Id + "-way-", StringComparison.Ordinal)))
+                    taxiways.Add((road, road.Points.Select(p => p + outward * grow).ToList()));
+            }
             var terrain = layout.Terrain;
             foreach (var (p, rect) in envelopes)
             {
@@ -777,7 +806,7 @@ namespace Pulsar4X.Colonies.Layout
             var boundary = complex.ReservedBoundary.Count == 4
                 ? new List<Vec2> { complex.ReservedBoundary[0], complex.ReservedBoundary[1], complex.ReservedBoundary[2] + outward * grow, complex.ReservedBoundary[3] + outward * grow }
                 : complex.ReservedBoundary;
-            growth = new Growth(complex, envelopes, left, boundary);
+            growth = new Growth(complex, envelopes, left, boundary, zones, taxiways);
             return null;
         }
     }
