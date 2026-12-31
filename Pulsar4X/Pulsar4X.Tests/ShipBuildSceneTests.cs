@@ -73,15 +73,31 @@ public class ShipBuildSceneTests
     }
 
     [Test]
-    public void Yard_IsTheLotAfterTheSpaceport_ElseBesideThePad()
+    public void Yard_IsTheSavedShipyardPlot_NotTheLotAfterTheSpaceport_AndLaunchesTakeTheStoredDownrange()
     {
         static ColonyLotView Lot(string kind, double x)
             => new("d-" + kind, kind, kind, kind, 1, 1, 40, 40, 10, 1000, x - 20, -20, 40, 40, new[] { new ColonyCellView(x, 0, 1) },
                 Array.Empty<ColonyZoneView>());
+        static ColonyPlotView Plot(string role, string status, string? design)
+            => new("c-" + role, status, role, "c", status == "Built" ? "i-" + role : null, design, new ColonyPointView(0, 0), 40, 40, 0.3, null, 0, 0);
         var pad = new ColonyPadAnchor(10, 5, 3, ColonyPadSource.SpaceportPad);
-        var layout = new ColonyLayoutView(300, 60, new[] { Lot("farm", 0), Lot("spaceport", 60), Lot("industry", 120) });
-        Assert.That(ShipBuildScene.YardOf(layout, pad), Is.EqualTo(new ColonyPadAnchor(120, 0, 3, ColonyPadSource.SpaceportPad)));
+        var lots = new[] { Lot("farm", 0), Lot("spaceport", 60), Lot("industry", 120), Lot("shipyard", 240) };
+        var none = Array.Empty<ColonyWayView>();
+        ColonyLayoutView With(params ColonyPlotView[] plots)
+            => new(300, 60, lots) { Saved = new ColonySavedLayoutView(1, plots, none, Array.Empty<ColonyWaterLineView>(), Array.Empty<ColonyOutlineView>()) };
+
+        var built = With(Plot("spaceport", "Built", "d-spaceport"), Plot("shipyard", "Built", "d-shipyard"));
+        Assert.That(ShipBuildScene.YardOf(built, pad), Is.EqualTo(new ColonyPadAnchor(240, 0, 3, ColonyPadSource.SpaceportPad)), "the saved shipyard's lot");
+        // A reserved, unbuilt shipyard slot is no yard, and nor is the lot listed after the Spaceport.
+        var reserved = With(Plot("spaceport", "Built", "d-spaceport"), Plot("shipyard", "Reserved", null));
+        Assert.That(ShipBuildScene.YardOf(reserved, pad).EastM, Is.EqualTo(10 + ShipBuildScene.YardFallbackEastM));
+        Assert.That(ShipBuildScene.YardOf(new ColonyLayoutView(300, 60, lots), pad).EastM, Is.EqualTo(10 + ShipBuildScene.YardFallbackEastM));
         Assert.That(ShipBuildScene.YardOf(null, pad).EastM, Is.EqualTo(10 + ShipBuildScene.YardFallbackEastM));
+
+        var stored = built with { Saved = built.Saved! with { LaunchPads = new[] { new ColonyLaunchPadView("c", new ColonyPointView(1, 2), 2.0) } } };
+        Assert.That(ShipBuildScene.DownrangeOf(stored, pad, ShipBuildScene.YardOf(stored, pad)), Is.EqualTo(2.0), "the pad's stored downrange heading");
+        var away = ShipBuildScene.DownrangeOf(built, pad, new ColonyPadAnchor(10, 50, 3, ColonyPadSource.SpaceportPad));
+        Assert.That(away, Is.EqualTo(-Math.PI / 2).Within(1e-9), "without a stored pad, away from the yard");
     }
 
     [Test]

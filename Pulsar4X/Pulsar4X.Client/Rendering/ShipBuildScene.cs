@@ -1,6 +1,7 @@
 using System;
 using Pulsar4X.Orbital;
 using System.Collections.Generic;
+using System.Linq;
 using Pulsar4X.Api;
 
 namespace Pulsar4X.Client.Rendering
@@ -63,19 +64,30 @@ namespace Pulsar4X.Client.Rendering
         }
 
         /// <summary>
-        /// Where the cradle stands on the ground: the first cell of the lot after the colony's Spaceport (the layout puts the
-        /// shipyards there), at the pad's height; <see cref="YardFallbackEastM"/> east of the pad with no such lot.
+        /// Where the cradle stands on the ground: the first cell of the lot of the design built on the saved layout's shipyard plot
+        /// (<see cref="ColonyLayoutView.Saved"/>, never a lot picked by list order), at the pad's height; <see cref="YardFallbackEastM"/>
+        /// east of the pad with no built shipyard.
         /// </summary>
         public static ColonyPadAnchor YardOf(ColonyLayoutView? view, ColonyPadAnchor pad)
         {
-            if (view != null)
-                for (int l = 0; l + 1 < view.Lots.Count; l++)
-                    if (view.Lots[l].Kind == "spaceport" && view.Lots[l + 1].Cells.Count > 0)
-                    {
-                        var cell = view.Lots[l + 1].Cells[0];
-                        return new ColonyPadAnchor(cell.CentreX, cell.CentreY, pad.UpM, pad.Source);
-                    }
+            var yard = view?.Saved?.Plots.Where(p => p.Role == "shipyard" && p.Status == "Built" && p.DesignId != null).OrderBy(p => p.Id, StringComparer.Ordinal).FirstOrDefault();
+            if (view != null && yard != null)
+                foreach (var lot in view.Lots)
+                    if (lot.DesignId == yard.DesignId && lot.Cells.Count > 0)
+                        return new ColonyPadAnchor(lot.Cells[0].CentreX, lot.Cells[0].CentreY, pad.UpM, pad.Source);
             return new ColonyPadAnchor(pad.EastM + YardFallbackEastM, pad.NorthM, pad.UpM, pad.Source);
+        }
+
+        /// <summary>
+        /// The heading a launch leaves the pad on, radians counter-clockwise from east: the saved complex's first pad's stored downrange
+        /// heading, else away from the yard (west with the yard on the pad).
+        /// </summary>
+        public static double DownrangeOf(ColonyLayoutView? view, ColonyPadAnchor pad, ColonyPadAnchor yard)
+        {
+            if (view?.Saved?.LaunchPads is { Count: > 0 } pads)
+                return pads[0].DownrangeRad;
+            double east = pad.EastM - yard.EastM, north = pad.NorthM - yard.NorthM;
+            return east * east + north * north > 1e-12 ? Math.Atan2(north, east) : Math.PI;
         }
 
         /// <summary>

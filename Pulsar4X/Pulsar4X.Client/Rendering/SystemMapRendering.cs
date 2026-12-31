@@ -332,9 +332,12 @@ namespace Pulsar4X.Client.Rendering
                 }
                 var frame = body.SurfaceInWorld(site.LatDeg, site.LonDeg);
                 var ground = FerryGround.Of(body.WorldPosition_m, frame, pad) with { GravityMps2 = body.GravityMps2, Style = style, Atmosphere = body.PressureAtm > PlanetaryTraffic.AtmosphereMinAtm };
-                // Its colony's runway, where the patch lays it.
+                // Its colony's runway, where the patch lays it, along the saved complex's stored runway heading (east without a saved layout).
                 if (layout != null && ColonyGroundPatchCache.Shared.Get(colonyId, layout, style, siteGround).Strip is { } strip)
-                    ground = ground with { StripM = ground.CentreM + frame.OffsetM(strip), StripAlong = frame.East };
+                {
+                    double runwayRad = layout.Saved?.Plots.FirstOrDefault(p => p.Role == "runway")?.HeadingRad ?? 0;
+                    ground = ground with { StripM = ground.CentreM + frame.OffsetM(strip), StripAlong = frame.Direction(Math.Cos(runwayRad), Math.Sin(runwayRad), 0) };
+                }
                 if (velocity != Orbital.Vector3.Zero && _entityIcons.TryGetValue(shipId, out var ship))
                 {
                     // Over the ground, which turns under it.

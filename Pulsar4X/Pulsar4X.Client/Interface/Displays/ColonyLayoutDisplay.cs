@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using ImGuiNET;
@@ -127,9 +128,10 @@ namespace Pulsar4X.Client
             bool hovered = ImGui.IsItemHovered();
             float cx = origin.X + size.X / 2, cy = origin.Y + size.Y / 2;
 
+            var saved = view.Saved;
             if (_fit)
             {
-                _camera = ColonyLayoutMath.Fit(view, size.X, size.Y);
+                _camera = saved != null && saved.Plots.Count > 0 ? FitSaved(saved, size.X, size.Y) : ColonyLayoutMath.Fit(view, size.X, size.Y);
                 _fit = false;
             }
             var io = ImGui.GetIO();
@@ -148,6 +150,21 @@ namespace Pulsar4X.Client
             draw.PushClipRect(origin, origin + size, true);
             draw.AddRectFilled(origin, origin + size, U32(Ground));
             DrawGrid(draw, origin, size, cx, cy, _camera);
+
+            // The saved layout, at its saved positions and angles; the strip below is only for a colony without one.
+            if (saved != null)
+            {
+                DrawSaved(draw, view, saved, cx, cy);
+                ScaleBar(draw, origin, size, _camera, "N ^");
+                draw.PopClipRect();
+                if (hovered)
+                {
+                    var (wx, wy) = _camera.ToWorld(io.MousePos.X, io.MousePos.Y, cx, cy);
+                    if (ColonyLayoutMath.SavedPlotAt(saved, wx, wy) is { } plot)
+                        PlainText.Tooltip(ColonyLayoutMath.SavedTooltip(view, plot));
+                }
+                return;
+            }
 
             var strip0 = _camera.ToScreen(-view.LengthM / 2, view.WidthM / 2, cx, cy);
             var strip1 = _camera.ToScreen(view.LengthM / 2, -view.WidthM / 2, cx, cy);
@@ -170,6 +187,84 @@ namespace Pulsar4X.Client
                 var (wx, wy) = _camera.ToWorld(io.MousePos.X, io.MousePos.Y, cx, cy);
                 if (ColonyLayoutMath.HitTest(view, wx, wy) is { } hit)
                     PlainText.Tooltip(ColonyLayoutMath.Tooltip(hit));
+            }
+        }
+
+        /// <summary>The camera on the saved layout's built and reserved ground, which is about the colony's site, not the origin of the strip.</summary>
+        static ColonyLayoutCamera FitSaved(ColonySavedLayoutView saved, double canvasW, double canvasH)
+        {
+            var points = saved.Plots.SelectMany(ColonyLayoutMath.Corners).Concat(saved.Outlines.SelectMany(o => o.Polygon)).ToList();
+            double minX = points.Min(p => p.X), maxX = points.Max(p => p.X), minY = points.Min(p => p.Y), maxY = points.Max(p => p.Y);
+            double ppm = ColonyLayoutMath.FitFraction * Math.Min(Math.Max(canvasW, 1) / Math.Max(maxX - minX, 1), Math.Max(canvasH, 1) / Math.Max(maxY - minY, 1));
+            return new ColonyLayoutCamera((minX + maxX) / 2, (minY + maxY) / 2, ppm);
+        }
+
+        /// <summary>
+        /// The saved layout: rivers, faint reserved outlines (complexes, growth corridors, approach zones), curved roads with straight
+        /// pale-stone bridges, the one shared runway (drawn once a Spaceport or Airfield of its complex is built), reserved member slots as
+        /// faint outlines, built plots turned at their saved angles, and the launch pads with their stored downrange headings.
+        /// </summary>
+        void DrawSaved(ImDrawListPtr draw, ColonyLayoutView view, ColonySavedLayoutView saved, float cx, float cy)
+        {
+            Vector2[] Screen(IEnumerable<ColonyPointView> points) => points.Select(p => _camera.ToScreen(p.X, p.Y, cx, cy)).ToArray();
+            float px = (float)_camera.PxPerM;
+            foreach (var river in saved.Rivers)
+            {
+                var line = Screen(river.Centre);
+                var colour = river.Kind == "Lava" ? new Vector4(0.85f, 0.35f, 0.12f, 1) : river.Kind == "Frozen" ? new Vector4(0.80f, 0.88f, 0.94f, 1) : new Vector4(0.24f, 0.47f, 0.80f, 1);
+                if (line.Length > 1)
+                    draw.AddPolyline(ref line[0], line.Length, U32(colour), ImDrawFlags.None, Math.Max(2f, (float)(2 * river.HalfWidthM) * px));
+            }
+            foreach (var outline in saved.Outlines)
+            {
+                var poly = Screen(outline.Polygon);
+                if (poly.Length < 3)
+                    continue;
+                var colour = outline.Kind switch
+                {
+                    "Corridor" => new Vector4(0.98f, 0.86f, 0.47f, 0.45f),
+                    "Approach" => new Vector4(0.94f, 0.43f, 0.43f, 0.45f),
+                    "LaunchCorridor" => new Vector4(0.94f, 0.63f, 0.90f, 0.45f),
+                    _ => new Vector4(1, 1, 1, 0.45f),
+                };
+                draw.AddPolyline(ref poly[0], poly.Length, U32(colour), ImDrawFlags.Closed, 1.5f);
+            }
+            foreach (var road in saved.Roads.OrderBy(r => r.Kind == "Regional" ? 0 : 1))
+            {
+                var line = Screen(road.Points);
+                if (line.Length > 1)
+                    draw.AddPolyline(ref line[0], line.Length, U32(road.Kind == "Regional" ? new Vector4(0.37f, 0.37f, 0.39f, 1) : new Vector4(0.47f, 0.47f, 0.49f, 1)),
+                        ImDrawFlags.None, Math.Max(2f, (float)road.WidthM * px));
+                foreach (var bridge in road.Bridges)
+                    draw.AddLine(_camera.ToScreen(bridge.From.X, bridge.From.Y, cx, cy), _camera.ToScreen(bridge.To.X, bridge.To.Y, cx, cy),
+                        U32(new Vector4(0.88f, 0.84f, 0.75f, 1)), Math.Max(3f, (float)road.WidthM * px + 2f));
+            }
+            var designs = view.Lots.GroupBy(l => l.DesignId).ToDictionary(g => g.Key, g => g.First());
+            foreach (var plot in saved.Plots.OrderBy(p => p.Role == "runway" ? 0 : 1))
+            {
+                var envelope = Screen(ColonyLayoutMath.Corners(plot));
+                if (plot.Role == "runway")
+                {
+                    bool drawn = ColonyLayoutMath.RunwayDrawn(saved, plot);
+                    draw.AddConvexPolyFilled(ref envelope[0], envelope.Length, U32(new Vector4(0.24f, 0.24f, 0.26f, drawn ? 1 : 0.25f)));
+                    continue;
+                }
+                if (plot.Status != "Built" || plot.FootprintCentre == null)
+                {
+                    draw.AddPolyline(ref envelope[0], envelope.Length, U32(new Vector4(1, 1, 1, 0.35f)), ImDrawFlags.Closed, 1f);
+                    continue;
+                }
+                var kind = ColonyLayoutMath.KindColour(plot.DesignId != null && designs.TryGetValue(plot.DesignId, out var lot) ? lot.Kind : plot.Role);
+                var footprint = Screen(ColonyLayoutMath.FootprintCorners(plot));
+                draw.AddConvexPolyFilled(ref footprint[0], footprint.Length, U32(kind with { W = 0.8f }));
+                draw.AddPolyline(ref footprint[0], footprint.Length, U32(new Vector4(0, 0, 0, 0.8f)), ImDrawFlags.Closed, 1f);
+            }
+            foreach (var pad in saved.LaunchPads)
+            {
+                var at = _camera.ToScreen(pad.Position.X, pad.Position.Y, cx, cy);
+                draw.AddCircleFilled(at, 3f, U32(new Vector4(0.95f, 0.95f, 0.95f, 1)));
+                var to = at + new Vector2((float)Math.Cos(pad.DownrangeRad), -(float)Math.Sin(pad.DownrangeRad)) * 14f;
+                draw.AddLine(at, to, U32(new Vector4(0.95f, 0.95f, 0.95f, 0.7f)), 1.5f);
             }
         }
 

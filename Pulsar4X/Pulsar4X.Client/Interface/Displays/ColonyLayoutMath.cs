@@ -210,6 +210,62 @@ namespace Pulsar4X.Client
         static string Mass(double kg)
             => kg >= 1000 ? (kg / 1000).ToString("N1", CultureInfo.InvariantCulture) + " t" : kg.ToString("N0", CultureInfo.InvariantCulture) + " kg";
 
+        /// <summary>A turned rectangle's corners, counter-clockwise, as the engine's <c>RotatedRect.Corners</c> gives them.</summary>
+        static ColonyPointView[] Corners(ColonyPointView centre, double length, double width, double headingRad)
+        {
+            double ax = Math.Cos(headingRad) * length / 2, ay = Math.Sin(headingRad) * length / 2;
+            double bx = -Math.Sin(headingRad) * width / 2, by = Math.Cos(headingRad) * width / 2;
+            return new[]
+            {
+                new ColonyPointView(centre.X - ax - bx, centre.Y - ay - by), new ColonyPointView(centre.X + ax - bx, centre.Y + ay - by),
+                new ColonyPointView(centre.X + ax + bx, centre.Y + ay + by), new ColonyPointView(centre.X - ax + bx, centre.Y - ay + by),
+            };
+        }
+
+        /// <summary>The corners of a saved plot's reserved envelope, at its saved heading.</summary>
+        public static ColonyPointView[] Corners(ColonyPlotView plot) => Corners(plot.Centre, plot.LengthM, plot.WidthM, plot.HeadingRad);
+
+        /// <summary>The corners of what stands on a saved plot, at the plot's heading; the envelope's when nothing is built.</summary>
+        public static ColonyPointView[] FootprintCorners(ColonyPlotView plot)
+            => plot.FootprintCentre is { } c ? Corners(c, plot.FootprintLengthM, plot.FootprintWidthM, plot.HeadingRad) : Corners(plot);
+
+        /// <summary>
+        /// Whether a complex's shared runway is drawn: once a Spaceport or an Airfield of that complex is built. Its ground stays reserved
+        /// either way, and there is only ever this one runway in the complex (the Airfield's own is not drawn there).
+        /// </summary>
+        public static bool RunwayDrawn(ColonySavedLayoutView saved, ColonyPlotView runway)
+            => saved.Plots.Any(p => p.ComplexId == runway.ComplexId && p.Status == "Built" && (p.Role == "spaceport" || p.Role == "airfield"));
+
+        /// <summary>The saved plot under a point, built ones before reserved ones; the runway last.</summary>
+        public static ColonyPlotView? SavedPlotAt(ColonySavedLayoutView saved, double x, double y)
+        {
+            static bool Inside(ColonyPointView[] poly, double x, double y)
+            {
+                bool inside = false;
+                for (int i = 0, j = poly.Length - 1; i < poly.Length; j = i++)
+                    if ((poly[i].Y > y) != (poly[j].Y > y) && x < (poly[j].X - poly[i].X) * (y - poly[i].Y) / (poly[j].Y - poly[i].Y) + poly[i].X)
+                        inside = !inside;
+                return inside;
+            }
+            return saved.Plots.OrderBy(p => p.Status == "Built" ? 0 : p.Role == "runway" ? 2 : 1).ThenBy(p => p.Id, StringComparer.Ordinal)
+                .FirstOrDefault(p => Inside(Corners(p), x, y));
+        }
+
+        /// <summary>The hover text for a saved plot: the design on it (by the strip's lot of that design) or its reserved role.</summary>
+        public static string SavedTooltip(ColonyLayoutView view, ColonyPlotView plot)
+        {
+            var lot = plot.DesignId == null ? null : view.Lots.FirstOrDefault(l => l.DesignId == plot.DesignId);
+            var lines = new List<string>
+            {
+                lot != null ? (lot.TemplateName.Length > 0 && lot.TemplateName != lot.Name ? $"{lot.Name} ({lot.TemplateName})" : lot.Name) : plot.Role,
+                plot.ComplexId != null ? $"{plot.Status} {plot.Role} plot of {plot.ComplexId}" : $"{plot.Status} plot",
+                $"Plot: {Metres(plot.LengthM)} x {Metres(plot.WidthM)}, heading {plot.HeadingRad * 180 / Math.PI:0}°",
+            };
+            if (plot.FootprintCentre != null)
+                lines.Add($"Built: {Metres(plot.FootprintLengthM)} x {Metres(plot.FootprintWidthM)}");
+            return string.Join("\n", lines);
+        }
+
         /// <summary>The hover text for a hit.</summary>
         public static string Tooltip(ColonyLayoutHit hit)
         {
