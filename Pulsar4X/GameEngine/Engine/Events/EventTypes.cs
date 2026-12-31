@@ -245,5 +245,10 @@ namespace Pulsar4X.Events
         /// <summary>The space master spawned or edited a ship (<see cref="Pulsar4X.Ships.SpaceMasterShips"/>).</summary>
         SpaceMasterAction,
         #endregion
+
+        #region Spice worms (appended so saved ordinals stay put)
+        /// <summary>A sandworm attacked a spice-harvesting army on Arrakis (<see cref="Pulsar4X.GroundCombat.SpiceHarvesting"/>).</summary>
+        SpiceWormAttack,
+        #endregion
     }
 }

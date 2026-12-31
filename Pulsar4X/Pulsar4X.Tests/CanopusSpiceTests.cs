@@ -263,7 +263,7 @@ public class CanopusSpiceTests
         game.Settings.SpiceWormOutputLoss = 0.5;
         ironBefore = minerals.Minerals[ironId].Amount.Actual;
         long struck = Tick();
-        Assert.That(struck, Is.InRange(calm / 2 - 1, calm / 2 + 1), "half the day's spice is lost");
+        Assert.That(struck, Is.EqualTo(calm), "slice 4 replaced the fixed-harvester output-loss roll with ground-unit worm attacks (SpiceHarvesting)");
         Assert.That(ironBefore - minerals.Minerals[ironId].Amount.Actual, Is.EqualTo(ironCalm), "iron mines are not touched by worms");
     }
 

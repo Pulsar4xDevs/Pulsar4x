@@ -8,9 +8,18 @@
       "ShotBearingSpreadDeg": 30,
       "ShotElevationSpreadDeg": 5,
       "SpeedBands": [
-        { "FromShare": 0.85, "SampledShare": 0.93 },
-        { "FromShare": 0.6, "SampledShare": 0.72 },
-        { "FromShare": 0, "SampledShare": 0.45 }
+        {
+          "FromShare": 0.85,
+          "SampledShare": 0.93
+        },
+        {
+          "FromShare": 0.6,
+          "SampledShare": 0.72
+        },
+        {
+          "FromShare": 0,
+          "SampledShare": 0.45
+        }
       ],
       "LostAtDamage": {
         "Vital": 0.5,
@@ -18,7 +27,7 @@
         "Crew": 0.5,
         "Weapon": 0.3,
         "Mobility": 0.3,
-        "Ammunition": 1.0,
+        "Ammunition": 1,
         "Fuel": 0.4
       },
       "HurtAtDamage": 0.1,
@@ -31,10 +40,14 @@
       "Clash": {
         "Beats": 48,
         "BeatMinutes": 5,
-        "Steps": { "PerBeat": 5, "WithinM": 2000, "HoldBeats": 2, "SuppressionShare": 0.6 },
+        "Steps": {
+          "PerBeat": 5,
+          "WithinM": 2000,
+          "HoldBeats": 2,
+          "SuppressionShare": 0.6
+        },
         "ObjectiveRadiusM": 250,
         "MostGroupsPerSide": 60,
-
         "SuppressionScale": 1,
         "SuppressedAt": 35,
         "PinnedAt": 70,
@@ -44,7 +57,6 @@
         "PinnedFireShare": 0.25,
         "SuppressionShareAtRange": 0.3,
         "VehicleSuppressionShare": 0.3,
-
         "ShakenBelow": 60,
         "ShakenFireShare": 0.75,
         "RoutsBelow": 30,
@@ -68,7 +80,6 @@
         "MoralePerDugInLevel": 0.2,
         "MoralePerSteadyBeat": 0.2,
         "MoralePerQuietBeat": 0.5,
-
         "PersonSpeedMs": 0.8,
         "VehicleSpeedMs": 1.6,
         "PushedSpeedMs": 0.4,
@@ -77,15 +88,35 @@
           "FlankPace": 3,
           "SupplyPace": 4,
           "WaryWithinM": 800,
-          "Power": { "Usual": 1, "Returns": 0.5, "Most": 1.5 }
+          "Power": {
+            "Usual": 1,
+            "Returns": 0.5,
+            "Most": 1.5
+          }
         },
         "Dash": {
           "PersonMs": 3,
           "VehicleMs": 8.33,
-          "Power": { "Usual": 1.25, "Returns": 0.5, "Most": 1.73 },
-          "Unlikely": { "Share": 1, "PersonRuns": 0.267, "VehicleRuns": 0.192 },
-          "Possible": { "Share": 0.5, "PersonRuns": 0.533, "VehicleRuns": 0.384 },
-          "UnderFire": { "Share": 0.33, "PersonRuns": 0.8, "VehicleRuns": 0.58 },
+          "Power": {
+            "Usual": 1.25,
+            "Returns": 0.5,
+            "Most": 1.73
+          },
+          "Unlikely": {
+            "Share": 1,
+            "PersonRuns": 0.267,
+            "VehicleRuns": 0.192
+          },
+          "Possible": {
+            "Share": 0.5,
+            "PersonRuns": 0.533,
+            "VehicleRuns": 0.384
+          },
+          "UnderFire": {
+            "Share": 0.33,
+            "PersonRuns": 0.8,
+            "VehicleRuns": 0.58
+          },
           "PossibleWithinM": 1500,
           "MovingFireShare": 0.25,
           "DashingPersonExposure": 1,
@@ -111,38 +142,143 @@
           "SuppressedEnemyPace": 1.5,
           "UnderFirePace": 0.8
         },
-        "GroundSpeed": { "Ocean": 0, "SeaIce": 0.7, "Ice": 0.7, "Rock": 0.9, "Regolith": 0.9, "Sand": 0.7, "Lowland": 1, "Lava": 0, "Cloud": 0 },
+        "GroundSpeed": {
+          "Ocean": 0,
+          "SeaIce": 0.7,
+          "Ice": 0.7,
+          "Rock": 0.9,
+          "Regolith": 0.9,
+          "Sand": 0.7,
+          "Lowland": 1,
+          "Lava": 0,
+          "Cloud": 0
+        },
         "ClimbSlowdown": 4,
         "WoodsAtCover": 0.3,
         "FordSpeed": 0.4,
         "HoverMostClimb": 0.2,
         "HoverMostCover": 0.5,
-        "SoftGround": { "Sand": 1, "Regolith": 0.6 },
+        "SoftGround": {
+          "Sand": 1,
+          "Regolith": 0.6
+        },
         "SoftWoods": 0.4,
         "LeastPressureShare": 0.6,
         "MostPressureShare": 1.15,
         "Mobility": {
-          "Feet": { "GroundSpeed": { "Lowland": 1, "Regolith": 0.9, "Sand": 0.8, "Rock": 0.85, "Ice": 0.7, "SeaIce": 0.7 }, "WoodsSpeed": 0.8, "RoadSpeed": 1, "ClimbSlowdown": 3.5 },
-          "Wheels": { "PressureKPa": 193.9, "GroundSpeed": { "Lowland": 1, "Regolith": 0.7, "Sand": 0.45, "Rock": 0.5, "Ice": 0.5, "SeaIce": 0.5 }, "WoodsSpeed": 0.4, "RoadSpeed": 1.3, "ClimbSlowdown": 7 },
-          "HalfTrack": { "PressureKPa": 150, "GroundSpeed": { "Lowland": 1, "Regolith": 0.85, "Sand": 0.7, "Rock": 0.7, "Ice": 0.65, "SeaIce": 0.65 }, "WoodsSpeed": 0.6, "RoadSpeed": 1.15, "ClimbSlowdown": 5 },
-          "Tracks": { "PressureKPa": 120.6, "GroundSpeed": { "Lowland": 1, "Regolith": 0.95, "Sand": 0.85, "Rock": 0.85, "Ice": 0.8, "SeaIce": 0.8 }, "WoodsSpeed": 0.7, "RoadSpeed": 1, "ClimbSlowdown": 4 },
-          "Legs": { "GroundSpeed": { "Lowland": 1, "Regolith": 0.9, "Sand": 0.8, "Rock": 1, "Ice": 0.75, "SeaIce": 0.75 }, "WoodsSpeed": 0.85, "RoadSpeed": 0.9, "ClimbSlowdown": 2 },
-          "Hover": { "GroundSpeed": { "Lowland": 1.1, "Regolith": 1, "Sand": 1, "Rock": 0.6, "Ice": 0.9, "SeaIce": 0.9 }, "WoodsSpeed": 0.3, "RoadSpeed": 1.2, "ClimbSlowdown": 6 }
+          "Feet": {
+            "GroundSpeed": {
+              "Lowland": 1,
+              "Regolith": 0.9,
+              "Sand": 0.8,
+              "Rock": 0.85,
+              "Ice": 0.7,
+              "SeaIce": 0.7
+            },
+            "WoodsSpeed": 0.8,
+            "RoadSpeed": 1,
+            "ClimbSlowdown": 3.5
+          },
+          "Wheels": {
+            "PressureKPa": 193.9,
+            "GroundSpeed": {
+              "Lowland": 1,
+              "Regolith": 0.7,
+              "Sand": 0.45,
+              "Rock": 0.5,
+              "Ice": 0.5,
+              "SeaIce": 0.5
+            },
+            "WoodsSpeed": 0.4,
+            "RoadSpeed": 1.3,
+            "ClimbSlowdown": 7
+          },
+          "HalfTrack": {
+            "PressureKPa": 150,
+            "GroundSpeed": {
+              "Lowland": 1,
+              "Regolith": 0.85,
+              "Sand": 0.7,
+              "Rock": 0.7,
+              "Ice": 0.65,
+              "SeaIce": 0.65
+            },
+            "WoodsSpeed": 0.6,
+            "RoadSpeed": 1.15,
+            "ClimbSlowdown": 5
+          },
+          "Tracks": {
+            "PressureKPa": 120.6,
+            "GroundSpeed": {
+              "Lowland": 1,
+              "Regolith": 0.95,
+              "Sand": 0.85,
+              "Rock": 0.85,
+              "Ice": 0.8,
+              "SeaIce": 0.8
+            },
+            "WoodsSpeed": 0.7,
+            "RoadSpeed": 1,
+            "ClimbSlowdown": 4
+          },
+          "Legs": {
+            "GroundSpeed": {
+              "Lowland": 1,
+              "Regolith": 0.9,
+              "Sand": 0.8,
+              "Rock": 1,
+              "Ice": 0.75,
+              "SeaIce": 0.75
+            },
+            "WoodsSpeed": 0.85,
+            "RoadSpeed": 0.9,
+            "ClimbSlowdown": 2
+          },
+          "Hover": {
+            "GroundSpeed": {
+              "Lowland": 1.1,
+              "Regolith": 1,
+              "Sand": 1,
+              "Rock": 0.6,
+              "Ice": 0.9,
+              "SeaIce": 0.9
+            },
+            "WoodsSpeed": 0.3,
+            "RoadSpeed": 1.2,
+            "ClimbSlowdown": 6
+          }
         },
-
         "DigBeatsPerLevel": 6,
         "DigDepthM": 0.5,
         "TrenchDigFactor": 3,
         "DugInArcDeg": 90,
-        "DugInExposure": [ 1, 0.5, 0.2, 0.1 ],
-        "DugInSuppression": [ 1, 0.8, 0.6, 0.45 ],
-
+        "DugInExposure": [
+          1,
+          0.5,
+          0.2,
+          0.1
+        ],
+        "DugInSuppression": [
+          1,
+          0.8,
+          0.6,
+          0.45
+        ],
         "SpotRangeM": 1200,
         "SpotAreaM2": 0.55,
         "SpotAreaPower": 0.34,
         "StillSpotShare": 0.5,
         "FiringSpotShare": 2.5,
-        "FireReveal": { "ReferenceMm": 20, "Chance": 0.6, "ChancePower": 0.3, "MostChance": 0.95, "FallsOffM": 1500, "FallsOffPower": 0.5, "LaserMm": 4, "LaserKJ": 100 },
+        "FireReveal": {
+          "ReferenceMm": 20,
+          "Chance": 0.6,
+          "ChancePower": 0.3,
+          "MostChance": 0.95,
+          "FallsOffM": 1500,
+          "FallsOffPower": 0.5,
+          "LaserMm": 4,
+          "LaserKJ": 100
+        },
         "MovingPersonExposure": 0.6,
         "StillPersonExposure": 0.35,
         "PinnedPersonExposure": 0.6,
@@ -152,12 +288,19 @@
         "VehiclePlaceErrorM": 0.5,
         "MovingFireShare": 0.5,
         "FireArcDeg": 180,
-
         "ContactM": 800,
         "StandOffM": 80,
         "WaitForOthersM": 250,
-        "Search": { "LaneM": 500, "HuntWithinM": 2000 },
-        "Surrender": { "WithinM": 100, "HungryDays": 3, "AmmoShare": 0.1, "CutOffWithinM": 500 },
+        "Search": {
+          "LaneM": 500,
+          "HuntWithinM": 2000
+        },
+        "Surrender": {
+          "WithinM": 100,
+          "HungryDays": 3,
+          "AmmoShare": 0.1,
+          "CutOffWithinM": 500
+        },
         "PinFromM": 500,
         "VehiclePinFromM": 1200,
         "FlankShare": 0.5,
@@ -179,14 +322,18 @@
           "MoveUpQuietBeats": 6,
           "MostAwayShare": 0.33
         },
-
         "Strike": {
           "SlugBlastShare": 0.1,
           "LethalMPerCubeRootKg": 3,
           "DirectBlastShare": 0.33,
           "SuppressionMPerCubeRootKg": 15,
           "Suppression": 60,
-          "DugInExposure": [ 1, 0.5, 0.3, 0.15 ],
+          "DugInExposure": [
+            1,
+            0.5,
+            0.3,
+            0.15
+          ],
           "PinnedExposure": 0.6,
           "VehicleRadiusShare": 0.3,
           "FootprintM": 30,
@@ -200,23 +347,52 @@
           "BunkerBusterLevels": 2,
           "BunkerBusterCollapses": 1
         },
-
         "Smoke": {
           "BeamShare": [
-            { "Smoke": 0, "Share": 1 },
-            { "Smoke": 20, "Share": 0.72 },
-            { "Smoke": 40, "Share": 0.45 },
-            { "Smoke": 60, "Share": 0.22 },
-            { "Smoke": 80, "Share": 0.08 },
-            { "Smoke": 100, "Share": 0.02 }
+            {
+              "Smoke": 0,
+              "Share": 1
+            },
+            {
+              "Smoke": 20,
+              "Share": 0.72
+            },
+            {
+              "Smoke": 40,
+              "Share": 0.45
+            },
+            {
+              "Smoke": 60,
+              "Share": 0.22
+            },
+            {
+              "Smoke": 80,
+              "Share": 0.08
+            },
+            {
+              "Smoke": 100,
+              "Share": 0.02
+            }
           ],
           "DepthM": 200,
           "SightDepthM": 100,
           "SightShare": [
-            { "Smoke": 0, "Share": 1 },
-            { "Smoke": 20, "Share": 0.7 },
-            { "Smoke": 40, "Share": 0.4 },
-            { "Smoke": 60, "Share": 0.15 }
+            {
+              "Smoke": 0,
+              "Share": 1
+            },
+            {
+              "Smoke": 20,
+              "Share": 0.7
+            },
+            {
+              "Smoke": 40,
+              "Share": 0.4
+            },
+            {
+              "Smoke": 60,
+              "Share": 0.15
+            }
           ],
           "BlocksSightAt": 60,
           "HitShare": 0.3,
@@ -264,7 +440,6 @@
           "SunkLossChance": 1,
           "DamagedHurtChance": 0.1
         },
-
         "Care": {
           "SupportShare": 0.4,
           "MostPeopleSaved": 0.5,
@@ -272,33 +447,68 @@
           "MostMoraleSavedByMedics": 0.35,
           "MostMoraleSavedByMechanics": 0.35
         },
-
         "Terrain": {
           "LengthM": 6000,
           "WidthM": 4000,
           "CellM": 50,
-          "RidgeHeightM": [ 30, 45 ],
-          "RidgeHalfWidthM": [ 180, 240 ],
-          "RidgeHalfLengthM": [ 1000, 1300 ],
+          "RidgeHeightM": [
+            30,
+            45
+          ],
+          "RidgeHalfWidthM": [
+            180,
+            240
+          ],
+          "RidgeHalfLengthM": [
+            1000,
+            1300
+          ],
           "FoldM": 4,
           "CoverPatches": 40,
-          "CoverRadiusM": [ 100, 250 ],
-          "CoverShare": [ 0.4, 0.8 ],
+          "CoverRadiusM": [
+            100,
+            250
+          ],
+          "CoverShare": [
+            0.4,
+            0.8
+          ],
           "BlockingCoverShare": 0.5,
           "CoverHeightM": 3,
           "OpenGroundM": 700,
-          "HillM": [ 35, 95 ],
-          "RiverHalfWidthM": [ 45, 75 ],
-          "FordDepthM": [ 0.4, 0.9 ],
-          "RiverDepthM": [ 2, 5 ],
-          "LakeDepthM": [ 3, 18 ],
+          "HillM": [
+            35,
+            95
+          ],
+          "RiverHalfWidthM": [
+            45,
+            75
+          ],
+          "FordDepthM": [
+            0.4,
+            0.9
+          ],
+          "RiverDepthM": [
+            2,
+            5
+          ],
+          "LakeDepthM": [
+            3,
+            18
+          ],
           "LakeBedSlope": 0.06,
           "CoastFromObjectiveM": 700,
           "BeachWidthM": 200,
           "BeachCover": 0,
-          "ShoreCover": [ 0.25, 0.45 ],
+          "ShoreCover": [
+            0.25,
+            0.45
+          ],
           "ShoreCoverDepthM": 250,
-          "WaterChance": [ 0.4, 0.85 ],
+          "WaterChance": [
+            0.4,
+            0.85
+          ],
           "LavaChance": 0.75,
           "CrossroadsChance": 0.7
         }
@@ -306,14 +516,12 @@
       "Battle": {
         "HoursBetweenClashes": 24,
         "QuietClashesToEnd": 2,
-
         "StartLineM": 2000,
         "PostedM": 150,
         "LeastDeploymentGapM": 1000,
         "GroupSpacingM": 160,
         "AttackAtStrength": 0.7,
         "GivesUpBelowMorale": 30,
-
         "Types": {
           "NearColonyKm": 10,
           "DugInLevel": 1,
@@ -333,10 +541,11 @@
           "ShortOfAmmoBelow": 0.3,
           "LeastAmmoToFight": 0.1
         },
-
         "ShorePostM": 60,
-        "ShoreDugIn": [ 1, 2 ],
-
+        "ShoreDugIn": [
+          1,
+          2
+        ],
         "PullBackM": 500,
         "SuppressionKept": 0.25,
         "MoralePerNight": 35,
@@ -347,7 +556,6 @@
         "RepairChance": 0.5,
         "RepairKg": 100,
         "WoundedReturnShare": 0.5,
-
         "MostWoundedReturn": 0.8,
         "MostWoundedBackByMorning": 0.25,
         "WoundedKg": 5,
@@ -355,17 +563,18 @@
         "MostRepairChance": 0.9,
         "MostRepairKgSaved": 0.5,
         "MostRepairedAfterBattle": 0.8,
-
         "FuelShareADay": 0.15,
         "OwnFuelKm": 500,
-
         "WreckCover": 0.1,
         "CraterCover": 0.05,
         "MostMadeCover": 0.6,
-
         "MarchKmPerDay": 35,
         "MountedMarchKmPerDay": 600,
-        "MarchPower": { "Usual": 1.25, "Returns": 0.5, "Most": 1.5 },
+        "MarchPower": {
+          "Usual": 1.25,
+          "Returns": 0.5,
+          "Most": 1.5
+        },
         "MarchFuelShare": 1,
         "ColonyReachKm": 25,
         "RationDays": 3,
@@ -376,7 +585,15 @@
         "RouteGridDeg": 1,
         "ContactKm": 5,
         "SallyKm": 25,
-        "OuterDefence": { "LongRangeM": 900, "MostPeopleShare": 0.6, "LeastPeopleShare": 0.25, "DugIn": [ 1, 2 ] },
+        "OuterDefence": {
+          "LongRangeM": 900,
+          "MostPeopleShare": 0.6,
+          "LeastPeopleShare": 0.25,
+          "DugIn": [
+            1,
+            2
+          ]
+        },
         "HoursToDigIn": 12,
         "HoursToBreakAway": 24,
         "BoardingBaseHours": 2,
@@ -384,7 +601,6 @@
         "BoardingTonnesPerVesselHour": 4,
         "MostBoardingHours": 24,
         "DaysLogIsKept": 30,
-
         "Crew": {
           "LoneMovingArcDeg": 100,
           "MovingArcDeg": 200,
@@ -398,33 +614,96 @@
       },
       "Raising": {
         "GoodsPerKg": {
-          "Hull": { "structural-steel": 1 },
-          "RunningGear": { "structural-steel": 1 },
-          "Lift": { "light-structure": 0.6, "precision-assembly": 0.4 },
-          "Propulsion": { "structural-steel": 0.3, "light-structure": 0.4, "precision-assembly": 0.3 },
-          "Engine": { "structural-steel": 0.55, "fluid-system": 0.15, "precision-assembly": 0.3 },
-          "Gun": { "structural-steel": 0.6, "precision-assembly": 0.4 },
-          "PowerSupply": { "structural-steel": 0.5, "power-harness": 0.2, "precision-assembly": 0.3 },
-          "FuelTank": { "precision-assembly": 0.02, "structural-steel": 0.1 },
-          "WornArmour": { "light-structure": 1 },
-          "Ammunition": { "precision-assembly": 0.05, "iron": 0.95 },
-          "Cargo": { "structural-steel": 1 },
-          "Sensor": { "precision-assembly": 1 },
-          "PoweredFrame": {"light-structure": 0.7, "precision-assembly": 0.3},
-          "PowerPack": {"precision-assembly": 1},
-          "Actuators": {"precision-assembly": 0.6, "iron": 0.4},
-          "PoweredShell": {"light-structure": 1},
-          "LifeSupport": {"precision-assembly": 1},
-          "WeaponMount": {"precision-assembly": 0.4, "iron": 0.6},
-          "Equipment": { "precision-assembly": 1 }
+          "Hull": {
+            "structural-steel": 1
+          },
+          "RunningGear": {
+            "structural-steel": 1
+          },
+          "Lift": {
+            "light-structure": 0.6,
+            "precision-assembly": 0.4
+          },
+          "Propulsion": {
+            "structural-steel": 0.3,
+            "light-structure": 0.4,
+            "precision-assembly": 0.3
+          },
+          "Engine": {
+            "structural-steel": 0.55,
+            "fluid-system": 0.15,
+            "precision-assembly": 0.3
+          },
+          "Gun": {
+            "structural-steel": 0.6,
+            "precision-assembly": 0.4
+          },
+          "PowerSupply": {
+            "structural-steel": 0.5,
+            "power-harness": 0.2,
+            "precision-assembly": 0.3
+          },
+          "FuelTank": {
+            "precision-assembly": 0.02,
+            "structural-steel": 0.1
+          },
+          "WornArmour": {
+            "light-structure": 1
+          },
+          "Ammunition": {
+            "precision-assembly": 0.05,
+            "iron": 0.95
+          },
+          "Cargo": {
+            "structural-steel": 1
+          },
+          "Sensor": {
+            "precision-assembly": 1
+          },
+          "PoweredFrame": {
+            "light-structure": 0.7,
+            "precision-assembly": 0.3
+          },
+          "PowerPack": {
+            "precision-assembly": 1
+          },
+          "Actuators": {
+            "precision-assembly": 0.6,
+            "iron": 0.4
+          },
+          "PoweredShell": {
+            "light-structure": 1
+          },
+          "LifeSupport": {
+            "precision-assembly": 1
+          },
+          "WeaponMount": {
+            "precision-assembly": 0.4,
+            "iron": 0.6
+          },
+          "Equipment": {
+            "precision-assembly": 1
+          }
         },
         "PlateGoodsPerKg": {
-          "steel": { "structural-steel": 1 },
-          "armour-steel": { "armour-steel": 1 },
-          "hard-steel": { "armour-steel": 1 },
-          "aluminium": { "aluminium": 1 },
-          "carbon-fibre": { "carbon-fibre": 1 },
-          "ceramic": { "ceramic": 1 }
+          "steel": {
+            "structural-steel": 1
+          },
+          "armour-steel": {
+            "armour-steel": 1
+          },
+          "hard-steel": {
+            "armour-steel": 1
+          },
+          "aluminium": {
+            "aluminium": 1
+          },
+          "carbon-fibre": {
+            "carbon-fibre": 1
+          },
+          "ceramic": {
+            "ceramic": 1
+          }
         },
         "BaseDays": 2,
         "KitTonnesPerDay": 100,
@@ -437,7 +716,6 @@
       "Interior": {
         "BeatSeconds": 30,
         "MostBeats": 120,
-
         "FireRateFactor": 6,
         "HitChance": 0.15,
         "EnteringExposure": 1.5,
@@ -445,7 +723,6 @@
         "SmokeHitShare": 0.3,
         "StormAtStrength": 2,
         "ObjectiveWallCost": 10,
-
         "DamagePerTntKg": 280,
         "DamagePerJetMm": 1,
         "HoleM2PerTntKg": 0.5,
@@ -458,10 +735,8 @@
         "WreckedPerTntKgPerM3": 2000,
         "WreckedPerFireMinute": 4,
         "RoomHeightM": 3,
-
         "EnclosedBlast": 3,
         "EnclosedUpToM3": 300,
-
         "OxygenKPa": 21,
         "InertKPa": 80,
         "AirSteps": 10,
@@ -469,13 +744,11 @@
         "MixingM3PerSM2": 0.5,
         "DoorShutsAtKPa": 5,
         "WindSuppression": 60,
-
         "FireNeedsOxygenKPa": 12,
         "FireOxygenKPaM3PerS": 60,
         "FireSmokeM3PerS": 400,
         "FireFallPerMinute": 4,
         "FireHurtChance": 0.1,
-
         "VacuumBelowKPa": 6,
         "VacuumOutChance": 0.7,
         "LeastOxygenKPa": 8,
@@ -485,7 +758,6 @@
         "CrushOutChance": 0.5,
         "SmokeOutChance": 0.08,
         "HoledSuitShare": 0.3,
-
         "ShipOpenShare": 0.3,
         "ShipLeastRoomM3": 10,
         "ShipCover": 0.4,
@@ -497,7 +769,6 @@
         "ShipBulkheadGapM": 1.5,
         "ShipHullGapM": 3,
         "ShipLeakM2": 0.05,
-
         "ColonyMostRooms": 16,
         "ColonyOpenShare": 0.3,
         "ColonyLeastRoomM3": 50,
@@ -509,10 +780,30 @@
       },
       "Assault": {
         "Structures": [
-          { "Structure": "command-bunker", "Installations": [ "naval-academy", "ground-training-base", "admin-complex" ] },
-          { "Structure": "habitat-dome", "Installations": [ "infrastructure", "infrastructure-site", "hydroponics" ], "Breathable": false },
-          { "Structure": "hab-block", "Breathable": true },
-          { "Structure": "habitat-dome" }
+          {
+            "Structure": "command-bunker",
+            "Installations": [
+              "naval-academy",
+              "ground-training-base",
+              "admin-complex"
+            ]
+          },
+          {
+            "Structure": "habitat-dome",
+            "Installations": [
+              "infrastructure",
+              "infrastructure-site",
+              "hydroponics"
+            ],
+            "Breathable": false
+          },
+          {
+            "Structure": "hab-block",
+            "Breathable": true
+          },
+          {
+            "Structure": "habitat-dome"
+          }
         ],
         "MilitiaGroup": "rifle-section",
         "PeoplePerMilitiaGroup": 2500,
@@ -520,7 +811,10 @@
         "MostMilitiaGroups": 6,
         "GarrisonHasSuits": true,
         "AttackersHaveSuits": true,
-        "FieldCharge": { "Count": 2, "TntKg": 0.5 },
+        "FieldCharge": {
+          "Count": 2,
+          "TntKg": 0.5
+        },
         "BeatsPerStep": 2,
         "RepairHitPointsPerDay": 60,
         "RepairLeakM2PerDay": 1,
@@ -573,19 +867,25 @@
         "LeastLoad": 0.25,
         "MostLoads": 2,
         "MostWeapons": 4,
-
         "StoredSorties": 3,
         "HoursToRearm": 12,
         "TurnaroundMinutes": 40,
         "MostSortiesPerClash": 3,
-
         "ArrivesAtBeat": 1,
         "StationBeats": 6,
-
         "Bands": [
-          { "HeightM": 600, "InterceptChance": 0.6 },
-          { "HeightM": 2000, "InterceptChance": 0.9 },
-          { "HeightM": 6000, "InterceptChance": 0.8 }
+          {
+            "HeightM": 600,
+            "InterceptChance": 0.6
+          },
+          {
+            "HeightM": 2000,
+            "InterceptChance": 0.9
+          },
+          {
+            "HeightM": 6000,
+            "InterceptChance": 0.8
+          }
         ],
         "FighterBand": "High",
         "ReconBand": "Medium",
@@ -595,19 +895,24 @@
         "PatrolBackM": 1000,
         "LoiterFireShare": 0.25,
         "MostSpeedAdvantage": 1.5,
-
         "RunM": 4000,
         "DiveDeg": 35,
         "AttackRangeM": 900,
         "CallLagS": 60,
         "CraterFromKg": 20,
-
         "SpotRangeM": 2000,
         "TrackingMs": 120,
         "BreakOffPerLoss": 0.6
       },
       "CustomHull": {
-        "Materials": ["armour-steel", "hard-steel", "steel", "aluminium", "carbon-fibre", "ceramic"],
+        "Materials": [
+          "armour-steel",
+          "hard-steel",
+          "steel",
+          "aluminium",
+          "carbon-fibre",
+          "ceramic"
+        ],
         "MaterialTechs": {
           "armour-steel": "tech-armour-steel",
           "hard-steel": "tech-armour-steel",
@@ -633,44 +938,316 @@
     "Type": "BodyPlan",
     "Payload": {
       "UniqueID": "human-body",
-      "Species": [ "species-human" ],
+      "Species": [
+        "species-human"
+      ],
       "Stations": [
-        { "XM": 0.0, "HalfWidthM": 0.16, "HalfHeightM": 0.07 },
-        { "XM": 0.85, "HalfWidthM": 0.27, "HalfHeightM": 0.10 },
-        { "XM": 0.95, "HalfWidthM": 0.27, "HalfHeightM": 0.11 },
-        { "XM": 1.05, "HalfWidthM": 0.27, "HalfHeightM": 0.12 },
-        { "XM": 1.42, "HalfWidthM": 0.27, "HalfHeightM": 0.13 },
-        { "XM": 1.50, "HalfWidthM": 0.08, "HalfHeightM": 0.08 },
-        { "XM": 1.58, "HalfWidthM": 0.09, "HalfHeightM": 0.10 },
-        { "XM": 1.68, "HalfWidthM": 0.09, "HalfHeightM": 0.10 },
-        { "XM": 1.74, "HalfWidthM": 0.09, "HalfHeightM": 0.10 },
-        { "XM": 1.80, "HalfWidthM": 0.05, "HalfHeightM": 0.05 }
+        {
+          "XM": 0,
+          "HalfWidthM": 0.16,
+          "HalfHeightM": 0.07
+        },
+        {
+          "XM": 0.85,
+          "HalfWidthM": 0.27,
+          "HalfHeightM": 0.1
+        },
+        {
+          "XM": 0.95,
+          "HalfWidthM": 0.27,
+          "HalfHeightM": 0.11
+        },
+        {
+          "XM": 1.05,
+          "HalfWidthM": 0.27,
+          "HalfHeightM": 0.12
+        },
+        {
+          "XM": 1.42,
+          "HalfWidthM": 0.27,
+          "HalfHeightM": 0.13
+        },
+        {
+          "XM": 1.5,
+          "HalfWidthM": 0.08,
+          "HalfHeightM": 0.08
+        },
+        {
+          "XM": 1.58,
+          "HalfWidthM": 0.09,
+          "HalfHeightM": 0.1
+        },
+        {
+          "XM": 1.68,
+          "HalfWidthM": 0.09,
+          "HalfHeightM": 0.1
+        },
+        {
+          "XM": 1.74,
+          "HalfWidthM": 0.09,
+          "HalfHeightM": 0.1
+        },
+        {
+          "XM": 1.8,
+          "HalfWidthM": 0.05,
+          "HalfHeightM": 0.05
+        }
       ],
       "SkinMaterial": "human-skin",
       "SkinMm": 2,
       "Parts": [
-        { "Id": "brain", "Role": "Vital", "Material": "human-tissue", "MassKg": 1.5, "HitPoints": 2, "Form": "Sphere", "CentreM": [1.72, 0, 0], "SizeM": [0.08, 0.14, 0.15] },
-        { "Id": "heart-lungs", "Role": "Vital", "Material": "human-tissue", "MassKg": 6, "HitPoints": 3, "Form": "Column", "CentreM": [1.25, 0, 0.01], "SizeM": [0.28, 0.28, 0.16] },
-        { "Id": "spine", "Role": "Vital", "Material": "human-tissue", "MassKg": 1.5, "HitPoints": 3, "Form": "Cylinder", "CentreM": [1.205, 0, -0.09], "SizeM": [0.49, 0.03, 0.03] },
-        { "Id": "abdomen", "Role": "Minor", "Material": "human-tissue", "MassKg": 7, "HitPoints": 4, "Form": "Column", "CentreM": [0.98, 0, 0.01], "SizeM": [0.22, 0.28, 0.15] },
-        { "Id": "left-arm", "Role": "WeaponArm", "Material": "human-tissue", "MassKg": 3.5, "HitPoints": 3, "Form": "Cylinder", "CentreM": [1.13, 0.215, 0], "SizeM": [0.54, 0.08, 0.08] },
-        { "Id": "right-arm", "Role": "WeaponArm", "Material": "human-tissue", "MassKg": 3.5, "HitPoints": 3, "Form": "Cylinder", "CentreM": [1.13, -0.215, 0], "SizeM": [0.54, 0.08, 0.08] },
-        { "Id": "left-leg", "Role": "Mobility", "Material": "human-tissue", "MassKg": 11, "HitPoints": 3, "Form": "Cylinder", "CentreM": [0.435, 0.085, 0], "SizeM": [0.81, 0.12, 0.12] },
-        { "Id": "right-leg", "Role": "Mobility", "Material": "human-tissue", "MassKg": 11, "HitPoints": 3, "Form": "Cylinder", "CentreM": [0.435, -0.085, 0], "SizeM": [0.81, 0.12, 0.12] }
+        {
+          "Id": "brain",
+          "Role": "Vital",
+          "Material": "human-tissue",
+          "MassKg": 1.5,
+          "HitPoints": 2,
+          "Form": "Sphere",
+          "CentreM": [
+            1.72,
+            0,
+            0
+          ],
+          "SizeM": [
+            0.08,
+            0.14,
+            0.15
+          ]
+        },
+        {
+          "Id": "heart-lungs",
+          "Role": "Vital",
+          "Material": "human-tissue",
+          "MassKg": 6,
+          "HitPoints": 3,
+          "Form": "Column",
+          "CentreM": [
+            1.25,
+            0,
+            0.01
+          ],
+          "SizeM": [
+            0.28,
+            0.28,
+            0.16
+          ]
+        },
+        {
+          "Id": "spine",
+          "Role": "Vital",
+          "Material": "human-tissue",
+          "MassKg": 1.5,
+          "HitPoints": 3,
+          "Form": "Cylinder",
+          "CentreM": [
+            1.205,
+            0,
+            -0.09
+          ],
+          "SizeM": [
+            0.49,
+            0.03,
+            0.03
+          ]
+        },
+        {
+          "Id": "abdomen",
+          "Role": "Minor",
+          "Material": "human-tissue",
+          "MassKg": 7,
+          "HitPoints": 4,
+          "Form": "Column",
+          "CentreM": [
+            0.98,
+            0,
+            0.01
+          ],
+          "SizeM": [
+            0.22,
+            0.28,
+            0.15
+          ]
+        },
+        {
+          "Id": "left-arm",
+          "Role": "WeaponArm",
+          "Material": "human-tissue",
+          "MassKg": 3.5,
+          "HitPoints": 3,
+          "Form": "Cylinder",
+          "CentreM": [
+            1.13,
+            0.215,
+            0
+          ],
+          "SizeM": [
+            0.54,
+            0.08,
+            0.08
+          ]
+        },
+        {
+          "Id": "right-arm",
+          "Role": "WeaponArm",
+          "Material": "human-tissue",
+          "MassKg": 3.5,
+          "HitPoints": 3,
+          "Form": "Cylinder",
+          "CentreM": [
+            1.13,
+            -0.215,
+            0
+          ],
+          "SizeM": [
+            0.54,
+            0.08,
+            0.08
+          ]
+        },
+        {
+          "Id": "left-leg",
+          "Role": "Mobility",
+          "Material": "human-tissue",
+          "MassKg": 11,
+          "HitPoints": 3,
+          "Form": "Cylinder",
+          "CentreM": [
+            0.435,
+            0.085,
+            0
+          ],
+          "SizeM": [
+            0.81,
+            0.12,
+            0.12
+          ]
+        },
+        {
+          "Id": "right-leg",
+          "Role": "Mobility",
+          "Material": "human-tissue",
+          "MassKg": 11,
+          "HitPoints": 3,
+          "Form": "Cylinder",
+          "CentreM": [
+            0.435,
+            -0.085,
+            0
+          ],
+          "SizeM": [
+            0.81,
+            0.12,
+            0.12
+          ]
+        }
       ],
       "Areas": [
-        { "Id": "head", "Name": "Head", "Stretches": [ { "Name": "Head", "FromM": 1.68, "ToM": 1.80, "Zones": [ "Bow" ] } ] },
-        { "Id": "neck", "Name": "Face and neck", "Stretches": [
-          { "Name": "Face", "FromM": 1.58, "ToM": 1.68, "Zones": [ "Bow" ] },
-          { "Name": "Neck and shoulders", "FromM": 1.42, "ToM": 1.58, "Zones": [ "Bow" ] }
-        ] },
-        { "Id": "chest", "Name": "Chest", "Stretches": [ { "Name": "Chest", "FromM": 1.05, "ToM": 1.42, "Zones": [ "Dorsal", "Ventral" ] } ] },
-        { "Id": "belly", "Name": "Belly", "Stretches": [ { "Name": "Belly", "FromM": 0.95, "ToM": 1.05, "Zones": [ "Dorsal", "Ventral" ] } ] },
-        { "Id": "arms", "Name": "Arms", "Stretches": [ { "Name": "Arms", "FromM": 0.85, "ToM": 1.42, "Zones": [ "Broadside" ] } ] },
-        { "Id": "legs", "Name": "Legs", "Stretches": [
-          { "Name": "Hips", "FromM": 0.85, "ToM": 0.95, "Zones": [ "Dorsal", "Ventral" ] },
-          { "Name": "Legs", "FromM": 0, "ToM": 0.85, "Zones": [ "Dorsal", "Ventral", "Broadside", "Stern" ] }
-        ] }
+        {
+          "Id": "head",
+          "Name": "Head",
+          "Stretches": [
+            {
+              "Name": "Head",
+              "FromM": 1.68,
+              "ToM": 1.8,
+              "Zones": [
+                "Bow"
+              ]
+            }
+          ]
+        },
+        {
+          "Id": "neck",
+          "Name": "Face and neck",
+          "Stretches": [
+            {
+              "Name": "Face",
+              "FromM": 1.58,
+              "ToM": 1.68,
+              "Zones": [
+                "Bow"
+              ]
+            },
+            {
+              "Name": "Neck and shoulders",
+              "FromM": 1.42,
+              "ToM": 1.58,
+              "Zones": [
+                "Bow"
+              ]
+            }
+          ]
+        },
+        {
+          "Id": "chest",
+          "Name": "Chest",
+          "Stretches": [
+            {
+              "Name": "Chest",
+              "FromM": 1.05,
+              "ToM": 1.42,
+              "Zones": [
+                "Dorsal",
+                "Ventral"
+              ]
+            }
+          ]
+        },
+        {
+          "Id": "belly",
+          "Name": "Belly",
+          "Stretches": [
+            {
+              "Name": "Belly",
+              "FromM": 0.95,
+              "ToM": 1.05,
+              "Zones": [
+                "Dorsal",
+                "Ventral"
+              ]
+            }
+          ]
+        },
+        {
+          "Id": "arms",
+          "Name": "Arms",
+          "Stretches": [
+            {
+              "Name": "Arms",
+              "FromM": 0.85,
+              "ToM": 1.42,
+              "Zones": [
+                "Broadside"
+              ]
+            }
+          ]
+        },
+        {
+          "Id": "legs",
+          "Name": "Legs",
+          "Stretches": [
+            {
+              "Name": "Hips",
+              "FromM": 0.85,
+              "ToM": 0.95,
+              "Zones": [
+                "Dorsal",
+                "Ventral"
+              ]
+            },
+            {
+              "Name": "Legs",
+              "FromM": 0,
+              "ToM": 0.85,
+              "Zones": [
+                "Dorsal",
+                "Ventral",
+                "Broadside",
+                "Stern"
+              ]
+            }
+          ]
+        }
       ],
       "SimpleCutM": 1.25,
       "SimpleCutThicknessM": 0.5
@@ -729,7 +1306,17 @@
       "DragCoefficient": 0.3,
       "Material": "steel",
       "SuppressionShare": 1.2,
-      "Burst": { "Fragment": "shell-fragment", "HitsPerM2": 0.0035, "DugInShare": [ 1, 0.8, 0.6, 0.5 ], "BlastKg": 0.8 }
+      "Burst": {
+        "Fragment": "shell-fragment",
+        "HitsPerM2": 0.0035,
+        "DugInShare": [
+          1,
+          0.8,
+          0.6,
+          0.5
+        ],
+        "BlastKg": 0.8
+      }
     }
   },
   {
@@ -743,7 +1330,16 @@
       "MuzzleSpeedMs": 460,
       "DragCoefficient": 0.3,
       "Material": "steel",
-      "Burst": { "Fragment": "shell-fragment", "HitsPerM2": 0.012, "DugInShare": [ 1, 0.4, 0.2, 0.1 ] }
+      "Burst": {
+        "Fragment": "shell-fragment",
+        "HitsPerM2": 0.012,
+        "DugInShare": [
+          1,
+          0.4,
+          0.2,
+          0.1
+        ]
+      }
     }
   },
   {
@@ -798,7 +1394,17 @@
       "MuzzleSpeedMs": 950,
       "DragCoefficient": 0.3,
       "Material": "steel",
-      "Burst": { "Fragment": "shell-fragment", "HitsPerM2": 0.0002, "DugInShare": [ 1, 0.6, 0.4, 0.25 ], "BlastKg": 0.05 }
+      "Burst": {
+        "Fragment": "shell-fragment",
+        "HitsPerM2": 0.0002,
+        "DugInShare": [
+          1,
+          0.6,
+          0.4,
+          0.25
+        ],
+        "BlastKg": 0.05
+      }
     }
   },
   {
@@ -827,7 +1433,17 @@
       "DragCoefficient": 0.3,
       "Material": "steel",
       "SuppressionShare": 1.2,
-      "Burst": { "Fragment": "shell-fragment", "HitsPerM2": 0.0081, "DugInShare": [ 1, 0.8, 0.6, 0.5 ], "BlastKg": 2.2 }
+      "Burst": {
+        "Fragment": "shell-fragment",
+        "HitsPerM2": 0.0081,
+        "DugInShare": [
+          1,
+          0.8,
+          0.6,
+          0.5
+        ],
+        "BlastKg": 2.2
+      }
     }
   },
   {
@@ -841,7 +1457,17 @@
       "MuzzleSpeedMs": 470,
       "DragCoefficient": 0.3,
       "Material": "steel",
-      "Burst": { "Fragment": "shell-fragment", "HitsPerM2": 0.0081, "DugInShare": [ 1, 0.8, 0.6, 0.5 ], "BlastKg": 2.2 }
+      "Burst": {
+        "Fragment": "shell-fragment",
+        "HitsPerM2": 0.0081,
+        "DugInShare": [
+          1,
+          0.8,
+          0.6,
+          0.5
+        ],
+        "BlastKg": 2.2
+      }
     }
   },
   {
@@ -852,7 +1478,13 @@
       "CalibreMm": 20,
       "CartridgeKg": 0.03,
       "SuppressionShare": 0.8,
-      "Beam": { "EnergyJ": 100000, "DurationS": 0.01, "WavelengthNm": 1060, "SpotRadiusM": 0.005, "ExtinctionPerKm": 0.1 }
+      "Beam": {
+        "EnergyJ": 100000,
+        "DurationS": 0.01,
+        "WavelengthNm": 1060,
+        "SpotRadiusM": 0.005,
+        "ExtinctionPerKm": 0.1
+      }
     }
   },
   {
@@ -866,7 +1498,16 @@
       "MuzzleSpeedMs": 2200,
       "DragCoefficient": 0,
       "Material": "copper",
-      "Burst": { "Fragment": "shell-fragment", "HitsPerM2": 0.006, "DugInShare": [1, 0.6, 0.4, 0.25] }
+      "Burst": {
+        "Fragment": "shell-fragment",
+        "HitsPerM2": 0.006,
+        "DugInShare": [
+          1,
+          0.6,
+          0.4,
+          0.25
+        ]
+      }
     }
   },
   {
@@ -932,7 +1573,17 @@
       "DragCoefficient": 0.1,
       "Material": "steel",
       "SuppressionShare": 1,
-      "Burst": { "Fragment": "shell-fragment", "HitsPerM2": 0.03, "DugInShare": [ 1, 0.8, 0.6, 0.5 ], "BlastKg": 50 }
+      "Burst": {
+        "Fragment": "shell-fragment",
+        "HitsPerM2": 0.03,
+        "DugInShare": [
+          1,
+          0.8,
+          0.6,
+          0.5
+        ],
+        "BlastKg": 50
+      }
     }
   },
   {
@@ -946,7 +1597,17 @@
       "MuzzleSpeedMs": 600,
       "DragCoefficient": 0.3,
       "Material": "steel",
-      "Burst": { "Fragment": "shell-fragment", "HitsPerM2": 0.009, "DugInShare": [ 1, 0.8, 0.6, 0.5 ], "BlastKg": 2.4 }
+      "Burst": {
+        "Fragment": "shell-fragment",
+        "HitsPerM2": 0.009,
+        "DugInShare": [
+          1,
+          0.8,
+          0.6,
+          0.5
+        ],
+        "BlastKg": 2.4
+      }
     }
   },
   {
@@ -983,7 +1644,18 @@
       "Kind": "WornArmour",
       "MassKg": 2.5,
       "Layers": [
-        { "Zones": [ "Bow", "Dorsal", "Ventral", "Broadside", "Stern" ], "Material": "cloth", "ThicknessMm": 1, "GapMm": 3 }
+        {
+          "Zones": [
+            "Bow",
+            "Dorsal",
+            "Ventral",
+            "Broadside",
+            "Stern"
+          ],
+          "Material": "cloth",
+          "ThicknessMm": 1,
+          "GapMm": 3
+        }
       ]
     }
   },
@@ -996,7 +1668,12 @@
       "Kind": "WornArmour",
       "MassKg": 9,
       "Layers": [
-        { "Area": "chest", "Material": "hard-steel", "ThicknessMm": 6, "GapMm": 2 }
+        {
+          "Area": "chest",
+          "Material": "hard-steel",
+          "ThicknessMm": 6,
+          "GapMm": 2
+        }
       ]
     }
   },
@@ -1009,9 +1686,24 @@
       "Kind": "WornArmour",
       "MassKg": 4,
       "Layers": [
-        { "Area": "chest", "Material": "aramid", "ThicknessMm": 8, "GapMm": 2 },
-        { "Area": "belly", "Material": "aramid", "ThicknessMm": 8, "GapMm": 2 },
-        { "Area": "arms", "Material": "aramid", "ThicknessMm": 8, "GapMm": 2 }
+        {
+          "Area": "chest",
+          "Material": "aramid",
+          "ThicknessMm": 8,
+          "GapMm": 2
+        },
+        {
+          "Area": "belly",
+          "Material": "aramid",
+          "ThicknessMm": 8,
+          "GapMm": 2
+        },
+        {
+          "Area": "arms",
+          "Material": "aramid",
+          "ThicknessMm": 8,
+          "GapMm": 2
+        }
       ]
     }
   },
@@ -1024,7 +1716,12 @@
       "Kind": "WornArmour",
       "MassKg": 1.4,
       "Layers": [
-        { "Area": "head", "Material": "aramid", "ThicknessMm": 9, "GapMm": 10 }
+        {
+          "Area": "head",
+          "Material": "aramid",
+          "ThicknessMm": 9,
+          "GapMm": 10
+        }
       ]
     }
   },
@@ -1036,13 +1733,22 @@
       "Kind": "Gun",
       "MassKg": 3.6,
       "Round": "round-rifle",
-      "StandardLoad": [ "rifle-magazines" ],
+      "StandardLoad": [
+        "rifle-magazines"
+      ],
       "RoundsPerBeat": 15,
       "RangeM": 800,
       "SpreadMrad": 15,
       "SuppressionPerRound": 0.18,
       "Template": "chemical-slugthrower",
-      "TemplateValues": { "CalibreMm": 5.56, "BarrelCalibres": 92, "ChargeRatio": 0.39, "Loading": 1, "RoundsPerMinute": 3, "Ball": 1 }
+      "TemplateValues": {
+        "CalibreMm": 5.56,
+        "BarrelCalibres": 92,
+        "ChargeRatio": 0.39,
+        "Loading": 1,
+        "RoundsPerMinute": 3,
+        "Ball": 1
+      }
     }
   },
   {
@@ -1066,8 +1772,18 @@
       "Kind": "WornArmour",
       "MassKg": 15,
       "Layers": [
-        { "Area": "chest", "Material": "hard-steel", "ThicknessMm": 9.5, "GapMm": 2 },
-        { "Area": "arms", "Material": "hard-steel", "ThicknessMm": 5, "GapMm": 2 }
+        {
+          "Area": "chest",
+          "Material": "hard-steel",
+          "ThicknessMm": 9.5,
+          "GapMm": 2
+        },
+        {
+          "Area": "arms",
+          "Material": "hard-steel",
+          "ThicknessMm": 5,
+          "GapMm": 2
+        }
       ]
     }
   },
@@ -1080,8 +1796,18 @@
       "Kind": "WornArmour",
       "MassKg": 5.7,
       "Layers": [
-        { "Area": "head", "Material": "hard-steel", "ThicknessMm": 5, "GapMm": 2 },
-        { "Area": "head", "Material": "aramid", "ThicknessMm": 9, "GapMm": 10 }
+        {
+          "Area": "head",
+          "Material": "hard-steel",
+          "ThicknessMm": 5,
+          "GapMm": 2
+        },
+        {
+          "Area": "head",
+          "Material": "aramid",
+          "ThicknessMm": 9,
+          "GapMm": 10
+        }
       ]
     }
   },
@@ -1094,8 +1820,18 @@
       "Kind": "WornArmour",
       "MassKg": 1.3,
       "Layers": [
-        { "Area": "chest", "Material": "aramid", "ThicknessMm": 8, "GapMm": 2 },
-        { "Area": "belly", "Material": "aramid", "ThicknessMm": 8, "GapMm": 2 }
+        {
+          "Area": "chest",
+          "Material": "aramid",
+          "ThicknessMm": 8,
+          "GapMm": 2
+        },
+        {
+          "Area": "belly",
+          "Material": "aramid",
+          "ThicknessMm": 8,
+          "GapMm": 2
+        }
       ]
     }
   },
@@ -1108,7 +1844,12 @@
       "Kind": "WornArmour",
       "MassKg": 4.1,
       "Layers": [
-        { "Area": "chest", "Material": "hard-steel", "ThicknessMm": 6, "GapMm": 2 }
+        {
+          "Area": "chest",
+          "Material": "hard-steel",
+          "ThicknessMm": 6,
+          "GapMm": 2
+        }
       ]
     }
   },
@@ -1121,7 +1862,12 @@
       "Kind": "WornArmour",
       "MassKg": 6,
       "Layers": [
-        { "Area": "chest", "Material": "hard-steel", "ThicknessMm": 9.5, "GapMm": 2 }
+        {
+          "Area": "chest",
+          "Material": "hard-steel",
+          "ThicknessMm": 9.5,
+          "GapMm": 2
+        }
       ]
     }
   },
@@ -1134,8 +1880,18 @@
       "Kind": "WornArmour",
       "MassKg": 2.7,
       "Layers": [
-        { "Area": "arms", "Material": "aramid", "ThicknessMm": 8, "GapMm": 2 },
-        { "Area": "legs", "Material": "aramid", "ThicknessMm": 8, "GapMm": 2 }
+        {
+          "Area": "arms",
+          "Material": "aramid",
+          "ThicknessMm": 8,
+          "GapMm": 2
+        },
+        {
+          "Area": "legs",
+          "Material": "aramid",
+          "ThicknessMm": 8,
+          "GapMm": 2
+        }
       ]
     }
   },
@@ -1148,8 +1904,18 @@
       "Kind": "WornArmour",
       "MassKg": 5.5,
       "Layers": [
-        { "Area": "arms", "Material": "hard-steel", "ThicknessMm": 5, "GapMm": 2 },
-        { "Area": "legs", "Material": "hard-steel", "ThicknessMm": 5, "GapMm": 2 }
+        {
+          "Area": "arms",
+          "Material": "hard-steel",
+          "ThicknessMm": 5,
+          "GapMm": 2
+        },
+        {
+          "Area": "legs",
+          "Material": "hard-steel",
+          "ThicknessMm": 5,
+          "GapMm": 2
+        }
       ]
     }
   },
@@ -1161,13 +1927,22 @@
       "Kind": "Gun",
       "MassKg": 9,
       "Round": "round-machine-gun",
-      "StandardLoad": [ "light-machine-gun-belts" ],
+      "StandardLoad": [
+        "light-machine-gun-belts"
+      ],
       "RoundsPerBeat": 40,
       "RangeM": 900,
       "SpreadMrad": 18,
       "SuppressionPerRound": 0.22,
       "Template": "chemical-slugthrower",
-      "TemplateValues": { "CalibreMm": 7.62, "BarrelCalibres": 66, "ChargeRatio": 0.31, "Loading": 2, "RoundsPerMinute": 8, "Ball": 1 }
+      "TemplateValues": {
+        "CalibreMm": 7.62,
+        "BarrelCalibres": 66,
+        "ChargeRatio": 0.31,
+        "Loading": 2,
+        "RoundsPerMinute": 8,
+        "Ball": 1
+      }
     }
   },
   {
@@ -1190,17 +1965,35 @@
       "Kind": "Gun",
       "MassKg": 300,
       "HitPoints": 25,
-      "SizeM": [1.3, 0.25, 0.25],
+      "SizeM": [
+        1.3,
+        0.25,
+        0.25
+      ],
       "Material": "steel",
       "Round": "round-30mm-ap",
-      "AlsoFires": [ "round-30mm-he" ],
-      "StandardLoad": [ "shell-box-30mm-ap", "shell-box-30mm-he" ],
+      "AlsoFires": [
+        "round-30mm-he"
+      ],
+      "StandardLoad": [
+        "shell-box-30mm-ap",
+        "shell-box-30mm-he"
+      ],
       "RoundsPerBeat": 40,
       "RangeM": 1800,
       "SpreadMrad": 3,
       "SuppressionPerRound": 0.6,
       "Template": "chemical-slugthrower",
-      "TemplateValues": { "CalibreMm": 30, "BarrelCalibres": 90, "ChargeRatio": 0.5, "Loading": 2, "RoundsPerMinute": 8, "Ball": 0, "Ap": 1, "He": 1 }
+      "TemplateValues": {
+        "CalibreMm": 30,
+        "BarrelCalibres": 90,
+        "ChargeRatio": 0.5,
+        "Loading": 2,
+        "RoundsPerMinute": 8,
+        "Ball": 0,
+        "Ap": 1,
+        "He": 1
+      }
     }
   },
   {
@@ -1211,17 +2004,36 @@
       "Kind": "Gun",
       "MassKg": 2400,
       "HitPoints": 70,
-      "SizeM": [1.7, 0.45, 0.45],
+      "SizeM": [
+        1.7,
+        0.45,
+        0.45
+      ],
       "Material": "steel",
       "Round": "round-105mm-sabot",
-      "AlsoFires": [ "round-105mm-he" ],
-      "StandardLoad": [ "shell-rack-105mm-sabot", "shell-rack-105mm-he", "shell-rack-105mm-sabot" ],
+      "AlsoFires": [
+        "round-105mm-he"
+      ],
+      "StandardLoad": [
+        "shell-rack-105mm-sabot",
+        "shell-rack-105mm-he",
+        "shell-rack-105mm-sabot"
+      ],
       "RoundsPerBeat": 4,
       "RangeM": 2500,
       "SpreadMrad": 2,
       "SuppressionPerRound": 6,
       "Template": "chemical-slugthrower",
-      "TemplateValues": { "CalibreMm": 105, "BarrelCalibres": 62, "ChargeRatio": 0.45, "Loading": 0, "RoundsPerMinute": 0.8, "Ball": 0, "Sabot": 1, "He": 1 }
+      "TemplateValues": {
+        "CalibreMm": 105,
+        "BarrelCalibres": 62,
+        "ChargeRatio": 0.45,
+        "Loading": 0,
+        "RoundsPerMinute": 0.8,
+        "Ball": 0,
+        "Sabot": 1,
+        "He": 1
+      }
     }
   },
   {
@@ -1233,7 +2045,11 @@
       "Kind": "Ammunition",
       "MassKg": 135,
       "HitPoints": 25,
-      "SizeM": [0.8, 0.45, 0.45],
+      "SizeM": [
+        0.8,
+        0.45,
+        0.45
+      ],
       "Material": "steel",
       "Round": "round-30mm-ap",
       "Rounds": 150
@@ -1248,7 +2064,11 @@
       "Kind": "Ammunition",
       "MassKg": 135,
       "HitPoints": 25,
-      "SizeM": [0.8, 0.45, 0.45],
+      "SizeM": [
+        0.8,
+        0.45,
+        0.45
+      ],
       "Material": "steel",
       "Round": "round-30mm-he",
       "Rounds": 150
@@ -1263,7 +2083,11 @@
       "Kind": "Ammunition",
       "MassKg": 200,
       "HitPoints": 35,
-      "SizeM": [1.0, 0.6, 0.5],
+      "SizeM": [
+        1,
+        0.6,
+        0.5
+      ],
       "Material": "steel",
       "Round": "round-105mm-sabot",
       "Rounds": 10
@@ -1278,7 +2102,11 @@
       "Kind": "Ammunition",
       "MassKg": 230,
       "HitPoints": 35,
-      "SizeM": [1.0, 0.6, 0.5],
+      "SizeM": [
+        1,
+        0.6,
+        0.5
+      ],
       "Material": "steel",
       "Round": "round-105mm-he",
       "Rounds": 10
@@ -1294,10 +2122,18 @@
       "FuelKgPerKm": 3,
       "MassKg": 775,
       "HitPoints": 70,
-      "SizeM": [1.24, 0.91, 0.74],
+      "SizeM": [
+        1.24,
+        0.91,
+        0.74
+      ],
       "Material": "steel",
       "Template": "combustion-engine",
-      "TemplateValues": { "PowerKw": 420, "FuelKg": 500, "Casing": 1 }
+      "TemplateValues": {
+        "PowerKw": 420,
+        "FuelKg": 500,
+        "Casing": 1
+      }
     }
   },
   {
@@ -1305,13 +2141,19 @@
     "Payload": {
       "UniqueID": "tank-track",
       "Name": "Heavy tracks",
-      "Fitting": "fitting-track", "Wheels": 6, "WheelM": 0.6,
+      "Fitting": "fitting-track",
+      "Wheels": 6,
+      "WheelM": 0.6,
       "NeedsTech": "tech-heavy-ordnance",
       "Kind": "RunningGear",
       "Mobility": "Tracks",
       "MassKg": 2800,
       "HitPoints": 80,
-      "SizeM": [5.0, 0.38, 0.65],
+      "SizeM": [
+        5,
+        0.38,
+        0.65
+      ],
       "Material": "steel"
     }
   },
@@ -1323,16 +2165,31 @@
       "Kind": "Gun",
       "MassKg": 1000,
       "HitPoints": 50,
-      "SizeM": [1.5, 0.4, 0.4],
+      "SizeM": [
+        1.5,
+        0.4,
+        0.4
+      ],
       "Material": "steel",
       "Round": "round-75mm-ap",
-      "StandardLoad": [ "shell-box-75mm", "shell-box-75mm" ],
+      "StandardLoad": [
+        "shell-box-75mm",
+        "shell-box-75mm"
+      ],
       "RoundsPerBeat": 5,
       "RangeM": 2000,
       "SpreadMrad": 2,
       "SuppressionPerRound": 4,
       "Template": "chemical-slugthrower",
-      "TemplateValues": { "CalibreMm": 75, "BarrelCalibres": 68, "ChargeRatio": 0.27, "Loading": 0, "RoundsPerMinute": 1, "Ball": 0, "Ap": 1 }
+      "TemplateValues": {
+        "CalibreMm": 75,
+        "BarrelCalibres": 68,
+        "ChargeRatio": 0.27,
+        "Loading": 0,
+        "RoundsPerMinute": 1,
+        "Ball": 0,
+        "Ap": 1
+      }
     }
   },
   {
@@ -1343,17 +2200,41 @@
       "Kind": "Gun",
       "MassKg": 1000,
       "HitPoints": 50,
-      "SizeM": [1.5, 0.4, 0.4],
+      "SizeM": [
+        1.5,
+        0.4,
+        0.4
+      ],
       "Material": "steel",
       "Round": "round-75mm-sabot",
-      "AlsoFires": [ "round-75mm-he", "round-75mm-frag", "round-75mm-ap" ],
-      "StandardLoad": [ "shell-rack-75mm-sabot", "shell-rack-75mm-he", "shell-rack-75mm-sabot", "shell-rack-75mm-frag" ],
+      "AlsoFires": [
+        "round-75mm-he",
+        "round-75mm-frag",
+        "round-75mm-ap"
+      ],
+      "StandardLoad": [
+        "shell-rack-75mm-sabot",
+        "shell-rack-75mm-he",
+        "shell-rack-75mm-sabot",
+        "shell-rack-75mm-frag"
+      ],
       "RoundsPerBeat": 5,
       "RangeM": 2000,
       "SpreadMrad": 2,
       "SuppressionPerRound": 4,
       "Template": "chemical-slugthrower",
-      "TemplateValues": { "CalibreMm": 75, "BarrelCalibres": 72, "ChargeRatio": 0.2, "Loading": 0, "RoundsPerMinute": 1, "Ball": 0, "Ap": 1, "Sabot": 1, "He": 1, "Frag": 1 }
+      "TemplateValues": {
+        "CalibreMm": 75,
+        "BarrelCalibres": 72,
+        "ChargeRatio": 0.2,
+        "Loading": 0,
+        "RoundsPerMinute": 1,
+        "Ball": 0,
+        "Ap": 1,
+        "Sabot": 1,
+        "He": 1,
+        "Frag": 1
+      }
     }
   },
   {
@@ -1364,17 +2245,30 @@
       "Kind": "Gun",
       "MassKg": 15,
       "HitPoints": 6,
-      "SizeM": [0.9, 0.15, 0.15],
+      "SizeM": [
+        0.9,
+        0.15,
+        0.15
+      ],
       "Material": "steel",
       "Secondary": true,
       "Round": "round-machine-gun",
-      "StandardLoad": [ "machine-gun-belts" ],
+      "StandardLoad": [
+        "machine-gun-belts"
+      ],
       "RoundsPerBeat": 40,
       "RangeM": 900,
       "SpreadMrad": 15,
       "SuppressionPerRound": 0.25,
       "Template": "chemical-slugthrower",
-      "TemplateValues": { "CalibreMm": 7.62, "BarrelCalibres": 90, "ChargeRatio": 0.3, "Loading": 2, "RoundsPerMinute": 8, "Ball": 1 }
+      "TemplateValues": {
+        "CalibreMm": 7.62,
+        "BarrelCalibres": 90,
+        "ChargeRatio": 0.3,
+        "Loading": 2,
+        "RoundsPerMinute": 8,
+        "Ball": 1
+      }
     }
   },
   {
@@ -1386,7 +2280,11 @@
       "Kind": "Ammunition",
       "MassKg": 35,
       "HitPoints": 6,
-      "SizeM": [0.4, 0.3, 0.3],
+      "SizeM": [
+        0.4,
+        0.3,
+        0.3
+      ],
       "Material": "steel",
       "Secondary": true,
       "Round": "round-machine-gun",
@@ -1402,7 +2300,11 @@
       "Kind": "Ammunition",
       "MassKg": 145,
       "HitPoints": 30,
-      "SizeM": [0.8, 0.55, 0.5],
+      "SizeM": [
+        0.8,
+        0.55,
+        0.5
+      ],
       "Material": "steel",
       "Round": "round-75mm-sabot",
       "Rounds": 15
@@ -1417,7 +2319,11 @@
       "Kind": "Ammunition",
       "MassKg": 160,
       "HitPoints": 30,
-      "SizeM": [0.8, 0.55, 0.5],
+      "SizeM": [
+        0.8,
+        0.55,
+        0.5
+      ],
       "Material": "steel",
       "Round": "round-75mm-he",
       "Rounds": 15
@@ -1432,7 +2338,11 @@
       "Kind": "Ammunition",
       "MassKg": 160,
       "HitPoints": 30,
-      "SizeM": [0.8, 0.55, 0.5],
+      "SizeM": [
+        0.8,
+        0.55,
+        0.5
+      ],
       "Material": "steel",
       "Round": "round-75mm-frag",
       "Rounds": 15
@@ -1447,7 +2357,11 @@
       "Kind": "Ammunition",
       "MassKg": 160,
       "HitPoints": 30,
-      "SizeM": [0.8, 0.55, 0.5],
+      "SizeM": [
+        0.8,
+        0.55,
+        0.5
+      ],
       "Material": "steel",
       "Round": "round-75mm-ap",
       "Rounds": 15
@@ -1462,7 +2376,11 @@
       "Kind": "Ammunition",
       "MassKg": 60,
       "HitPoints": 20,
-      "SizeM": [0.75, 0.4, 0.3],
+      "SizeM": [
+        0.75,
+        0.4,
+        0.3
+      ],
       "Material": "steel",
       "Round": "round-75mm-ap",
       "Rounds": 6
@@ -1474,11 +2392,21 @@
       "UniqueID": "crewman",
       "Name": "Crew member",
       "Fitting": "fitting-crew",
-      "Techs": [ { "Tech": "tech-crew-drill", "Property": "CrewSkill", "PerLevel": 0.04 } ],
+      "Techs": [
+        {
+          "Tech": "tech-crew-drill",
+          "Property": "CrewSkill",
+          "PerLevel": 0.04
+        }
+      ],
       "Kind": "Crew",
       "MassKg": 85,
       "HitPoints": 3,
-      "SizeM": [0.85, 0.5, 1.2],
+      "SizeM": [
+        0.85,
+        0.5,
+        1.2
+      ],
       "Material": "human-tissue"
     }
   },
@@ -1487,7 +2415,13 @@
     "Payload": {
       "UniqueID": "field-glasses",
       "Name": "Field glasses",
-      "Techs": [ { "Tech": "tech-ground-optics", "Property": "SpotsShare", "PerLevel": 0.1 } ],
+      "Techs": [
+        {
+          "Tech": "tech-ground-optics",
+          "Property": "SpotsShare",
+          "PerLevel": 0.1
+        }
+      ],
       "Kind": "Equipment",
       "MassKg": 1,
       "SpotsShare": 1.3
@@ -1498,12 +2432,22 @@
     "Payload": {
       "UniqueID": "commander-periscope",
       "Name": "Commander's periscope",
-      "Techs": [ { "Tech": "tech-ground-optics", "Property": "SpotsShare", "PerLevel": 0.1 } ],
+      "Techs": [
+        {
+          "Tech": "tech-ground-optics",
+          "Property": "SpotsShare",
+          "PerLevel": 0.1
+        }
+      ],
       "Fitting": "fitting-optics",
       "Kind": "Equipment",
       "MassKg": 30,
       "HitPoints": 5,
-      "SizeM": [0.2, 0.2, 0.25],
+      "SizeM": [
+        0.2,
+        0.2,
+        0.25
+      ],
       "Material": "steel",
       "SpotsShare": 1.25
     }
@@ -1513,12 +2457,22 @@
     "Payload": {
       "UniqueID": "scout-optics",
       "Name": "Scout optics",
-      "Techs": [ { "Tech": "tech-ground-optics", "Property": "SpotsShare", "PerLevel": 0.1 } ],
+      "Techs": [
+        {
+          "Tech": "tech-ground-optics",
+          "Property": "SpotsShare",
+          "PerLevel": 0.1
+        }
+      ],
       "Fitting": "fitting-optics",
       "Kind": "Equipment",
       "MassKg": 120,
       "HitPoints": 5,
-      "SizeM": [0.2, 0.2, 0.25],
+      "SizeM": [
+        0.2,
+        0.2,
+        0.25
+      ],
       "Material": "steel",
       "SpotsShare": 1.7
     }
@@ -1532,7 +2486,11 @@
       "Kind": "Equipment",
       "MassKg": 40,
       "HitPoints": 5,
-      "SizeM": [0.25, 0.2, 0.2],
+      "SizeM": [
+        0.25,
+        0.2,
+        0.2
+      ],
       "Material": "steel",
       "PlaceErrorShare": 0.5
     }
@@ -1542,7 +2500,13 @@
     "Payload": {
       "UniqueID": "forward-observer-kit",
       "Name": "Forward observer kit",
-      "Techs": [ { "Tech": "tech-ground-optics", "Property": "SpotsShare", "PerLevel": 0.1 } ],
+      "Techs": [
+        {
+          "Tech": "tech-ground-optics",
+          "Property": "SpotsShare",
+          "PerLevel": 0.1
+        }
+      ],
       "Fitting": "fitting-optics",
       "Kind": "Equipment",
       "MassKg": 9,
@@ -1577,10 +2541,19 @@
     "Payload": {
       "UniqueID": "breaching-kit",
       "Name": "Breaching kit",
-      "Techs": [ { "Tech": "tech-high-explosives", "Property": "Charge", "PerLevel": 0.06 } ],
+      "Techs": [
+        {
+          "Tech": "tech-high-explosives",
+          "Property": "Charge",
+          "PerLevel": 0.06
+        }
+      ],
       "Kind": "Equipment",
       "MassKg": 6,
-      "Charge": { "Count": 2, "TntKg": 0.5 }
+      "Charge": {
+        "Count": 2,
+        "TntKg": 0.5
+      }
     }
   },
   {
@@ -1588,7 +2561,13 @@
     "Payload": {
       "UniqueID": "smoke-grenades",
       "Name": "Smoke grenades",
-      "Techs": [ { "Tech": "tech-ground-obscurants", "Property": "SelfSmokeShare", "PerLevel": 0.15 } ],
+      "Techs": [
+        {
+          "Tech": "tech-ground-obscurants",
+          "Property": "SelfSmokeShare",
+          "PerLevel": 0.15
+        }
+      ],
       "Kind": "Equipment",
       "MassKg": 0.6,
       "SelfSmokeRound": "round-smoke-grenade",
@@ -1600,12 +2579,22 @@
     "Payload": {
       "UniqueID": "smoke-dischargers",
       "Name": "Smoke dischargers",
-      "Techs": [ { "Tech": "tech-ground-obscurants", "Property": "SelfSmokeShare", "PerLevel": 0.15 } ],
+      "Techs": [
+        {
+          "Tech": "tech-ground-obscurants",
+          "Property": "SelfSmokeShare",
+          "PerLevel": 0.15
+        }
+      ],
       "Fitting": "fitting-dischargers",
       "Kind": "Equipment",
       "MassKg": 40,
       "HitPoints": 5,
-      "SizeM": [0.4, 0.3, 0.3],
+      "SizeM": [
+        0.4,
+        0.3,
+        0.3
+      ],
       "Material": "steel",
       "Outside": true,
       "SelfSmokeRound": "round-smoke-discharger",
@@ -1621,7 +2610,18 @@
       "MassKg": 12,
       "Sealed": true,
       "Layers": [
-        { "Zones": [ "Bow", "Dorsal", "Ventral", "Broadside", "Stern" ], "Material": "cloth", "ThicknessMm": 3, "GapMm": 3 }
+        {
+          "Zones": [
+            "Bow",
+            "Dorsal",
+            "Ventral",
+            "Broadside",
+            "Stern"
+          ],
+          "Material": "cloth",
+          "ThicknessMm": 3,
+          "GapMm": 3
+        }
       ]
     }
   },
@@ -1630,12 +2630,22 @@
     "Payload": {
       "UniqueID": "fire-direction-suite",
       "Name": "Fire-direction suite",
-      "Techs": [ { "Tech": "tech-ground-optics", "Property": "SpotsShare", "PerLevel": 0.1 } ],
+      "Techs": [
+        {
+          "Tech": "tech-ground-optics",
+          "Property": "SpotsShare",
+          "PerLevel": 0.1
+        }
+      ],
       "Fitting": "fitting-optics",
       "Kind": "Equipment",
       "MassKg": 200,
       "HitPoints": 5,
-      "SizeM": [0.3, 0.3, 0.35],
+      "SizeM": [
+        0.3,
+        0.3,
+        0.35
+      ],
       "Material": "steel",
       "Observer": true,
       "SpotsShare": 1.5
@@ -1650,7 +2660,11 @@
       "Kind": "Equipment",
       "MassKg": 150,
       "HitPoints": 12,
-      "SizeM": [0.6, 0.5, 0.5],
+      "SizeM": [
+        0.6,
+        0.5,
+        0.5
+      ],
       "Material": "steel",
       "SupplyPoints": 150
     }
@@ -1664,7 +2678,11 @@
       "Kind": "Equipment",
       "MassKg": 60,
       "HitPoints": 6,
-      "SizeM": [0.5, 0.4, 0.4],
+      "SizeM": [
+        0.5,
+        0.4,
+        0.4
+      ],
       "Material": "steel",
       "RationsKg": 60
     }
@@ -1677,11 +2695,24 @@
       "Kind": "Gun",
       "MassKg": 1100,
       "HitPoints": 50,
-      "SizeM": [1.5, 0.45, 0.45],
+      "SizeM": [
+        1.5,
+        0.45,
+        0.45
+      ],
       "Material": "steel",
       "Round": "round-105mm-howitzer",
-      "StandardLoad": [ "shell-box-105mm-howitzer", "shell-box-105mm-howitzer", "shell-box-105mm-howitzer", "shell-box-105mm-howitzer", "shell-box-105mm-howitzer", "shell-box-105mm-howitzer" ],
-      "AlsoFires": [ "round-105mm-smoke" ],
+      "StandardLoad": [
+        "shell-box-105mm-howitzer",
+        "shell-box-105mm-howitzer",
+        "shell-box-105mm-howitzer",
+        "shell-box-105mm-howitzer",
+        "shell-box-105mm-howitzer",
+        "shell-box-105mm-howitzer"
+      ],
+      "AlsoFires": [
+        "round-105mm-smoke"
+      ],
       "RoundsPerBeat": 6,
       "Indirect": true,
       "MinRangeM": 600,
@@ -1692,7 +2723,17 @@
       "SpreadMrad": 3,
       "SuppressionPerRound": 7,
       "Template": "chemical-slugthrower",
-      "TemplateValues": { "CalibreMm": 105, "BarrelCalibres": 26, "ChargeRatio": 0.12, "Loading": 0, "RoundsPerMinute": 1.2, "Indirect": 1, "Ball": 0, "He": 1, "Smoke": 1 }
+      "TemplateValues": {
+        "CalibreMm": 105,
+        "BarrelCalibres": 26,
+        "ChargeRatio": 0.12,
+        "Loading": 0,
+        "RoundsPerMinute": 1.2,
+        "Indirect": 1,
+        "Ball": 0,
+        "He": 1,
+        "Smoke": 1
+      }
     }
   },
   {
@@ -1704,7 +2745,11 @@
       "Kind": "Ammunition",
       "MassKg": 175,
       "HitPoints": 25,
-      "SizeM": [0.75, 0.42, 0.38],
+      "SizeM": [
+        0.75,
+        0.42,
+        0.38
+      ],
       "Material": "steel",
       "Round": "round-105mm-howitzer",
       "Rounds": 8
@@ -1715,12 +2760,18 @@
     "Payload": {
       "UniqueID": "gun-wheel",
       "Name": "Gun wheel",
-      "Fitting": "fitting-wheel", "Wheels": 1, "WheelM": 0.6,
+      "Fitting": "fitting-wheel",
+      "Wheels": 1,
+      "WheelM": 0.6,
       "Kind": "RunningGear",
       "Mobility": "Wheels",
       "MassKg": 90,
       "HitPoints": 20,
-      "SizeM": [0.6, 0.2, 0.6],
+      "SizeM": [
+        0.6,
+        0.2,
+        0.6
+      ],
       "Material": "steel"
     }
   },
@@ -1734,10 +2785,18 @@
       "FuelKgPerKm": 1.2,
       "MassKg": 485,
       "HitPoints": 50,
-      "SizeM": [0.78, 0.75, 0.63],
+      "SizeM": [
+        0.78,
+        0.75,
+        0.63
+      ],
       "Material": "steel",
       "Template": "combustion-engine",
-      "TemplateValues": { "PowerKw": 180, "FuelKg": 300, "Casing": 1.1 }
+      "TemplateValues": {
+        "PowerKw": 180,
+        "FuelKg": 300,
+        "Casing": 1.1
+      }
     }
   },
   {
@@ -1745,13 +2804,19 @@
     "Payload": {
       "UniqueID": "light-track",
       "Name": "Light track and road wheels",
-      "Fitting": "fitting-track", "Wheels": 6, "WheelM": 0.54,
+      "Fitting": "fitting-track",
+      "Wheels": 6,
+      "WheelM": 0.54,
       "NeedsTech": "tech-heavy-ordnance",
       "Kind": "RunningGear",
       "Mobility": "Tracks",
       "MassKg": 900,
       "HitPoints": 50,
-      "SizeM": [4.6, 0.36, 0.62],
+      "SizeM": [
+        4.6,
+        0.36,
+        0.62
+      ],
       "Material": "steel"
     }
   },
@@ -1765,7 +2830,11 @@
       "Seats": 5,
       "MassKg": 60,
       "HitPoints": 10,
-      "SizeM": [2.4, 0.8, 1.3],
+      "SizeM": [
+        2.4,
+        0.8,
+        1.3
+      ],
       "Material": "steel"
     }
   },
@@ -1779,7 +2848,11 @@
       "DeckKg": 40000,
       "MassKg": 2800,
       "HitPoints": 60,
-      "SizeM": [8.0, 3.4, 1.5],
+      "SizeM": [
+        8,
+        3.4,
+        1.5
+      ],
       "Material": "steel"
     }
   },
@@ -1793,10 +2866,18 @@
       "FuelKgPerKm": 0.5,
       "MassKg": 442.5,
       "HitPoints": 40,
-      "SizeM": [0.88, 0.71, 0.71],
+      "SizeM": [
+        0.88,
+        0.71,
+        0.71
+      ],
       "Material": "steel",
       "Template": "combustion-engine",
-      "TemplateValues": { "PowerKw": 80, "FuelKg": 150, "Casing": 1.2 }
+      "TemplateValues": {
+        "PowerKw": 80,
+        "FuelKg": 150,
+        "Casing": 1.2
+      }
     }
   },
   {
@@ -1805,14 +2886,23 @@
       "UniqueID": "combustion-engine",
       "Name": "Combustion engine",
       "Template": "combustion-engine",
-      "TemplateValues": { "PowerKw": 200, "FuelKg": 300, "OwnOxygen": 0, "Casing": 1 },
+      "TemplateValues": {
+        "PowerKw": 200,
+        "FuelKg": 300,
+        "OwnOxygen": 0,
+        "Casing": 1
+      },
       "Kind": "Engine",
       "FuelKgPerKm": 1.314,
       "HaulsKg": 20000,
       "NeedsOxygenKPa": 8,
       "MassKg": 520,
       "HitPoints": 48,
-      "SizeM": [0.87, 0.79, 0.66],
+      "SizeM": [
+        0.87,
+        0.79,
+        0.66
+      ],
       "Material": "steel"
     }
   },
@@ -1822,14 +2912,24 @@
       "UniqueID": "gas-turbine",
       "Name": "Gas turbine",
       "Template": "gas-turbine",
-      "TemplateValues": { "PowerKw": 400, "ExchangerPercent": 0, "FuelKg": 500, "OwnOxygen": 0, "Casing": 1 },
+      "TemplateValues": {
+        "PowerKw": 400,
+        "ExchangerPercent": 0,
+        "FuelKg": 500,
+        "OwnOxygen": 0,
+        "Casing": 1
+      },
       "Kind": "Engine",
       "FuelKgPerKm": 4.114,
       "HaulsKg": 40000,
       "NeedsOxygenKPa": 8,
       "MassKg": 510,
       "HitPoints": 46,
-      "SizeM": [0.92, 0.84, 0.7],
+      "SizeM": [
+        0.92,
+        0.84,
+        0.7
+      ],
       "Material": "steel"
     }
   },
@@ -1839,13 +2939,23 @@
       "UniqueID": "electric-drive",
       "Name": "Electric drive",
       "Template": "electric-drive",
-      "TemplateValues": { "Source": 0, "PowerKw": 200, "FuelKg": 200, "OwnOxygen": 0, "Casing": 1 },
+      "TemplateValues": {
+        "Source": 0,
+        "PowerKw": 200,
+        "FuelKg": 200,
+        "OwnOxygen": 0,
+        "Casing": 1
+      },
       "Kind": "Engine",
       "NeedsKw": 200,
       "HaulsKg": 20000,
       "MassKg": 210,
       "HitPoints": 34,
-      "SizeM": [0.58, 0.53, 0.44],
+      "SizeM": [
+        0.58,
+        0.53,
+        0.44
+      ],
       "Material": "steel"
     }
   },
@@ -1855,12 +2965,22 @@
       "UniqueID": "fuel-tank",
       "Name": "Fuel tank",
       "Fitting": "fuel-tank",
-      "TemplateValues": { "LengthM": 0.82, "WidthM": 0.76, "HeightM": 0.63, "OwnOxygen": 0, "ForOthers": 0 },
+      "TemplateValues": {
+        "LengthM": 0.82,
+        "WidthM": 0.76,
+        "HeightM": 0.63,
+        "OwnOxygen": 0,
+        "ForOthers": 0
+      },
       "Kind": "FuelTank",
       "FuelKg": 300,
       "MassKg": 315,
       "HitPoints": 23,
-      "SizeM": [0.82, 0.76, 0.63],
+      "SizeM": [
+        0.82,
+        0.76,
+        0.63
+      ],
       "Material": "steel"
     }
   },
@@ -1871,12 +2991,22 @@
       "Name": "Small fuel tank",
       "Superseded": true,
       "Fitting": "fuel-tank",
-      "TemplateValues": { "LengthM": 0.67, "WidthM": 0.6, "HeightM": 0.49, "OwnOxygen": 0, "ForOthers": 0 },
+      "TemplateValues": {
+        "LengthM": 0.67,
+        "WidthM": 0.6,
+        "HeightM": 0.49,
+        "OwnOxygen": 0,
+        "ForOthers": 0
+      },
       "Kind": "FuelTank",
       "FuelKg": 150,
       "MassKg": 157.5,
       "HitPoints": 16,
-      "SizeM": [0.67, 0.6, 0.49],
+      "SizeM": [
+        0.67,
+        0.6,
+        0.49
+      ],
       "Material": "steel"
     }
   },
@@ -1887,12 +3017,22 @@
       "Name": "Large fuel tank",
       "Superseded": true,
       "Fitting": "fuel-tank",
-      "TemplateValues": { "LengthM": 0.98, "WidthM": 0.89, "HeightM": 0.75, "OwnOxygen": 0, "ForOthers": 0 },
+      "TemplateValues": {
+        "LengthM": 0.98,
+        "WidthM": 0.89,
+        "HeightM": 0.75,
+        "OwnOxygen": 0,
+        "ForOthers": 0
+      },
       "Kind": "FuelTank",
       "FuelKg": 500,
       "MassKg": 525,
       "HitPoints": 31,
-      "SizeM": [0.98, 0.89, 0.75],
+      "SizeM": [
+        0.98,
+        0.89,
+        0.75
+      ],
       "Material": "steel"
     }
   },
@@ -1902,13 +3042,23 @@
       "UniqueID": "tanker-tank",
       "Name": "Tanker tank",
       "Fitting": "fuel-tank",
-      "TemplateValues": { "LengthM": 1.79, "WidthM": 1.54, "HeightM": 0.95, "OwnOxygen": 0, "ForOthers": 1 },
+      "TemplateValues": {
+        "LengthM": 1.79,
+        "WidthM": 1.54,
+        "HeightM": 0.95,
+        "OwnOxygen": 0,
+        "ForOthers": 1
+      },
       "Kind": "FuelTank",
       "FuelKg": 2000,
       "FuelForOthers": true,
       "MassKg": 2100,
       "HitPoints": 60,
-      "SizeM": [1.79, 1.54, 0.95],
+      "SizeM": [
+        1.79,
+        1.54,
+        0.95
+      ],
       "Material": "steel"
     }
   },
@@ -1918,14 +3068,22 @@
       "UniqueID": "power-supply",
       "Name": "Power supply",
       "Fitting": "power-supply",
-      "TemplateValues": { "Source": 0, "PowerKw": 200, "Casing": 1 },
+      "TemplateValues": {
+        "Source": 0,
+        "PowerKw": 200,
+        "Casing": 1
+      },
       "Kind": "PowerSupply",
       "PowerKw": 200,
       "FuelKgPerKm": 0.743,
       "NeedsOxygenKPa": 4,
       "MassKg": 450,
       "HitPoints": 29,
-      "SizeM": [0.84, 0.76, 0.64],
+      "SizeM": [
+        0.84,
+        0.76,
+        0.64
+      ],
       "Material": "steel"
     }
   },
@@ -1934,12 +3092,19 @@
     "Payload": {
       "UniqueID": "truck-axle",
       "Name": "Axle and wheels",
-      "Fitting": "fitting-axle", "Wheels": 1, "WheelM": 0.9, "WheelWideM": 0.3,
+      "Fitting": "fitting-axle",
+      "Wheels": 1,
+      "WheelM": 0.9,
+      "WheelWideM": 0.3,
       "Kind": "RunningGear",
       "Mobility": "Wheels",
       "MassKg": 400,
       "HitPoints": 25,
-      "SizeM": [0.9, 1.4, 0.4],
+      "SizeM": [
+        0.9,
+        1.4,
+        0.4
+      ],
       "Material": "steel"
     }
   },
@@ -1948,19 +3113,27 @@
     "Payload": {
       "UniqueID": "walker-legs",
       "Name": "Walker legs",
-      "Fitting": "fitting-legs", "Legs": 2, "LegM": 1.5,
+      "Fitting": "fitting-legs",
+      "Legs": 2,
+      "LegM": 1.5,
       "NeedsTech": "tech-legged-locomotion",
       "Kind": "RunningGear",
       "Mobility": "Legs",
       "MassKg": 2200,
       "HitPoints": 70,
-      "SizeM": [1.6, 0.38, 0.6],
+      "SizeM": [
+        1.6,
+        0.38,
+        0.6
+      ],
       "Material": "steel",
       "CarriesKg": 24000,
       "PullShare": 0.6,
       "PaceShare": 0.95,
       "SpottedShare": 1.058,
-      "ExtraGoods": { "precision-assembly": 264 }
+      "ExtraGoods": {
+        "precision-assembly": 264
+      }
     }
   },
   {
@@ -1973,7 +3146,11 @@
       "SupplyPoints": 400,
       "MassKg": 400,
       "HitPoints": 20,
-      "SizeM": [1.0, 0.8, 0.7],
+      "SizeM": [
+        1,
+        0.8,
+        0.7
+      ],
       "Material": "steel"
     }
   },
@@ -1985,13 +3162,23 @@
       "Kind": "Gun",
       "MassKg": 5,
       "Round": "round-laser-pulse",
-      "StandardLoad": [ "laser-power-pack" ],
+      "StandardLoad": [
+        "laser-power-pack"
+      ],
       "RoundsPerBeat": 12,
       "RangeM": 1000,
       "SpreadMrad": 10,
       "SuppressionPerRound": 0.18,
       "Template": "energy-weapon",
-      "TemplateValues": { "PulseKJ": 100, "PulseMs": 10, "WavelengthNm": 1060, "ApertureMm": 100, "FocusM": 1000, "PulsesPerMinute": 2.4, "Reserve": 1 }
+      "TemplateValues": {
+        "PulseKJ": 100,
+        "PulseMs": 10,
+        "WavelengthNm": 1060,
+        "ApertureMm": 100,
+        "FocusM": 1000,
+        "PulsesPerMinute": 2.4,
+        "Reserve": 1
+      }
     }
   },
   {
@@ -2012,17 +3199,35 @@
       "UniqueID": "guided-missile-launcher",
       "Name": "Guided missile launcher",
       "Template": "guided-missile",
-      "TemplateValues": { "DiameterMm": 100, "RangeM": 2500, "PerMinute": 0.2, "Guidance": 1, "InPack": 3 },
+      "TemplateValues": {
+        "DiameterMm": 100,
+        "RangeM": 2500,
+        "PerMinute": 0.2,
+        "Guidance": 1,
+        "InPack": 3
+      },
       "Kind": "Gun",
-      "Techs": [ { "Tech": "tech-solid-fuel", "Property": "RangeM", "PerLevel": 0.03 } ],
+      "Techs": [
+        {
+          "Tech": "tech-solid-fuel",
+          "Property": "RangeM",
+          "PerLevel": 0.03
+        }
+      ],
       "MassKg": 10,
       "Round": "round-guided-missile",
-      "StandardLoad": [ "guided-missiles" ],
+      "StandardLoad": [
+        "guided-missiles"
+      ],
       "RoundsPerBeat": 1,
       "RangeM": 2500,
       "SpreadMrad": 0.4,
       "SuppressionPerRound": 5,
-      "Profiles": [ "TopAttack", "Direct", "BunkerBuster" ]
+      "Profiles": [
+        "TopAttack",
+        "Direct",
+        "BunkerBuster"
+      ]
     }
   },
   {
@@ -2046,7 +3251,11 @@
       "Kind": "Ammunition",
       "MassKg": 175,
       "HitPoints": 25,
-      "SizeM": [0.75, 0.42, 0.38],
+      "SizeM": [
+        0.75,
+        0.42,
+        0.38
+      ],
       "Material": "steel",
       "Round": "round-105mm-smoke",
       "Rounds": 8
@@ -2057,7 +3266,13 @@
     "Payload": {
       "UniqueID": "medical-kit",
       "Name": "Medical kit",
-      "Techs": [ { "Tech": "tech-field-medicine", "Property": "MedicalCare", "PerLevel": 0.2 } ],
+      "Techs": [
+        {
+          "Tech": "tech-field-medicine",
+          "Property": "MedicalCare",
+          "PerLevel": 0.2
+        }
+      ],
       "Kind": "Equipment",
       "MassKg": 8,
       "MedicalCare": 5
@@ -2068,7 +3283,13 @@
     "Payload": {
       "UniqueID": "field-toolkit",
       "Name": "Field toolkit",
-      "Techs": [ { "Tech": "tech-field-repair", "Property": "RepairSkill", "PerLevel": 0.2 } ],
+      "Techs": [
+        {
+          "Tech": "tech-field-repair",
+          "Property": "RepairSkill",
+          "PerLevel": 0.2
+        }
+      ],
       "Kind": "Equipment",
       "MassKg": 15,
       "RepairSkill": 1
@@ -2079,11 +3300,21 @@
     "Payload": {
       "UniqueID": "field-hospital",
       "Name": "Field hospital",
-      "Techs": [ { "Tech": "tech-field-medicine", "Property": "MedicalCare", "PerLevel": 0.2 } ],
+      "Techs": [
+        {
+          "Tech": "tech-field-medicine",
+          "Property": "MedicalCare",
+          "PerLevel": 0.2
+        }
+      ],
       "Kind": "Equipment",
       "MassKg": 600,
       "HitPoints": 20,
-      "SizeM": [1.6, 1.4, 1.2],
+      "SizeM": [
+        1.6,
+        1.4,
+        1.2
+      ],
       "Material": "steel",
       "MedicalCare": 25
     }
@@ -2093,12 +3324,22 @@
     "Payload": {
       "UniqueID": "recovery-rig",
       "Name": "Recovery rig",
-      "Techs": [ { "Tech": "tech-field-repair", "Property": "RepairSkill", "PerLevel": 0.2 } ],
+      "Techs": [
+        {
+          "Tech": "tech-field-repair",
+          "Property": "RepairSkill",
+          "PerLevel": 0.2
+        }
+      ],
       "Fitting": "fitting-recovery",
       "Kind": "Equipment",
       "MassKg": 1200,
       "HitPoints": 40,
-      "SizeM": [1.6, 1.4, 1.0],
+      "SizeM": [
+        1.6,
+        1.4,
+        1
+      ],
       "Material": "steel",
       "RepairSkill": 4
     }
@@ -2113,7 +3354,11 @@
       "Kind": "Lift",
       "MassKg": 500,
       "HitPoints": 60,
-      "SizeM": [1.8, 4.6, 0.2],
+      "SizeM": [
+        1.8,
+        4.6,
+        0.2
+      ],
       "Material": "steel",
       "Lift": "Wings",
       "LiftKg": 5400,
@@ -2126,12 +3371,18 @@
     "Payload": {
       "UniqueID": "main-rotor",
       "Name": "Main rotor and gearbox",
-      "Fitting": "fitting-rotor", "BladeM": 5, "Blades": 4,
+      "Fitting": "fitting-rotor",
+      "BladeM": 5,
+      "Blades": 4,
       "NeedsTech": "tech-atmospheric-flight",
       "Kind": "Lift",
       "MassKg": 450,
       "HitPoints": 35,
-      "SizeM": [1.2, 0.6, 0.4],
+      "SizeM": [
+        1.2,
+        0.6,
+        0.4
+      ],
       "Material": "steel",
       "Lift": "Rotors",
       "LiftKg": 5400,
@@ -2145,12 +3396,18 @@
     "Payload": {
       "UniqueID": "fan-pods",
       "Name": "Ducted-fan pods",
-      "Fitting": "fitting-fan-pods", "BladeM": 0.9, "Blades": 5,
+      "Fitting": "fitting-fan-pods",
+      "BladeM": 0.9,
+      "Blades": 5,
       "NeedsTech": "tech-vectored-lift",
       "Kind": "Lift",
       "MassKg": 420,
       "HitPoints": 40,
-      "SizeM": [0.5, 0.5, 0.5],
+      "SizeM": [
+        0.5,
+        0.5,
+        0.5
+      ],
       "Material": "steel",
       "Lift": "FanPods",
       "LiftKg": 4200,
@@ -2164,12 +3421,17 @@
     "Payload": {
       "UniqueID": "ornithopter-wings",
       "Name": "Ornithopter wings",
-      "Fitting": "fitting-ornithopter-wings", "BladeM": 5,
+      "Fitting": "fitting-ornithopter-wings",
+      "BladeM": 5,
       "NeedsTech": "tech-flapping-flight",
       "Kind": "Lift",
       "MassKg": 240,
       "HitPoints": 30,
-      "SizeM": [0.7, 0.4, 0.35],
+      "SizeM": [
+        0.7,
+        0.4,
+        0.35
+      ],
       "Material": "steel",
       "Lift": "FlappingWings",
       "LiftKg": 2700,
@@ -2188,7 +3450,11 @@
       "Kind": "Lift",
       "MassKg": 250,
       "HitPoints": 40,
-      "SizeM": [1.2, 0.8, 0.8],
+      "SizeM": [
+        1.2,
+        0.8,
+        0.8
+      ],
       "Material": "steel",
       "Lift": "Thrusters",
       "LiftKg": 4000,
@@ -2202,7 +3468,12 @@
       "UniqueID": "jet-engine",
       "Name": "Jet engine",
       "Template": "jet-engine-kit",
-      "TemplateValues": { "ThrustKn": 40, "BypassPercent": 0, "FuelKg": 2600, "Casing": 1 },
+      "TemplateValues": {
+        "ThrustKn": 40,
+        "BypassPercent": 0,
+        "FuelKg": 2600,
+        "Casing": 1
+      },
       "Kind": "Engine",
       "FuelKg": 2600,
       "FuelKgPerKm": 2.6,
@@ -2210,7 +3481,11 @@
       "NeedsOxygenKPa": 12,
       "MassKg": 900,
       "HitPoints": 45,
-      "SizeM": [3.0, 0.9, 0.9],
+      "SizeM": [
+        3,
+        0.9,
+        0.9
+      ],
       "Material": "steel"
     }
   },
@@ -2220,7 +3495,11 @@
       "UniqueID": "turboshaft-engine",
       "Name": "Turboshaft engine",
       "Template": "turboshaft-kit",
-      "TemplateValues": { "ShaftKw": 1200, "FuelKg": 700, "Casing": 1 },
+      "TemplateValues": {
+        "ShaftKw": 1200,
+        "FuelKg": 700,
+        "Casing": 1
+      },
       "Kind": "Engine",
       "FuelKg": 700,
       "FuelKgPerKm": 1.4,
@@ -2228,7 +3507,11 @@
       "NeedsOxygenKPa": 12,
       "MassKg": 400,
       "HitPoints": 35,
-      "SizeM": [1.4, 0.8, 0.7],
+      "SizeM": [
+        1.4,
+        0.8,
+        0.7
+      ],
       "Material": "steel"
     }
   },
@@ -2238,14 +3521,22 @@
       "UniqueID": "rocket-turbopump",
       "Name": "Rocket propellant pumps and tank",
       "Template": "rocket-engine",
-      "TemplateValues": { "ThrustKn": 120, "FuelKg": 5000, "Casing": 1 },
+      "TemplateValues": {
+        "ThrustKn": 120,
+        "FuelKg": 5000,
+        "Casing": 1
+      },
       "Kind": "Engine",
       "FuelKg": 5000,
       "FuelKgPerKm": 16,
       "HaulsKg": 12240,
       "MassKg": 700,
       "HitPoints": 45,
-      "SizeM": [1.8, 1.6, 1.2],
+      "SizeM": [
+        1.8,
+        1.6,
+        1.2
+      ],
       "Material": "steel"
     }
   },
@@ -2254,13 +3545,19 @@
     "Payload": {
       "UniqueID": "propeller",
       "Name": "Propeller",
-      "Fitting": "fitting-propeller", "BladeM": 1.5, "Blades": 3,
+      "Fitting": "fitting-propeller",
+      "BladeM": 1.5,
+      "Blades": 3,
       "NeedsTech": "tech-atmospheric-flight",
       "Kind": "Propulsion",
       "Propulsion": "Propeller",
       "MassKg": 120,
       "HitPoints": 20,
-      "SizeM": [0.6, 3, 3],
+      "SizeM": [
+        0.6,
+        3,
+        3
+      ],
       "Material": "steel",
       "Outside": true,
       "ShaftKw": 1080,
@@ -2278,7 +3575,11 @@
       "Propulsion": "JetExhaust",
       "MassKg": 0,
       "HitPoints": 20,
-      "SizeM": [0.9, 0.7, 0.7],
+      "SizeM": [
+        0.9,
+        0.7,
+        0.7
+      ],
       "Material": "steel",
       "Outside": true
     }
@@ -2288,12 +3589,18 @@
     "Payload": {
       "UniqueID": "marine-propeller",
       "Name": "Marine propeller",
-      "Fitting": "fitting-marine-propeller", "BladeM": 0.45, "Blades": 4,
+      "Fitting": "fitting-marine-propeller",
+      "BladeM": 0.45,
+      "Blades": 4,
       "Kind": "RunningGear",
       "Mobility": "Boat",
       "MassKg": 450,
       "HitPoints": 55,
-      "SizeM": [0.9, 0.4, 0.45],
+      "SizeM": [
+        0.9,
+        0.4,
+        0.45
+      ],
       "Material": "steel",
       "ShaftKw": 260,
       "PullShare": 2.2,
@@ -2305,12 +3612,17 @@
     "Payload": {
       "UniqueID": "marine-waterjet",
       "Name": "Marine waterjet",
-      "Fitting": "fitting-marine-waterjet", "BladeM": 0.25,
+      "Fitting": "fitting-marine-waterjet",
+      "BladeM": 0.25,
       "Kind": "RunningGear",
       "Mobility": "Boat",
       "MassKg": 320,
       "HitPoints": 40,
-      "SizeM": [1.0, 0.55, 0.55],
+      "SizeM": [
+        1,
+        0.55,
+        0.55
+      ],
       "Material": "steel",
       "ShaftKw": 300,
       "PullShare": 1.1,
@@ -2323,12 +3635,17 @@
       "UniqueID": "hover-skirt",
       "Name": "Hover skirt and lift fan",
       "NeedsTech": "tech-vectored-lift",
-      "Fitting": "fitting-hover-skirt", "BladeM": 0.45,
+      "Fitting": "fitting-hover-skirt",
+      "BladeM": 0.45,
       "Kind": "RunningGear",
       "Mobility": "Hover",
       "MassKg": 700,
       "HitPoints": 35,
-      "SizeM": [1.0, 1.0, 0.6],
+      "SizeM": [
+        1,
+        1,
+        0.6
+      ],
       "Material": "steel",
       "CarriesKg": 14000,
       "PullShare": 0.8,
@@ -2342,12 +3659,18 @@
       "UniqueID": "thrust-fans",
       "Name": "Thrust fans",
       "NeedsTech": "tech-vectored-lift",
-      "Fitting": "fitting-thrust-fans", "BladeM": 0.65, "Blades": 5,
+      "Fitting": "fitting-thrust-fans",
+      "BladeM": 0.65,
+      "Blades": 5,
       "Kind": "Propulsion",
       "Propulsion": "ThrustFan",
       "MassKg": 360,
       "HitPoints": 25,
-      "SizeM": [0.7, 2.7, 1.5],
+      "SizeM": [
+        0.7,
+        2.7,
+        1.5
+      ],
       "Material": "steel",
       "Outside": true
     }
@@ -2357,12 +3680,17 @@
     "Payload": {
       "UniqueID": "swim-drive",
       "Name": "Swim drive",
-      "Fitting": "fitting-swim-drive", "BladeM": 0.2,
+      "Fitting": "fitting-swim-drive",
+      "BladeM": 0.2,
       "Kind": "Propulsion",
       "Propulsion": "SwimDrive",
       "MassKg": 420,
       "HitPoints": 25,
-      "SizeM": [0.6, 2, 0.4],
+      "SizeM": [
+        0.6,
+        2,
+        0.4
+      ],
       "Material": "steel",
       "Outside": true,
       "WaterPace": 0.7,
@@ -2375,15 +3703,32 @@
       "UniqueID": "aircraft-cannon-30mm",
       "Name": "30 mm aircraft cannon",
       "Template": "rapid-cannon",
-      "TemplateValues": { "Mount": 0, "CalibreMm": 30, "BarrelCalibres": 80, "Barrels": 1, "Burst": 100, "Ap": 1, "He": 1 },
+      "TemplateValues": {
+        "Mount": 0,
+        "CalibreMm": 30,
+        "BarrelCalibres": 80,
+        "Barrels": 1,
+        "Burst": 100,
+        "Ap": 1,
+        "He": 1
+      },
       "Kind": "Gun",
       "MassKg": 280,
       "HitPoints": 25,
-      "SizeM": [1.3, 0.3, 0.3],
+      "SizeM": [
+        1.3,
+        0.3,
+        0.3
+      ],
       "Material": "steel",
       "Round": "round-30mm-ap",
-      "AlsoFires": [ "round-30mm-he" ],
-      "StandardLoad": [ "shell-box-30mm-ap", "shell-box-30mm-he" ],
+      "AlsoFires": [
+        "round-30mm-he"
+      ],
+      "StandardLoad": [
+        "shell-box-30mm-ap",
+        "shell-box-30mm-he"
+      ],
       "RoundsPerBeat": 100,
       "RangeM": 1800,
       "SpreadMrad": 5,
@@ -2396,14 +3741,26 @@
       "UniqueID": "bomb-rack",
       "Name": "Bomb rack",
       "Template": "bomb-rack",
-      "TemplateValues": { "BombKg": 125, "FillPercent": 40, "PerAttack": 4, "Guidance": 0 },
+      "TemplateValues": {
+        "BombKg": 125,
+        "FillPercent": 40,
+        "PerAttack": 4,
+        "Guidance": 0
+      },
       "Kind": "Gun",
       "MassKg": 60,
       "HitPoints": 15,
-      "SizeM": [0.4, 0.4, 0.1],
+      "SizeM": [
+        0.4,
+        0.4,
+        0.1
+      ],
       "Material": "steel",
       "Round": "round-bomb-125kg",
-      "StandardLoad": [ "bomb-pair", "bomb-pair" ],
+      "StandardLoad": [
+        "bomb-pair",
+        "bomb-pair"
+      ],
       "RoundsPerBeat": 4,
       "RangeM": 3000,
       "Indirect": true,
@@ -2418,15 +3775,32 @@
       "UniqueID": "rocket-pod",
       "Name": "70 mm rocket pod",
       "Template": "rocket-pod",
-      "TemplateValues": { "CalibreMm": 70, "PerAttack": 38, "FillPercent": 40 },
+      "TemplateValues": {
+        "CalibreMm": 70,
+        "PerAttack": 38,
+        "FillPercent": 40
+      },
       "Kind": "Gun",
-      "Techs": [ { "Tech": "tech-solid-fuel", "Property": "RangeM", "PerLevel": 0.03 } ],
+      "Techs": [
+        {
+          "Tech": "tech-solid-fuel",
+          "Property": "RangeM",
+          "PerLevel": 0.03
+        }
+      ],
       "MassKg": 40,
       "HitPoints": 12,
-      "SizeM": [0.4, 0.4, 0.1],
+      "SizeM": [
+        0.4,
+        0.4,
+        0.1
+      ],
       "Material": "steel",
       "Round": "round-rocket-70mm",
-      "StandardLoad": [ "rocket-load-70mm", "rocket-load-70mm" ],
+      "StandardLoad": [
+        "rocket-load-70mm",
+        "rocket-load-70mm"
+      ],
       "RoundsPerBeat": 38,
       "RangeM": 3000,
       "Indirect": true,
@@ -2441,20 +3815,39 @@
       "UniqueID": "air-to-ground-missile-rack",
       "Name": "Air-to-ground missile rack",
       "Template": "air-to-ground-missile",
-      "TemplateValues": { "DiameterMm": 150, "RangeM": 4000, "PerAttack": 4 },
+      "TemplateValues": {
+        "DiameterMm": 150,
+        "RangeM": 4000,
+        "PerAttack": 4
+      },
       "Kind": "Gun",
-      "Techs": [ { "Tech": "tech-solid-fuel", "Property": "RangeM", "PerLevel": 0.03 } ],
+      "Techs": [
+        {
+          "Tech": "tech-solid-fuel",
+          "Property": "RangeM",
+          "PerLevel": 0.03
+        }
+      ],
       "MassKg": 50,
       "HitPoints": 12,
-      "SizeM": [0.4, 0.4, 0.1],
+      "SizeM": [
+        0.4,
+        0.4,
+        0.1
+      ],
       "Material": "steel",
       "Round": "round-top-attack",
-      "StandardLoad": [ "air-to-ground-missiles", "air-to-ground-missiles" ],
+      "StandardLoad": [
+        "air-to-ground-missiles",
+        "air-to-ground-missiles"
+      ],
       "RoundsPerBeat": 4,
       "RangeM": 4000,
       "SpreadMrad": 1,
       "SuppressionPerRound": 5,
-      "Profiles": [ "TopAttack" ]
+      "Profiles": [
+        "TopAttack"
+      ]
     }
   },
   {
@@ -2466,7 +3859,11 @@
       "Kind": "Ammunition",
       "MassKg": 250,
       "HitPoints": 30,
-      "SizeM": [1.6, 0.45, 0.3],
+      "SizeM": [
+        1.6,
+        0.45,
+        0.3
+      ],
       "Material": "steel",
       "Round": "round-bomb-125kg",
       "Rounds": 2
@@ -2481,7 +3878,11 @@
       "Kind": "Ammunition",
       "MassKg": 230,
       "HitPoints": 25,
-      "SizeM": [1.6, 0.45, 0.3],
+      "SizeM": [
+        1.6,
+        0.45,
+        0.3
+      ],
       "Material": "steel",
       "Round": "round-rocket-70mm",
       "Rounds": 19
@@ -2496,7 +3897,11 @@
       "Kind": "Ammunition",
       "MassKg": 100,
       "HitPoints": 20,
-      "SizeM": [1.6, 0.45, 0.3],
+      "SizeM": [
+        1.6,
+        0.45,
+        0.3
+      ],
       "Material": "steel",
       "Round": "round-top-attack",
       "Rounds": 2
@@ -2512,7 +3917,11 @@
       "Kind": "Lift",
       "MassKg": 450,
       "HitPoints": 50,
-      "SizeM": [2.2, 3.5, 0.2],
+      "SizeM": [
+        2.2,
+        3.5,
+        0.2
+      ],
       "Material": "steel",
       "Lift": "Wings",
       "LiftKg": 4800,
@@ -2526,15 +3935,32 @@
       "UniqueID": "fighter-cannon-30mm",
       "Name": "30 mm air-to-air cannon",
       "Template": "rapid-cannon",
-      "TemplateValues": { "Mount": 1, "CalibreMm": 30, "BarrelCalibres": 80, "Barrels": 1, "Burst": 100, "Ap": 1, "He": 1 },
+      "TemplateValues": {
+        "Mount": 1,
+        "CalibreMm": 30,
+        "BarrelCalibres": 80,
+        "Barrels": 1,
+        "Burst": 100,
+        "Ap": 1,
+        "He": 1
+      },
       "Kind": "Gun",
       "MassKg": 240,
       "HitPoints": 22,
-      "SizeM": [1.3, 0.3, 0.3],
+      "SizeM": [
+        1.3,
+        0.3,
+        0.3
+      ],
       "Material": "steel",
       "Round": "round-30mm-he",
-      "AlsoFires": [ "round-30mm-ap" ],
-      "StandardLoad": [ "shell-box-30mm-he", "shell-box-30mm-ap" ],
+      "AlsoFires": [
+        "round-30mm-ap"
+      ],
+      "StandardLoad": [
+        "shell-box-30mm-he",
+        "shell-box-30mm-ap"
+      ],
       "SpreadMrad": 4,
       "AirToAirRangeM": 1200,
       "AirRounds": 20,
@@ -2547,15 +3973,34 @@
       "UniqueID": "air-to-air-missile-rack",
       "Name": "Air-to-air missile rack",
       "Template": "anti-air-missile",
-      "TemplateValues": { "Mount": 1, "MissileKg": 85, "WarheadPercent": 25, "Seeker": 0, "Salvo": 1 },
+      "TemplateValues": {
+        "Mount": 1,
+        "MissileKg": 85,
+        "WarheadPercent": 25,
+        "Seeker": 0,
+        "Salvo": 1
+      },
       "Kind": "Gun",
-      "Techs": [ { "Tech": "tech-solid-fuel", "Property": "RangeM", "PerLevel": 0.03 } ],
+      "Techs": [
+        {
+          "Tech": "tech-solid-fuel",
+          "Property": "RangeM",
+          "PerLevel": 0.03
+        }
+      ],
       "MassKg": 50,
       "HitPoints": 12,
-      "SizeM": [0.4, 0.4, 0.1],
+      "SizeM": [
+        0.4,
+        0.4,
+        0.1
+      ],
       "Material": "steel",
       "Round": "round-air-to-air",
-      "StandardLoad": [ "air-to-air-missiles", "air-to-air-missiles" ],
+      "StandardLoad": [
+        "air-to-air-missiles",
+        "air-to-air-missiles"
+      ],
       "AirToAirRangeM": 8000,
       "AirRounds": 1,
       "AirHitChance": 0.3,
@@ -2571,7 +4016,11 @@
       "Kind": "Ammunition",
       "MassKg": 170,
       "HitPoints": 20,
-      "SizeM": [1.6, 0.45, 0.3],
+      "SizeM": [
+        1.6,
+        0.45,
+        0.3
+      ],
       "Material": "steel",
       "Round": "round-air-to-air",
       "Rounds": 2
@@ -2582,12 +4031,22 @@
     "Payload": {
       "UniqueID": "recon-camera-suite",
       "Name": "Reconnaissance cameras",
-      "Techs": [ { "Tech": "tech-ground-optics", "Property": "SpotsShare", "PerLevel": 0.1 } ],
+      "Techs": [
+        {
+          "Tech": "tech-ground-optics",
+          "Property": "SpotsShare",
+          "PerLevel": 0.1
+        }
+      ],
       "Fitting": "fitting-optics",
       "Kind": "Equipment",
       "MassKg": 220,
       "HitPoints": 8,
-      "SizeM": [1.0, 0.7, 0.5],
+      "SizeM": [
+        1,
+        0.7,
+        0.5
+      ],
       "Material": "steel",
       "Observer": true,
       "SpotsShare": 1.5,
@@ -2601,22 +4060,45 @@
       "UniqueID": "anti-air-gun-30mm",
       "Name": "30 mm twin anti-aircraft gun",
       "Template": "rapid-cannon",
-      "TemplateValues": { "Mount": 2, "CalibreMm": 30, "BarrelCalibres": 80, "Barrels": 2, "Burst": 50, "Ap": 1, "He": 1 },
+      "TemplateValues": {
+        "Mount": 2,
+        "CalibreMm": 30,
+        "BarrelCalibres": 80,
+        "Barrels": 2,
+        "Burst": 50,
+        "Ap": 1,
+        "He": 1
+      },
       "Kind": "Gun",
       "MassKg": 650,
       "HitPoints": 35,
-      "SizeM": [1.4, 0.6, 0.4],
+      "SizeM": [
+        1.4,
+        0.6,
+        0.4
+      ],
       "Material": "steel",
       "Round": "round-30mm-he",
-      "AlsoFires": [ "round-30mm-ap" ],
-      "StandardLoad": [ "shell-box-30mm-he", "shell-box-30mm-he", "shell-box-30mm-he", "shell-box-30mm-ap" ],
+      "AlsoFires": [
+        "round-30mm-ap"
+      ],
+      "StandardLoad": [
+        "shell-box-30mm-he",
+        "shell-box-30mm-he",
+        "shell-box-30mm-he",
+        "shell-box-30mm-ap"
+      ],
       "RoundsPerBeat": 50,
       "RangeM": 1800,
       "SpreadMrad": 3,
       "SuppressionPerRound": 0.6,
       "AirRangeM": 2500,
       "AirRounds": 20,
-      "AirBandShare": [ 1, 0.35, 0 ],
+      "AirBandShare": [
+        1,
+        0.35,
+        0
+      ],
       "AirDeterrence": 0.15
     }
   },
@@ -2626,19 +4108,42 @@
       "UniqueID": "surface-to-air-launcher",
       "Name": "Surface-to-air missile launcher",
       "Template": "anti-air-missile",
-      "TemplateValues": { "Mount": 0, "MissileKg": 95, "WarheadPercent": 25, "Seeker": 0, "Salvo": 2 },
+      "TemplateValues": {
+        "Mount": 0,
+        "MissileKg": 95,
+        "WarheadPercent": 25,
+        "Seeker": 0,
+        "Salvo": 2
+      },
       "Kind": "Gun",
-      "Techs": [ { "Tech": "tech-solid-fuel", "Property": "RangeM", "PerLevel": 0.03 } ],
+      "Techs": [
+        {
+          "Tech": "tech-solid-fuel",
+          "Property": "RangeM",
+          "PerLevel": 0.03
+        }
+      ],
       "MassKg": 700,
       "HitPoints": 35,
-      "SizeM": [1.8, 1.2, 0.8],
+      "SizeM": [
+        1.8,
+        1.2,
+        0.8
+      ],
       "Material": "steel",
       "Round": "round-surface-to-air",
-      "StandardLoad": [ "surface-to-air-missiles", "surface-to-air-missiles" ],
+      "StandardLoad": [
+        "surface-to-air-missiles",
+        "surface-to-air-missiles"
+      ],
       "AirRangeM": 8000,
       "AirRounds": 2,
       "AirHitChance": 0.2,
-      "AirBandShare": [ 1, 1.2, 1 ],
+      "AirBandShare": [
+        1,
+        1.2,
+        1
+      ],
       "AirDeterrence": 0.18
     }
   },
@@ -2651,7 +4156,11 @@
       "Kind": "Ammunition",
       "MassKg": 400,
       "HitPoints": 35,
-      "SizeM": [2.0, 1.0, 0.6],
+      "SizeM": [
+        2,
+        1,
+        0.6
+      ],
       "Material": "steel",
       "Round": "round-surface-to-air",
       "Rounds": 4
@@ -2662,13 +4171,23 @@
     "Payload": {
       "UniqueID": "air-search-radar",
       "Name": "Air search radar",
-      "Techs": [ { "Tech": "tech-coherent-processing", "Property": "SpotsShare", "PerLevel": 0.1 } ],
+      "Techs": [
+        {
+          "Tech": "tech-coherent-processing",
+          "Property": "SpotsShare",
+          "PerLevel": 0.1
+        }
+      ],
       "Fitting": "fitting-optics",
       "NeedsTech": "tech-coherent-processing",
       "Kind": "Equipment",
       "MassKg": 180,
       "HitPoints": 8,
-      "SizeM": [0.3, 0.4, 0.4],
+      "SizeM": [
+        0.3,
+        0.4,
+        0.4
+      ],
       "Material": "steel",
       "SpotsShare": 1.6,
       "SmokeSeeThrough": 0.6
@@ -2681,7 +4200,10 @@
       "Name": "Basic Rifleman",
       "Species": "species-human",
       "Components": [
-        "uniform", "rifle", "rifle-magazines", "smoke-grenades"
+        "uniform",
+        "rifle",
+        "rifle-magazines",
+        "smoke-grenades"
       ]
     }
   },
@@ -2691,11 +4213,30 @@
       "UniqueID": "supply-truck",
       "Name": "Basic Supply Truck",
       "Components": [
-        "truck-engine", "small-fuel-tank", "truck-axle", "truck-axle", "crewman", "crewman", "ammunition-crate", "ammunition-crate", "ammunition-crate", "ammunition-crate",
-        "ammunition-crate", "ammunition-crate"
+        "truck-engine",
+        "small-fuel-tank",
+        "truck-axle",
+        "truck-axle",
+        "crewman",
+        "crewman",
+        "ammunition-crate",
+        "ammunition-crate",
+        "ammunition-crate",
+        "ammunition-crate",
+        "ammunition-crate",
+        "ammunition-crate"
       ],
       "CustomHull": {
-        "Spec": { "Engine": "Front", "Material": "steel", "FrontMm": 4, "SidesMm": 4, "RearMm": 4, "RoofMm": 4, "BellyMm": 5, "FrontSlopeDeg": 15 }
+        "Spec": {
+          "Engine": "Front",
+          "Material": "steel",
+          "FrontMm": 4,
+          "SidesMm": 4,
+          "RearMm": 4,
+          "RoofMm": 4,
+          "BellyMm": 5,
+          "FrontSlopeDeg": 15
+        }
       }
     }
   },
@@ -2705,10 +4246,25 @@
       "UniqueID": "fuel-truck",
       "Name": "Basic Fuel Truck",
       "Components": [
-        "truck-engine", "small-fuel-tank", "truck-axle", "truck-axle", "crewman", "crewman", "tanker-tank"
+        "truck-engine",
+        "small-fuel-tank",
+        "truck-axle",
+        "truck-axle",
+        "crewman",
+        "crewman",
+        "tanker-tank"
       ],
       "CustomHull": {
-        "Spec": { "Engine": "Front", "Material": "steel", "FrontMm": 4, "SidesMm": 4, "RearMm": 4, "RoofMm": 4, "BellyMm": 5, "FrontSlopeDeg": 15 }
+        "Spec": {
+          "Engine": "Front",
+          "Material": "steel",
+          "FrontMm": 4,
+          "SidesMm": 4,
+          "RearMm": 4,
+          "RoofMm": 4,
+          "BellyMm": 5,
+          "FrontSlopeDeg": 15
+        }
       }
     }
   },
@@ -2718,11 +4274,30 @@
       "UniqueID": "troop-carrier",
       "Name": "Basic Armoured Personnel Carrier",
       "Components": [
-        "autocannon-30mm", "crewman", "crewman", "carrier-engine", "fuel-tank", "light-track", "light-track", "shell-box-30mm-ap", "shell-box-30mm-he", "troop-bench",
-        "troop-bench", "gun-sight", "smoke-dischargers"
+        "autocannon-30mm",
+        "crewman",
+        "crewman",
+        "carrier-engine",
+        "fuel-tank",
+        "light-track",
+        "light-track",
+        "shell-box-30mm-ap",
+        "shell-box-30mm-he",
+        "troop-bench",
+        "troop-bench",
+        "gun-sight",
+        "smoke-dischargers"
       ],
       "CustomHull": {
-        "Spec": { "Engine": "Front", "FrontMm": 40, "SidesMm": 16, "RearMm": 14, "RoofMm": 14, "BellyMm": 24, "FrontSlopeDeg": 45 }
+        "Spec": {
+          "Engine": "Front",
+          "FrontMm": 40,
+          "SidesMm": 16,
+          "RearMm": 14,
+          "RoofMm": 14,
+          "BellyMm": 24,
+          "FrontSlopeDeg": 45
+        }
       }
     }
   },
@@ -2732,11 +4307,36 @@
       "UniqueID": "tank",
       "Name": "Basic Tank",
       "Components": [
-        "tank-gun-75mm", "crewman", "crewman", "crewman", "crewman", "tank-engine", "large-fuel-tank", "tank-track", "tank-track", "shell-rack-75mm-sabot", "shell-rack-75mm-sabot",
-        "shell-rack-75mm-he", "shell-rack-75mm-frag", "coaxial-machine-gun", "machine-gun-belts", "gun-sight", "commander-periscope", "smoke-dischargers"
+        "tank-gun-75mm",
+        "crewman",
+        "crewman",
+        "crewman",
+        "crewman",
+        "tank-engine",
+        "large-fuel-tank",
+        "tank-track",
+        "tank-track",
+        "shell-rack-75mm-sabot",
+        "shell-rack-75mm-sabot",
+        "shell-rack-75mm-he",
+        "shell-rack-75mm-frag",
+        "coaxial-machine-gun",
+        "machine-gun-belts",
+        "gun-sight",
+        "commander-periscope",
+        "smoke-dischargers"
       ],
       "CustomHull": {
-        "Spec": { "Engine": "Rear", "FrontMm": 100, "SidesMm": 45, "RearMm": 35, "RoofMm": 20, "BellyMm": 20, "FrontSlopeDeg": 50, "ClearanceM": 0.25 }
+        "Spec": {
+          "Engine": "Rear",
+          "FrontMm": 100,
+          "SidesMm": 45,
+          "RearMm": 35,
+          "RoofMm": 20,
+          "BellyMm": 20,
+          "FrontSlopeDeg": 50,
+          "ClearanceM": 0.25
+        }
       }
     }
   },
@@ -2746,11 +4346,33 @@
       "UniqueID": "self-propelled-howitzer",
       "Name": "Basic Self-Propelled Artillery",
       "Components": [
-        "howitzer-105mm", "crewman", "crewman", "crewman", "crewman", "tank-engine", "large-fuel-tank", "tank-track", "tank-track", "shell-box-105mm-howitzer",
-        "shell-box-105mm-howitzer", "shell-box-105mm-howitzer", "shell-box-105mm-howitzer", "shell-box-105mm-howitzer", "shell-box-105mm-howitzer"
+        "howitzer-105mm",
+        "crewman",
+        "crewman",
+        "crewman",
+        "crewman",
+        "tank-engine",
+        "large-fuel-tank",
+        "tank-track",
+        "tank-track",
+        "shell-box-105mm-howitzer",
+        "shell-box-105mm-howitzer",
+        "shell-box-105mm-howitzer",
+        "shell-box-105mm-howitzer",
+        "shell-box-105mm-howitzer",
+        "shell-box-105mm-howitzer"
       ],
       "CustomHull": {
-        "Spec": { "Engine": "Front", "FrontMm": 25, "SidesMm": 20, "RearMm": 16, "RoofMm": 14, "BellyMm": 16, "FrontSlopeDeg": 35, "ClearanceM": 0.2 }
+        "Spec": {
+          "Engine": "Front",
+          "FrontMm": 25,
+          "SidesMm": 20,
+          "RearMm": 16,
+          "RoofMm": 14,
+          "BellyMm": 16,
+          "FrontSlopeDeg": 35,
+          "ClearanceM": 0.2
+        }
       }
     }
   },
@@ -2760,11 +4382,28 @@
       "UniqueID": "anti-air-vehicle",
       "Name": "Basic Anti-Air Vehicle",
       "Components": [
-        "surface-to-air-launcher", "crewman", "crewman", "truck-engine", "small-fuel-tank", "truck-axle", "truck-axle", "surface-to-air-missiles", "surface-to-air-missiles",
+        "surface-to-air-launcher",
+        "crewman",
+        "crewman",
+        "truck-engine",
+        "small-fuel-tank",
+        "truck-axle",
+        "truck-axle",
+        "surface-to-air-missiles",
+        "surface-to-air-missiles",
         "air-search-radar"
       ],
       "CustomHull": {
-        "Spec": { "Engine": "Front", "Material": "steel", "FrontMm": 4, "SidesMm": 4, "RearMm": 4, "RoofMm": 4, "BellyMm": 5, "FrontSlopeDeg": 15 }
+        "Spec": {
+          "Engine": "Front",
+          "Material": "steel",
+          "FrontMm": 4,
+          "SidesMm": 4,
+          "RearMm": 4,
+          "RoofMm": 4,
+          "BellyMm": 5,
+          "FrontSlopeDeg": 15
+        }
       }
     }
   },
@@ -2774,11 +4413,28 @@
       "UniqueID": "fighter-jet",
       "Name": "Basic Fighter Jet",
       "Components": [
-        "fighter-cannon-30mm", "air-to-air-missile-rack", "crewman", "jet-engine", "jet-exhaust", "swept-wing", "swept-wing", "shell-box-30mm-he", "shell-box-30mm-ap",
-        "air-to-air-missiles", "air-to-air-missiles", "recon-camera-suite"
+        "fighter-cannon-30mm",
+        "air-to-air-missile-rack",
+        "crewman",
+        "jet-engine",
+        "jet-exhaust",
+        "swept-wing",
+        "swept-wing",
+        "shell-box-30mm-he",
+        "shell-box-30mm-ap",
+        "air-to-air-missiles",
+        "air-to-air-missiles",
+        "recon-camera-suite"
       ],
       "CustomHull": {
-        "Spec": { "Material": "aluminium", "FrontMm": 5, "SidesMm": 5, "RearMm": 5, "RoofMm": 5, "BellyMm": 5 }
+        "Spec": {
+          "Material": "aluminium",
+          "FrontMm": 5,
+          "SidesMm": 5,
+          "RearMm": 5,
+          "RoofMm": 5,
+          "BellyMm": 5
+        }
       }
     }
   },
@@ -2788,11 +4444,30 @@
       "UniqueID": "attack-jet",
       "Name": "Basic Attack Aircraft",
       "Components": [
-        "aircraft-cannon-30mm", "bomb-rack", "air-to-ground-missile-rack", "crewman", "jet-engine", "jet-exhaust", "aircraft-wing", "aircraft-wing", "shell-box-30mm-ap",
-        "shell-box-30mm-he", "bomb-pair", "bomb-pair", "air-to-ground-missiles", "air-to-ground-missiles"
+        "aircraft-cannon-30mm",
+        "bomb-rack",
+        "air-to-ground-missile-rack",
+        "crewman",
+        "jet-engine",
+        "jet-exhaust",
+        "aircraft-wing",
+        "aircraft-wing",
+        "shell-box-30mm-ap",
+        "shell-box-30mm-he",
+        "bomb-pair",
+        "bomb-pair",
+        "air-to-ground-missiles",
+        "air-to-ground-missiles"
       ],
       "CustomHull": {
-        "Spec": { "Material": "aluminium", "FrontMm": 6, "SidesMm": 6, "RearMm": 6, "RoofMm": 6, "BellyMm": 6 }
+        "Spec": {
+          "Material": "aluminium",
+          "FrontMm": 6,
+          "SidesMm": 6,
+          "RearMm": 6,
+          "RoofMm": 6,
+          "BellyMm": 6
+        }
       }
     }
   },
@@ -2802,11 +4477,30 @@
       "UniqueID": "patrol-boat",
       "Name": "Basic Patrol Boat",
       "Components": [
-        "autocannon-30mm", "coaxial-machine-gun", "crewman", "crewman", "crewman", "combustion-engine", "fuel-tank", "marine-waterjet", "shell-box-30mm-ap", "shell-box-30mm-he", "shell-box-30mm-he",
-        "machine-gun-belts", "gun-sight", "commander-periscope", "smoke-dischargers"
+        "autocannon-30mm",
+        "coaxial-machine-gun",
+        "crewman",
+        "crewman",
+        "crewman",
+        "combustion-engine",
+        "fuel-tank",
+        "marine-waterjet",
+        "shell-box-30mm-ap",
+        "shell-box-30mm-he",
+        "shell-box-30mm-he",
+        "machine-gun-belts",
+        "gun-sight",
+        "commander-periscope",
+        "smoke-dischargers"
       ],
       "CustomHull": {
-        "Spec": { "FrontMm": 12, "SidesMm": 8, "RearMm": 6, "RoofMm": 6, "BellyMm": 6 }
+        "Spec": {
+          "FrontMm": 12,
+          "SidesMm": 8,
+          "RearMm": 6,
+          "RoofMm": 6,
+          "BellyMm": 6
+        }
       }
     }
   },
@@ -2816,11 +4510,34 @@
       "UniqueID": "gunboat",
       "Name": "Basic Gunboat",
       "Components": [
-        "tank-gun-75mm", "coaxial-machine-gun", "crewman", "crewman", "crewman", "crewman", "crewman", "tank-engine", "large-fuel-tank", "marine-propeller", "marine-propeller", "shell-rack-75mm-sabot",
-        "shell-rack-75mm-he", "shell-rack-75mm-he", "shell-rack-75mm-frag", "machine-gun-belts", "gun-sight", "commander-periscope", "smoke-dischargers"
+        "tank-gun-75mm",
+        "coaxial-machine-gun",
+        "crewman",
+        "crewman",
+        "crewman",
+        "crewman",
+        "crewman",
+        "tank-engine",
+        "large-fuel-tank",
+        "marine-propeller",
+        "marine-propeller",
+        "shell-rack-75mm-sabot",
+        "shell-rack-75mm-he",
+        "shell-rack-75mm-he",
+        "shell-rack-75mm-frag",
+        "machine-gun-belts",
+        "gun-sight",
+        "commander-periscope",
+        "smoke-dischargers"
       ],
       "CustomHull": {
-        "Spec": { "FrontMm": 60, "SidesMm": 40, "RearMm": 30, "RoofMm": 18, "BellyMm": 16 }
+        "Spec": {
+          "FrontMm": 60,
+          "SidesMm": 40,
+          "RearMm": 30,
+          "RoofMm": 18,
+          "BellyMm": 16
+        }
       }
     }
   },
@@ -2830,11 +4547,34 @@
       "UniqueID": "landing-ship",
       "Name": "Basic Landing Ship",
       "Components": [
-        "coaxial-machine-gun", "crewman", "crewman", "crewman", "combustion-engine", "combustion-engine", "fuel-tank", "fuel-tank", "marine-propeller", "marine-propeller", "machine-gun-belts", "vehicle-deck",
-        "troop-bench", "troop-bench", "troop-bench", "troop-bench", "troop-bench", "troop-bench"
+        "coaxial-machine-gun",
+        "crewman",
+        "crewman",
+        "crewman",
+        "combustion-engine",
+        "combustion-engine",
+        "fuel-tank",
+        "fuel-tank",
+        "marine-propeller",
+        "marine-propeller",
+        "machine-gun-belts",
+        "vehicle-deck",
+        "troop-bench",
+        "troop-bench",
+        "troop-bench",
+        "troop-bench",
+        "troop-bench",
+        "troop-bench"
       ],
       "CustomHull": {
-        "Spec": { "Material": "steel", "FrontMm": 8, "SidesMm": 6, "RearMm": 6, "RoofMm": 5, "BellyMm": 6 }
+        "Spec": {
+          "Material": "steel",
+          "FrontMm": 8,
+          "SidesMm": 6,
+          "RearMm": 6,
+          "RoofMm": 5,
+          "BellyMm": 6
+        }
       }
     }
   },
@@ -2844,11 +4584,29 @@
       "UniqueID": "hovercraft",
       "Name": "Basic Hovercraft",
       "Components": [
-        "autocannon-30mm", "crewman", "crewman", "crewman", "combustion-engine", "fuel-tank", "hover-skirt", "thrust-fans", "shell-box-30mm-ap", "shell-box-30mm-he", "gun-sight", "scout-optics", "troop-bench",
+        "autocannon-30mm",
+        "crewman",
+        "crewman",
+        "crewman",
+        "combustion-engine",
+        "fuel-tank",
+        "hover-skirt",
+        "thrust-fans",
+        "shell-box-30mm-ap",
+        "shell-box-30mm-he",
+        "gun-sight",
+        "scout-optics",
+        "troop-bench",
         "smoke-dischargers"
       ],
       "CustomHull": {
-        "Spec": { "FrontMm": 8, "SidesMm": 6, "RearMm": 5, "RoofMm": 4, "BellyMm": 4 }
+        "Spec": {
+          "FrontMm": 8,
+          "SidesMm": 6,
+          "RearMm": 5,
+          "RoofMm": 4,
+          "BellyMm": 4
+        }
       }
     }
   },
@@ -2858,11 +4616,34 @@
       "UniqueID": "amphibious-carrier",
       "Name": "Basic Amphibious Infantry Fighting Vehicle",
       "Components": [
-        "autocannon-30mm", "crewman", "crewman", "crewman", "carrier-engine", "fuel-tank", "truck-axle", "truck-axle", "truck-axle", "swim-drive", "shell-box-30mm-ap", "shell-box-30mm-he",
-        "troop-bench", "troop-bench", "gun-sight", "commander-periscope", "smoke-dischargers"
+        "autocannon-30mm",
+        "crewman",
+        "crewman",
+        "crewman",
+        "carrier-engine",
+        "fuel-tank",
+        "truck-axle",
+        "truck-axle",
+        "truck-axle",
+        "swim-drive",
+        "shell-box-30mm-ap",
+        "shell-box-30mm-he",
+        "troop-bench",
+        "troop-bench",
+        "gun-sight",
+        "commander-periscope",
+        "smoke-dischargers"
       ],
       "CustomHull": {
-        "Spec": { "Engine": "Front", "FrontMm": 20, "SidesMm": 10, "RearMm": 8, "RoofMm": 8, "BellyMm": 8, "FrontSlopeDeg": 55 }
+        "Spec": {
+          "Engine": "Front",
+          "FrontMm": 20,
+          "SidesMm": 10,
+          "RearMm": 8,
+          "RoofMm": 8,
+          "BellyMm": 8,
+          "FrontSlopeDeg": 55
+        }
       }
     }
   },
@@ -2871,7 +4652,9 @@
     "Payload": {
       "UniqueID": "rifle-section",
       "Name": "rifle section",
-      "Members": { "rifle-soldier": 10 }
+      "Members": {
+        "rifle-soldier": 10
+      }
     }
   },
   {
@@ -2879,7 +4662,9 @@
     "Payload": {
       "UniqueID": "troop-carrier-squad",
       "Name": "troop carrier squad",
-      "Members": { "troop-carrier": 2 }
+      "Members": {
+        "troop-carrier": 2
+      }
     }
   },
   {
@@ -2887,7 +4672,9 @@
     "Payload": {
       "UniqueID": "tank-squad",
       "Name": "tank squad",
-      "Members": { "tank": 3 }
+      "Members": {
+        "tank": 3
+      }
     }
   },
   {
@@ -2895,7 +4682,10 @@
     "Payload": {
       "UniqueID": "self-propelled-battery",
       "Name": "self-propelled artillery battery",
-      "Members": { "self-propelled-howitzer": 3, "supply-truck": 1 }
+      "Members": {
+        "self-propelled-howitzer": 3,
+        "supply-truck": 1
+      }
     }
   },
   {
@@ -2903,7 +4693,9 @@
     "Payload": {
       "UniqueID": "anti-air-section",
       "Name": "anti-air section",
-      "Members": { "anti-air-vehicle": 2 }
+      "Members": {
+        "anti-air-vehicle": 2
+      }
     }
   },
   {
@@ -2911,7 +4703,9 @@
     "Payload": {
       "UniqueID": "supply-column",
       "Name": "supply column",
-      "Members": { "supply-truck": 4 }
+      "Members": {
+        "supply-truck": 4
+      }
     }
   },
   {
@@ -2919,7 +4713,9 @@
     "Payload": {
       "UniqueID": "fuel-column",
       "Name": "fuel column",
-      "Members": { "fuel-truck": 2 }
+      "Members": {
+        "fuel-truck": 2
+      }
     }
   },
   {
@@ -2927,7 +4723,9 @@
     "Payload": {
       "UniqueID": "fighter-jet-flight",
       "Name": "fighter jet flight",
-      "Members": { "fighter-jet": 2 }
+      "Members": {
+        "fighter-jet": 2
+      }
     }
   },
   {
@@ -2935,7 +4733,9 @@
     "Payload": {
       "UniqueID": "attack-jet-flight",
       "Name": "attack aircraft flight",
-      "Members": { "attack-jet": 2 }
+      "Members": {
+        "attack-jet": 2
+      }
     }
   },
   {
@@ -2944,20 +4744,119 @@
       "UniqueID": "habitat-dome",
       "Name": "Habitat dome",
       "Rooms": [
-        { "Id": "airlock", "Name": "main airlock", "VolumeM3": 80, "Cover": 0.1, "CentreM": [ -42, 0, 2 ] },
-        { "Id": "dome", "Name": "dome", "VolumeM3": 30000, "Cover": 0.4, "CentreM": [ 0, 0, 5 ] },
-        { "Id": "quarters", "Name": "quarters", "VolumeM3": 1500, "Cover": 0.5, "CentreM": [ 0, 25, 2 ] },
-        { "Id": "command", "Name": "command centre", "VolumeM3": 300, "Cover": 0.4, "CentreM": [ 15, 0, 2 ], "Objective": true },
-        { "Id": "life-support", "Name": "life support", "VolumeM3": 900, "Cover": 0.6, "CentreM": [ 0, -25, 2 ], "Objective": true }
+        {
+          "Id": "airlock",
+          "Name": "main airlock",
+          "VolumeM3": 80,
+          "Cover": 0.1,
+          "CentreM": [
+            -42,
+            0,
+            2
+          ]
+        },
+        {
+          "Id": "dome",
+          "Name": "dome",
+          "VolumeM3": 30000,
+          "Cover": 0.4,
+          "CentreM": [
+            0,
+            0,
+            5
+          ]
+        },
+        {
+          "Id": "quarters",
+          "Name": "quarters",
+          "VolumeM3": 1500,
+          "Cover": 0.5,
+          "CentreM": [
+            0,
+            25,
+            2
+          ]
+        },
+        {
+          "Id": "command",
+          "Name": "command centre",
+          "VolumeM3": 300,
+          "Cover": 0.4,
+          "CentreM": [
+            15,
+            0,
+            2
+          ],
+          "Objective": true
+        },
+        {
+          "Id": "life-support",
+          "Name": "life support",
+          "VolumeM3": 900,
+          "Cover": 0.6,
+          "CentreM": [
+            0,
+            -25,
+            2
+          ],
+          "Objective": true
+        }
       ],
       "Passages": [
-        { "From": "outside", "To": "airlock", "Kind": "Door", "State": "Locked", "AreaM2": 4, "HitPoints": 140 },
-        { "From": "airlock", "To": "dome", "Kind": "Door", "State": "Closed", "AreaM2": 4, "HitPoints": 140 },
-        { "From": "outside", "To": "dome", "Kind": "Bulkhead", "AreaM2": 8, "HitPoints": 130 },
-        { "From": "dome", "To": "quarters", "Kind": "Door", "State": "Closed", "AreaM2": 3, "HitPoints": 100 },
-        { "From": "dome", "To": "command", "Kind": "Door", "State": "Locked", "AreaM2": 2, "HitPoints": 120 },
-        { "From": "dome", "To": "life-support", "Kind": "Door", "State": "Locked", "AreaM2": 3, "HitPoints": 120 },
-        { "From": "quarters", "To": "command", "Kind": "Bulkhead", "AreaM2": 4, "HitPoints": 200 }
+        {
+          "From": "outside",
+          "To": "airlock",
+          "Kind": "Door",
+          "State": "Locked",
+          "AreaM2": 4,
+          "HitPoints": 140
+        },
+        {
+          "From": "airlock",
+          "To": "dome",
+          "Kind": "Door",
+          "State": "Closed",
+          "AreaM2": 4,
+          "HitPoints": 140
+        },
+        {
+          "From": "outside",
+          "To": "dome",
+          "Kind": "Bulkhead",
+          "AreaM2": 8,
+          "HitPoints": 130
+        },
+        {
+          "From": "dome",
+          "To": "quarters",
+          "Kind": "Door",
+          "State": "Closed",
+          "AreaM2": 3,
+          "HitPoints": 100
+        },
+        {
+          "From": "dome",
+          "To": "command",
+          "Kind": "Door",
+          "State": "Locked",
+          "AreaM2": 2,
+          "HitPoints": 120
+        },
+        {
+          "From": "dome",
+          "To": "life-support",
+          "Kind": "Door",
+          "State": "Locked",
+          "AreaM2": 3,
+          "HitPoints": 120
+        },
+        {
+          "From": "quarters",
+          "To": "command",
+          "Kind": "Bulkhead",
+          "AreaM2": 4,
+          "HitPoints": 200
+        }
       ]
     }
   },
@@ -2967,22 +4866,137 @@
       "UniqueID": "command-bunker",
       "Name": "Command bunker",
       "Rooms": [
-        { "Id": "entrance", "Name": "entrance", "VolumeM3": 90, "Cover": 0.1, "CentreM": [ -15, 0, -2 ] },
-        { "Id": "guard-room", "Name": "guard room", "VolumeM3": 120, "Cover": 0.6, "CentreM": [ -7, 0, -4 ] },
-        { "Id": "corridor", "Name": "corridor", "VolumeM3": 100, "Cover": 0.1, "CentreM": [ 0, 0, -6 ] },
-        { "Id": "plant", "Name": "power and air plant", "VolumeM3": 250, "Cover": 0.6, "CentreM": [ 0, 8, -6 ] },
-        { "Id": "store", "Name": "store", "VolumeM3": 200, "Cover": 0.7, "CentreM": [ 0, -8, -6 ] },
-        { "Id": "command", "Name": "command room", "VolumeM3": 200, "Cover": 0.5, "CentreM": [ 9, 0, -6 ], "Objective": true }
+        {
+          "Id": "entrance",
+          "Name": "entrance",
+          "VolumeM3": 90,
+          "Cover": 0.1,
+          "CentreM": [
+            -15,
+            0,
+            -2
+          ]
+        },
+        {
+          "Id": "guard-room",
+          "Name": "guard room",
+          "VolumeM3": 120,
+          "Cover": 0.6,
+          "CentreM": [
+            -7,
+            0,
+            -4
+          ]
+        },
+        {
+          "Id": "corridor",
+          "Name": "corridor",
+          "VolumeM3": 100,
+          "Cover": 0.1,
+          "CentreM": [
+            0,
+            0,
+            -6
+          ]
+        },
+        {
+          "Id": "plant",
+          "Name": "power and air plant",
+          "VolumeM3": 250,
+          "Cover": 0.6,
+          "CentreM": [
+            0,
+            8,
+            -6
+          ]
+        },
+        {
+          "Id": "store",
+          "Name": "store",
+          "VolumeM3": 200,
+          "Cover": 0.7,
+          "CentreM": [
+            0,
+            -8,
+            -6
+          ]
+        },
+        {
+          "Id": "command",
+          "Name": "command room",
+          "VolumeM3": 200,
+          "Cover": 0.5,
+          "CentreM": [
+            9,
+            0,
+            -6
+          ],
+          "Objective": true
+        }
       ],
       "Passages": [
-        { "From": "outside", "To": "entrance", "Kind": "Door", "State": "Locked", "AreaM2": 2, "HitPoints": 400 },
-        { "From": "entrance", "To": "guard-room", "Kind": "Door", "State": "Locked", "AreaM2": 2, "HitPoints": 250 },
-        { "From": "guard-room", "To": "corridor", "Kind": "Door", "State": "Closed", "AreaM2": 2, "HitPoints": 150 },
-        { "From": "corridor", "To": "plant", "Kind": "Door", "State": "Closed", "AreaM2": 2, "HitPoints": 150 },
-        { "From": "corridor", "To": "store", "Kind": "Door", "State": "Closed", "AreaM2": 2, "HitPoints": 150 },
-        { "From": "corridor", "To": "command", "Kind": "Door", "State": "Locked", "AreaM2": 2, "HitPoints": 250 },
-        { "From": "outside", "To": "store", "Kind": "Bulkhead", "AreaM2": 3, "HitPoints": 1500 },
-        { "From": "store", "To": "command", "Kind": "Bulkhead", "AreaM2": 3, "HitPoints": 500 }
+        {
+          "From": "outside",
+          "To": "entrance",
+          "Kind": "Door",
+          "State": "Locked",
+          "AreaM2": 2,
+          "HitPoints": 400
+        },
+        {
+          "From": "entrance",
+          "To": "guard-room",
+          "Kind": "Door",
+          "State": "Locked",
+          "AreaM2": 2,
+          "HitPoints": 250
+        },
+        {
+          "From": "guard-room",
+          "To": "corridor",
+          "Kind": "Door",
+          "State": "Closed",
+          "AreaM2": 2,
+          "HitPoints": 150
+        },
+        {
+          "From": "corridor",
+          "To": "plant",
+          "Kind": "Door",
+          "State": "Closed",
+          "AreaM2": 2,
+          "HitPoints": 150
+        },
+        {
+          "From": "corridor",
+          "To": "store",
+          "Kind": "Door",
+          "State": "Closed",
+          "AreaM2": 2,
+          "HitPoints": 150
+        },
+        {
+          "From": "corridor",
+          "To": "command",
+          "Kind": "Door",
+          "State": "Locked",
+          "AreaM2": 2,
+          "HitPoints": 250
+        },
+        {
+          "From": "outside",
+          "To": "store",
+          "Kind": "Bulkhead",
+          "AreaM2": 3,
+          "HitPoints": 1500
+        },
+        {
+          "From": "store",
+          "To": "command",
+          "Kind": "Bulkhead",
+          "AreaM2": 3,
+          "HitPoints": 500
+        }
       ]
     }
   },
@@ -2992,21 +5006,125 @@
       "UniqueID": "hab-block",
       "Name": "Hab block",
       "Rooms": [
-        { "Id": "airlock", "Name": "airlock", "VolumeM3": 50, "Cover": 0.1, "CentreM": [ -16, 0, 1.5 ] },
-        { "Id": "hall", "Name": "hall", "VolumeM3": 800, "Cover": 0.3, "CentreM": [ -6, 0, 1.5 ] },
-        { "Id": "west-rooms", "Name": "west rooms", "VolumeM3": 500, "Cover": 0.6, "CentreM": [ -6, 12, 1.5 ] },
-        { "Id": "east-rooms", "Name": "east rooms", "VolumeM3": 500, "Cover": 0.6, "CentreM": [ 6, 12, 1.5 ] },
-        { "Id": "plant", "Name": "life support", "VolumeM3": 250, "Cover": 0.6, "CentreM": [ 8, 0, 1.5 ], "Objective": true }
+        {
+          "Id": "airlock",
+          "Name": "airlock",
+          "VolumeM3": 50,
+          "Cover": 0.1,
+          "CentreM": [
+            -16,
+            0,
+            1.5
+          ]
+        },
+        {
+          "Id": "hall",
+          "Name": "hall",
+          "VolumeM3": 800,
+          "Cover": 0.3,
+          "CentreM": [
+            -6,
+            0,
+            1.5
+          ]
+        },
+        {
+          "Id": "west-rooms",
+          "Name": "west rooms",
+          "VolumeM3": 500,
+          "Cover": 0.6,
+          "CentreM": [
+            -6,
+            12,
+            1.5
+          ]
+        },
+        {
+          "Id": "east-rooms",
+          "Name": "east rooms",
+          "VolumeM3": 500,
+          "Cover": 0.6,
+          "CentreM": [
+            6,
+            12,
+            1.5
+          ]
+        },
+        {
+          "Id": "plant",
+          "Name": "life support",
+          "VolumeM3": 250,
+          "Cover": 0.6,
+          "CentreM": [
+            8,
+            0,
+            1.5
+          ],
+          "Objective": true
+        }
       ],
       "Passages": [
-        { "From": "outside", "To": "airlock", "Kind": "Door", "State": "Locked", "AreaM2": 2, "HitPoints": 120 },
-        { "From": "airlock", "To": "hall", "Kind": "Door", "State": "Closed", "AreaM2": 2, "HitPoints": 120 },
-        { "From": "hall", "To": "west-rooms", "Kind": "Door", "State": "Open", "AreaM2": 2, "HitPoints": 60 },
-        { "From": "west-rooms", "To": "east-rooms", "Kind": "Door", "State": "Open", "AreaM2": 2, "HitPoints": 60 },
-        { "From": "hall", "To": "plant", "Kind": "Door", "State": "Locked", "AreaM2": 2, "HitPoints": 120 },
-        { "From": "outside", "To": "hall", "Kind": "Bulkhead", "AreaM2": 6, "HitPoints": 180 },
-        { "From": "outside", "To": "east-rooms", "Kind": "Bulkhead", "AreaM2": 6, "HitPoints": 180 },
-        { "From": "east-rooms", "To": "plant", "Kind": "Bulkhead", "AreaM2": 4, "HitPoints": 150 }
+        {
+          "From": "outside",
+          "To": "airlock",
+          "Kind": "Door",
+          "State": "Locked",
+          "AreaM2": 2,
+          "HitPoints": 120
+        },
+        {
+          "From": "airlock",
+          "To": "hall",
+          "Kind": "Door",
+          "State": "Closed",
+          "AreaM2": 2,
+          "HitPoints": 120
+        },
+        {
+          "From": "hall",
+          "To": "west-rooms",
+          "Kind": "Door",
+          "State": "Open",
+          "AreaM2": 2,
+          "HitPoints": 60
+        },
+        {
+          "From": "west-rooms",
+          "To": "east-rooms",
+          "Kind": "Door",
+          "State": "Open",
+          "AreaM2": 2,
+          "HitPoints": 60
+        },
+        {
+          "From": "hall",
+          "To": "plant",
+          "Kind": "Door",
+          "State": "Locked",
+          "AreaM2": 2,
+          "HitPoints": 120
+        },
+        {
+          "From": "outside",
+          "To": "hall",
+          "Kind": "Bulkhead",
+          "AreaM2": 6,
+          "HitPoints": 180
+        },
+        {
+          "From": "outside",
+          "To": "east-rooms",
+          "Kind": "Bulkhead",
+          "AreaM2": 6,
+          "HitPoints": 180
+        },
+        {
+          "From": "east-rooms",
+          "To": "plant",
+          "Kind": "Bulkhead",
+          "AreaM2": 4,
+          "HitPoints": 150
+        }
       ]
     }
   },
@@ -3015,7 +5133,9 @@
     "Payload": {
       "UniqueID": "patrol-boat-squad",
       "Name": "patrol boat squad",
-      "Members": { "patrol-boat": 2 }
+      "Members": {
+        "patrol-boat": 2
+      }
     }
   },
   {
@@ -3023,7 +5143,9 @@
     "Payload": {
       "UniqueID": "gunboat-squad",
       "Name": "gunboat squad",
-      "Members": { "gunboat": 2 }
+      "Members": {
+        "gunboat": 2
+      }
     }
   },
   {
@@ -3031,7 +5153,9 @@
     "Payload": {
       "UniqueID": "landing-ship-squad",
       "Name": "landing ship squad",
-      "Members": { "landing-ship": 2 }
+      "Members": {
+        "landing-ship": 2
+      }
     }
   },
   {
@@ -3039,7 +5163,9 @@
     "Payload": {
       "UniqueID": "hovercraft-squad",
       "Name": "hovercraft squad",
-      "Members": { "hovercraft": 2 }
+      "Members": {
+        "hovercraft": 2
+      }
     }
   },
   {
@@ -3047,7 +5173,9 @@
     "Payload": {
       "UniqueID": "amphibious-squad",
       "Name": "amphibious squad",
-      "Members": { "amphibious-carrier": 2 }
+      "Members": {
+        "amphibious-carrier": 2
+      }
     }
   },
   {
@@ -3055,7 +5183,9 @@
     "Payload": {
       "UniqueID": "rifle-company",
       "Name": "Rifle company",
-      "Groups": { "rifle-section": 4 }
+      "Groups": {
+        "rifle-section": 4
+      }
     }
   },
   {
@@ -3063,7 +5193,10 @@
     "Payload": {
       "UniqueID": "mechanised-company",
       "Name": "Mechanised company",
-      "Groups": { "rifle-section": 4, "troop-carrier-squad": 2 }
+      "Groups": {
+        "rifle-section": 4,
+        "troop-carrier-squad": 2
+      }
     }
   },
   {
@@ -3071,7 +5204,9 @@
     "Payload": {
       "UniqueID": "tank-company",
       "Name": "Tank company",
-      "Groups": { "tank-squad": 4 }
+      "Groups": {
+        "tank-squad": 4
+      }
     }
   },
   {
@@ -3079,7 +5214,11 @@
     "Payload": {
       "UniqueID": "artillery-support",
       "Name": "Artillery support",
-      "Groups": { "self-propelled-battery": 2, "supply-column": 1, "fuel-column": 1 }
+      "Groups": {
+        "self-propelled-battery": 2,
+        "supply-column": 1,
+        "fuel-column": 1
+      }
     }
   },
   {
@@ -3087,7 +5226,10 @@
     "Payload": {
       "UniqueID": "air-defence-battery",
       "Name": "Air defence battery",
-      "Groups": { "anti-air-section": 3, "supply-column": 1 }
+      "Groups": {
+        "anti-air-section": 3,
+        "supply-column": 1
+      }
     }
   },
   {
@@ -3095,7 +5237,10 @@
     "Payload": {
       "UniqueID": "river-flotilla",
       "Name": "River flotilla",
-      "Groups": { "patrol-boat-squad": 2, "gunboat-squad": 1 }
+      "Groups": {
+        "patrol-boat-squad": 2,
+        "gunboat-squad": 1
+      }
     }
   },
   {
@@ -3103,7 +5248,9 @@
     "Payload": {
       "UniqueID": "transport-flotilla",
       "Name": "Transport flotilla",
-      "Groups": { "landing-ship-squad": 2 }
+      "Groups": {
+        "landing-ship-squad": 2
+      }
     }
   },
   {
@@ -3111,8 +5258,14 @@
     "Payload": {
       "UniqueID": "mixed-battalion",
       "Name": "Mixed battalion",
-      "Groups": { "supply-column": 2, "fuel-column": 1 },
-      "Formations": { "rifle-company": 2, "tank-company": 1 }
+      "Groups": {
+        "supply-column": 2,
+        "fuel-column": 1
+      },
+      "Formations": {
+        "rifle-company": 2,
+        "tank-company": 1
+      }
     }
   },
   {
@@ -3125,7 +5278,20 @@
       "NeedsTech": "tech-powered-exoskeleton",
       "StandoffM": 0.03,
       "SeatsTaken": 2,
-      "Layers": [{"Zones": ["Bow", "Dorsal", "Ventral", "Broadside", "Stern"], "Material": "cloth", "ThicknessMm": 1, "GapMm": 29}]
+      "Layers": [
+        {
+          "Zones": [
+            "Bow",
+            "Dorsal",
+            "Ventral",
+            "Broadside",
+            "Stern"
+          ],
+          "Material": "cloth",
+          "ThicknessMm": 1,
+          "GapMm": 29
+        }
+      ]
     }
   },
   {
@@ -3139,7 +5305,20 @@
       "StandoffM": 0.05,
       "Closed": true,
       "SeatsTaken": 3,
-      "Layers": [{"Zones": ["Bow", "Dorsal", "Ventral", "Broadside", "Stern"], "Material": "cloth", "ThicknessMm": 1, "GapMm": 49}]
+      "Layers": [
+        {
+          "Zones": [
+            "Bow",
+            "Dorsal",
+            "Ventral",
+            "Broadside",
+            "Stern"
+          ],
+          "Material": "cloth",
+          "ThicknessMm": 1,
+          "GapMm": 49
+        }
+      ]
     }
   },
   {
@@ -3150,7 +5329,11 @@
       "Kind": "PowerPack",
       "MassKg": 18,
       "HitPoints": 8,
-      "SizeM": [0.34, 0.28, 0.12],
+      "SizeM": [
+        0.34,
+        0.28,
+        0.12
+      ],
       "Material": "aluminium",
       "PowerKw": 3,
       "NeedsTech": "tech-powered-exoskeleton"
@@ -3164,7 +5347,11 @@
       "Kind": "PowerPack",
       "MassKg": 40,
       "HitPoints": 12,
-      "SizeM": [0.42, 0.32, 0.16],
+      "SizeM": [
+        0.42,
+        0.32,
+        0.16
+      ],
       "Material": "aluminium",
       "PowerKw": 8,
       "NeedsTech": "tech-power-armour"
@@ -3178,7 +5365,11 @@
       "Kind": "PowerPack",
       "MassKg": 22,
       "HitPoints": 10,
-      "SizeM": [0.36, 0.28, 0.11],
+      "SizeM": [
+        0.36,
+        0.28,
+        0.11
+      ],
       "Material": "aluminium",
       "PowerKw": 14,
       "NeedsTech": "tech-power-armour",
@@ -3240,8 +5431,18 @@
       "MassKg": 18,
       "NeedsTech": "tech-powered-exoskeleton",
       "Layers": [
-        {"Area": "chest", "Material": "steel", "ThicknessMm": 4, "GapMm": 2},
-        {"Area": "head", "Material": "steel", "ThicknessMm": 3, "GapMm": 2}
+        {
+          "Area": "chest",
+          "Material": "steel",
+          "ThicknessMm": 4,
+          "GapMm": 2
+        },
+        {
+          "Area": "head",
+          "Material": "steel",
+          "ThicknessMm": 3,
+          "GapMm": 2
+        }
       ]
     }
   },
@@ -3255,8 +5456,18 @@
       "MassKg": 35,
       "NeedsTech": "tech-armour-steel",
       "Layers": [
-        {"Area": "chest", "Material": "hard-steel", "ThicknessMm": 8, "GapMm": 2},
-        {"Area": "belly", "Material": "hard-steel", "ThicknessMm": 8, "GapMm": 2}
+        {
+          "Area": "chest",
+          "Material": "hard-steel",
+          "ThicknessMm": 8,
+          "GapMm": 2
+        },
+        {
+          "Area": "belly",
+          "Material": "hard-steel",
+          "ThicknessMm": 8,
+          "GapMm": 2
+        }
       ]
     }
   },
@@ -3270,8 +5481,18 @@
       "MassKg": 50,
       "NeedsTech": "tech-armour-steel",
       "Layers": [
-        {"Area": "arms", "Material": "hard-steel", "ThicknessMm": 4, "GapMm": 2},
-        {"Area": "legs", "Material": "hard-steel", "ThicknessMm": 4, "GapMm": 2}
+        {
+          "Area": "arms",
+          "Material": "hard-steel",
+          "ThicknessMm": 4,
+          "GapMm": 2
+        },
+        {
+          "Area": "legs",
+          "Material": "hard-steel",
+          "ThicknessMm": 4,
+          "GapMm": 2
+        }
       ]
     }
   },
@@ -3285,8 +5506,18 @@
       "MassKg": 20,
       "NeedsTech": "tech-armour-steel",
       "Layers": [
-        {"Area": "head", "Material": "hard-steel", "ThicknessMm": 5, "GapMm": 2},
-        {"Area": "neck", "Material": "hard-steel", "ThicknessMm": 5, "GapMm": 2}
+        {
+          "Area": "head",
+          "Material": "hard-steel",
+          "ThicknessMm": 5,
+          "GapMm": 2
+        },
+        {
+          "Area": "neck",
+          "Material": "hard-steel",
+          "ThicknessMm": 5,
+          "GapMm": 2
+        }
       ]
     }
   },
@@ -3300,8 +5531,18 @@
       "MassKg": 18,
       "NeedsTech": "tech-composite-armour",
       "Layers": [
-        {"Area": "chest", "Material": "carbon-fibre", "ThicknessMm": 20, "GapMm": 2},
-        {"Area": "belly", "Material": "carbon-fibre", "ThicknessMm": 20, "GapMm": 2}
+        {
+          "Area": "chest",
+          "Material": "carbon-fibre",
+          "ThicknessMm": 20,
+          "GapMm": 2
+        },
+        {
+          "Area": "belly",
+          "Material": "carbon-fibre",
+          "ThicknessMm": 20,
+          "GapMm": 2
+        }
       ]
     }
   },
@@ -3315,8 +5556,18 @@
       "MassKg": 26,
       "NeedsTech": "tech-composite-armour",
       "Layers": [
-        {"Area": "arms", "Material": "carbon-fibre", "ThicknessMm": 10, "GapMm": 2},
-        {"Area": "legs", "Material": "carbon-fibre", "ThicknessMm": 10, "GapMm": 2}
+        {
+          "Area": "arms",
+          "Material": "carbon-fibre",
+          "ThicknessMm": 10,
+          "GapMm": 2
+        },
+        {
+          "Area": "legs",
+          "Material": "carbon-fibre",
+          "ThicknessMm": 10,
+          "GapMm": 2
+        }
       ]
     }
   },
@@ -3330,8 +5581,18 @@
       "MassKg": 10,
       "NeedsTech": "tech-composite-armour",
       "Layers": [
-        {"Area": "head", "Material": "carbon-fibre", "ThicknessMm": 12, "GapMm": 2},
-        {"Area": "neck", "Material": "carbon-fibre", "ThicknessMm": 12, "GapMm": 2}
+        {
+          "Area": "head",
+          "Material": "carbon-fibre",
+          "ThicknessMm": 12,
+          "GapMm": 2
+        },
+        {
+          "Area": "neck",
+          "Material": "carbon-fibre",
+          "ThicknessMm": 12,
+          "GapMm": 2
+        }
       ]
     }
   },
@@ -3345,10 +5606,30 @@
       "MassKg": 35,
       "NeedsTech": "tech-ceramic-armour",
       "Layers": [
-        {"Area": "chest", "Material": "ceramic", "ThicknessMm": 14, "GapMm": 2},
-        {"Area": "chest", "Material": "aramid", "ThicknessMm": 6, "GapMm": 2},
-        {"Area": "belly", "Material": "ceramic", "ThicknessMm": 14, "GapMm": 2},
-        {"Area": "belly", "Material": "aramid", "ThicknessMm": 6, "GapMm": 2}
+        {
+          "Area": "chest",
+          "Material": "ceramic",
+          "ThicknessMm": 14,
+          "GapMm": 2
+        },
+        {
+          "Area": "chest",
+          "Material": "aramid",
+          "ThicknessMm": 6,
+          "GapMm": 2
+        },
+        {
+          "Area": "belly",
+          "Material": "ceramic",
+          "ThicknessMm": 14,
+          "GapMm": 2
+        },
+        {
+          "Area": "belly",
+          "Material": "aramid",
+          "ThicknessMm": 6,
+          "GapMm": 2
+        }
       ]
     }
   },
@@ -3362,10 +5643,30 @@
       "MassKg": 53,
       "NeedsTech": "tech-ceramic-armour",
       "Layers": [
-        {"Area": "arms", "Material": "ceramic", "ThicknessMm": 7, "GapMm": 2},
-        {"Area": "arms", "Material": "aramid", "ThicknessMm": 4, "GapMm": 2},
-        {"Area": "legs", "Material": "ceramic", "ThicknessMm": 7, "GapMm": 2},
-        {"Area": "legs", "Material": "aramid", "ThicknessMm": 4, "GapMm": 2}
+        {
+          "Area": "arms",
+          "Material": "ceramic",
+          "ThicknessMm": 7,
+          "GapMm": 2
+        },
+        {
+          "Area": "arms",
+          "Material": "aramid",
+          "ThicknessMm": 4,
+          "GapMm": 2
+        },
+        {
+          "Area": "legs",
+          "Material": "ceramic",
+          "ThicknessMm": 7,
+          "GapMm": 2
+        },
+        {
+          "Area": "legs",
+          "Material": "aramid",
+          "ThicknessMm": 4,
+          "GapMm": 2
+        }
       ]
     }
   },
@@ -3379,10 +5680,30 @@
       "MassKg": 21,
       "NeedsTech": "tech-ceramic-armour",
       "Layers": [
-        {"Area": "head", "Material": "ceramic", "ThicknessMm": 9, "GapMm": 2},
-        {"Area": "head", "Material": "aramid", "ThicknessMm": 5, "GapMm": 2},
-        {"Area": "neck", "Material": "ceramic", "ThicknessMm": 9, "GapMm": 2},
-        {"Area": "neck", "Material": "aramid", "ThicknessMm": 5, "GapMm": 2}
+        {
+          "Area": "head",
+          "Material": "ceramic",
+          "ThicknessMm": 9,
+          "GapMm": 2
+        },
+        {
+          "Area": "head",
+          "Material": "aramid",
+          "ThicknessMm": 5,
+          "GapMm": 2
+        },
+        {
+          "Area": "neck",
+          "Material": "ceramic",
+          "ThicknessMm": 9,
+          "GapMm": 2
+        },
+        {
+          "Area": "neck",
+          "Material": "aramid",
+          "ThicknessMm": 5,
+          "GapMm": 2
+        }
       ]
     }
   },
@@ -3427,7 +5748,17 @@
       "UniqueID": "light-exoskeleton",
       "Name": "Basic Light Exoskeleton",
       "Species": "species-human",
-      "Components": ["exoskeleton-frame", "suit-battery", "light-servos", "exoskeleton-plates", "light-machine-gun", "light-machine-gun-belts", "light-machine-gun-belts", "field-glasses", "smoke-grenades"]
+      "Components": [
+        "exoskeleton-frame",
+        "suit-battery",
+        "light-servos",
+        "exoskeleton-plates",
+        "light-machine-gun",
+        "light-machine-gun-belts",
+        "light-machine-gun-belts",
+        "field-glasses",
+        "smoke-grenades"
+      ]
     }
   },
   {
@@ -3436,7 +5767,21 @@
       "UniqueID": "sealed-power-armour",
       "Name": "Basic Sealed Power Armour",
       "Species": "species-human",
-      "Components": ["armour-frame", "suit-heavy-battery", "heavy-servos", "steel-torso-shell", "steel-limbs-shell", "steel-helmet-shell", "suit-life-support", "light-weapon-mount", "coaxial-machine-gun", "machine-gun-belts", "rifle", "rifle-magazines", "smoke-grenades"]
+      "Components": [
+        "armour-frame",
+        "suit-heavy-battery",
+        "heavy-servos",
+        "steel-torso-shell",
+        "steel-limbs-shell",
+        "steel-helmet-shell",
+        "suit-life-support",
+        "light-weapon-mount",
+        "coaxial-machine-gun",
+        "machine-gun-belts",
+        "rifle",
+        "rifle-magazines",
+        "smoke-grenades"
+      ]
     }
   },
   {
@@ -3444,7 +5789,9 @@
     "Payload": {
       "UniqueID": "exoskeleton-squad",
       "Name": "exoskeleton squad",
-      "Members": {"light-exoskeleton": 6}
+      "Members": {
+        "light-exoskeleton": 6
+      }
     }
   },
   {
@@ -3452,7 +5799,64 @@
     "Payload": {
       "UniqueID": "power-armour-squad",
       "Name": "power armour squad",
-      "Members": {"sealed-power-armour": 4}
+      "Members": {
+        "sealed-power-armour": 4
+      }
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "spice-harvester-rig",
+      "Name": "Spice Harvester Rig",
+      "NeedsTech": "tech-spice-harvesting",
+      "Kind": "Equipment",
+      "MassKg": 4500,
+      "HitPoints": 40,
+      "SizeM": [
+        4,
+        3,
+        2.2
+      ],
+      "Material": "steel"
+    }
+  },
+  {
+    "Type": "GroundDesign",
+    "Payload": {
+      "UniqueID": "spice-harvester",
+      "Name": "Spice Harvester Crawler",
+      "Components": [
+        "truck-engine",
+        "small-fuel-tank",
+        "truck-axle",
+        "truck-axle",
+        "crewman",
+        "crewman",
+        "spice-harvester-rig"
+      ],
+      "CustomHull": {
+        "Spec": {
+          "Engine": "Front",
+          "Material": "steel",
+          "FrontMm": 6,
+          "SidesMm": 6,
+          "RearMm": 6,
+          "RoofMm": 6,
+          "BellyMm": 8,
+          "FrontSlopeDeg": 15
+        }
+      }
+    }
+  },
+  {
+    "Type": "GroundGroup",
+    "Payload": {
+      "UniqueID": "spice-harvester-crew",
+      "Name": "spice harvester crew",
+      "Members": {
+        "spice-harvester": 1
+      }
     }
   }
 ]
