@@ -236,6 +236,23 @@ internal sealed class InteriorLayout
     /// </summary>
     public Vector2 FromMetres(double xM, double yM) => _floorCorner + (new Vector2((float)xM, -(float)yM) - _floorMin) * _floorScale;
 
+    /// <summary>A curved line of the saved layout (a road's or a river's middle, colony frame) in this picture, with its half width there, at least 1.5 to show.</summary>
+    public (Vector2[] Line, float Half) LineFromMetres(IEnumerable<ColonyPointView> points, double halfWidthM)
+        => (points.Select(p => FromMetres(p.X, p.Y)).ToArray(), MathF.Max(1.5f, (float)halfWidthM * _floorScale));
+
+    /// <summary>Whether a point of the picture is within <paramref name="half"/> of a polyline.</summary>
+    public static bool Near(Vector2 p, Vector2[] line, float half)
+    {
+        for (int i = 1; i < line.Length; i++)
+        {
+            Vector2 a = line[i - 1], ab = line[i] - a;
+            float t = ab.LengthSquared() < 1e-9f ? 0 : Math.Clamp(Vector2.Dot(p - a, ab) / ab.LengthSquared(), 0, 1);
+            if (Vector2.DistanceSquared(p, a + ab * t) <= half * half)
+                return true;
+        }
+        return line.Length == 1 && Vector2.DistanceSquared(p, line[0]) <= half * half;
+    }
+
     RoomShape[] Floors()
     {
         var (view, origin, size) = (_view, _origin, _size);
