@@ -242,7 +242,9 @@ public class ColonyLayoutRoadTests
     public void Previews()
     {
         var colony = ColonyLayoutBuilder.Build(Instances, _game.StartingGameData);
-        Draw(ColonyLayoutBuilder.Build(Made(InstallOrder.Take(3), 2), _game.StartingGameData), "item64-v2-colony-small.png");
+        var spaceport = colony.Lots.Single(l => l.Kind == "spaceport").Design;
+        var small = InstallOrder.Where(d => d == spaceport).Concat(InstallOrder.Where(d => d != spaceport && !ColonyLayoutBuilder.IsShipyard(d)).Take(2));
+        Draw(ColonyLayoutBuilder.Build(Made(small, 2), _game.StartingGameData), "item64-v2-colony-small.png");
         Draw(colony, "item64-v2-colony-medium.png");
         Draw(ColonyLayoutBuilder.Build(Made(InstallOrder, 30), _game.StartingGameData), "item64-v2-colony-large.png");
         Draw(ColonyLayoutBuilder.Build(Instances, _game.StartingGameData, new ColonyRiver(0.1 * colony.LengthM, 30)), "item64-v2-colony-river.png");
