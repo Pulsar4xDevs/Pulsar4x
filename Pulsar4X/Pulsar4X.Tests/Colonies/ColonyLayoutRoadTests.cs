@@ -126,39 +126,97 @@ public class ColonyLayoutRoadTests
     public void ARiver_IsCrossedOnBridges_AndKeptFreeOfLots()
     {
         var plain = ColonyLayoutBuilder.Build(Instances, _game.StartingGameData);
-        foreach (double share in new[] { 0.0, 0.3, 0.5 })
+        foreach (double share in new[] { -0.3, 0.0, 0.2 })
         {
             var layout = ColonyLayoutBuilder.Build(Instances, _game.StartingGameData, new ColonyRiver(share * plain.LengthM, 25));
             Assert.That(layout.RiverM, Is.Not.Null);
-            Assert.That(layout.RoadsOrEmpty.Count(r => r.Bridge), Is.GreaterThan(0), $"at {share:P0}: the streets cross the river");
+            var river = layout.RiverM!.Value;
+            Assert.That(layout.RoadsOrEmpty.Count(r => r.Bridge), Is.GreaterThan(0), $"at {share:P0}: the roads cross the river");
+            Assert.That(layout.Lots.Any(l => l.RectM.MaxX < river.MinX) && layout.Lots.Any(l => l.RectM.MinX > river.MaxX),
+                Is.True, $"at {share:P0}: lots on both banks");
             AssertRoadsSound(layout, $"river at {share:P0}");
         }
     }
 
     [Test]
-    public void Layout_IsTheSameEveryTime_AndShiftsLotsAcrossTheirShelf()
+    public void Layout_IsTheSameEveryTime_AndAnchoredOnTheSpaceport()
     {
         var layout = ColonyLayoutBuilder.Build(Instances, _game.StartingGameData);
         var again = ColonyLayoutBuilder.Build(Instances, _game.StartingGameData);
         Assert.That(again.Lots.Select(l => l.RectM), Is.EqualTo(layout.Lots.Select(l => l.RectM)));
         Assert.That(again.RoadsOrEmpty, Is.EqualTo(layout.RoadsOrEmpty));
-        Assert.That(layout.Lots.Select(l => Math.Round(l.RectM.MinY, 6)).Distinct().Count(),
-            Is.GreaterThan(layout.Lots.GroupBy(l => l.RectM.MinY < 0).Count()), "lots do not all stand on a line");
+        var spaceport = layout.Lots.Single(l => l.Kind == "spaceport");
+        Assert.That((spaceport.RectM.Centre.X, spaceport.RectM.Centre.Y), Is.EqualTo((0.0, 0.0)), "the spaceport stands at the origin");
+    }
+
+    /// <summary>
+    /// Would fail on shelves, rows or a packed block: the lot centres spread over many distinct rows and columns, lots stand on
+    /// every side of the spaceport, and the lots fill well under half of their bounding box.
+    /// </summary>
+    [Test]
+    public void Layout_IsNotAGrid_NorAPackedBlock()
+    {
+        foreach (var (layout, of) in new[] { (ColonyLayoutBuilder.Build(Instances, _game.StartingGameData), "the colony"),
+                     (ColonyLayoutBuilder.Build(Made(Designs, 30), _game.StartingGameData), "a large colony") })
+        {
+            var lots = layout.Lots;
+            int Bands(Func<ColonyLot, double> at)
+            {
+                var values = lots.Select(at).OrderBy(v => v).ToList();
+                int bands = 1;
+                for (int i = 1; i < values.Count; i++)
+                    if (values[i] - values[i - 1] > layout.RoadM)
+                        bands++;
+                return bands;
+            }
+            TestContext.Out.WriteLine($"{of}: {lots.Count} lots, {Bands(l => l.RectM.Centre.Y)} rows, {Bands(l => l.RectM.Centre.X)} columns");
+            Assert.That(Bands(l => l.RectM.Centre.Y), Is.GreaterThan(lots.Count / 2), $"{of}: lot centres do not line up in rows");
+            Assert.That(Bands(l => l.RectM.Centre.X), Is.GreaterThan(lots.Count / 2), $"{of}: lot centres do not line up in columns");
+            int quadrants = lots.Skip(1).Select(l => (l.RectM.Centre.X > 0, l.RectM.Centre.Y > 0)).Distinct().Count();
+            Assert.That(quadrants, Is.EqualTo(4), $"{of}: the colony grows out on every side of the spaceport");
+            var box = lots.Select(l => l.RectM).Aggregate((a, b) => a.Union(b));
+            double fill = lots.Sum(l => l.RectM.Area) / box.Area;
+            TestContext.Out.WriteLine($"{of}: lots fill {fill:P0} of their box");
+            Assert.That(fill, Is.LessThan(0.5), $"{of}: the lots are not a packed block");
+        }
+    }
+
+    /// <summary>The designs as the colony has them, in the order they were installed.</summary>
+    List<ComponentDesign> InstallOrder => Instances.ComponentsByDesign.Where(kv => kv.Value.Count > 0).Select(kv => kv.Value[0].Design).ToList();
+
+    [Test]
+    public void MoreOfTheLastDesign_LeavesTheOtherLotsInTheirPlaces()
+    {
+        var before = ColonyLayoutBuilder.Build(Instances, _game.StartingGameData);
+        var counts = Instances.ComponentsByDesign.Where(kv => kv.Value.Count > 0).ToDictionary(kv => kv.Key, kv => kv.Value.Count);
+        var last = InstallOrder[^1];
+        var after = ColonyLayoutBuilder.Build(Made(InstallOrder, d => counts[d.UniqueID] + (d == last ? 1 : 0)), _game.StartingGameData);
+        foreach (var lot in before.Lots.Where(l => l.Design != last))
+            Assert.That(after.Lots.Single(l => l.Design == lot.Design).RectM, Is.EqualTo(lot.RectM), lot.Design.Name);
     }
 
     [Test]
-    public void MoreOfADesign_LeavesTheOtherLotsInTheirPlaces()
+    public void ANewDesign_LeavesEveryLotAndRoadInItsPlace()
     {
-        // The last lot laid out is the narrowest; one more of it keeps it the narrowest, so the lots before it keep their places.
-        var before = ColonyLayoutBuilder.Build(Instances, _game.StartingGameData);
-        var designs = Designs;
-        var last = before.Lots[^1].Design;
+        // Each design but the spaceport in turn plays the newcomer: the colony without it, then with it installed last.
+        var all = InstallOrder;
         var counts = Instances.ComponentsByDesign.Where(kv => kv.Value.Count > 0).ToDictionary(kv => kv.Key, kv => kv.Value.Count);
-        var after = ColonyLayoutBuilder.Build(Made(designs, d => counts[d.UniqueID] + (d == last ? 1 : 0)), _game.StartingGameData);
-        Assume.That(after.Lots[^1].Design, Is.SameAs(last));
-        Assume.That((after.LengthM, after.WidthM), Is.EqualTo((before.LengthM, before.WidthM)));
-        for (int i = 0; i < before.Lots.Count - 1; i++)
-            Assert.That(after.Lots[i].RectM, Is.EqualTo(before.Lots[i].RectM), before.Lots[i].Design.Name);
+        int newcomers = 0;
+        foreach (var newcomer in all)
+        {
+            var without = all.Where(d => d != newcomer).ToList();
+            var before = ColonyLayoutBuilder.Build(Made(without, d => counts[d.UniqueID]), _game.StartingGameData);
+            if (before.Lots[0].Kind != "spaceport")
+                continue;
+            var after = ColonyLayoutBuilder.Build(Made(without.Append(newcomer), d => counts[d.UniqueID]), _game.StartingGameData);
+            foreach (var lot in before.Lots)
+                Assert.That(after.Lots.Single(l => l.Design == lot.Design).RectM, Is.EqualTo(lot.RectM), $"{lot.Design.Name} moved when {newcomer.Name} was added");
+            foreach (var road in before.RoadsOrEmpty)
+                Assert.That(after.RoadsOrEmpty, Does.Contain(road), $"a road moved when {newcomer.Name} was added");
+            AssertRoadsSound(after, $"with {newcomer.Name} added");
+            newcomers++;
+        }
+        Assert.That(newcomers, Is.GreaterThanOrEqualTo(5));
     }
 
     [Test]
@@ -178,18 +236,16 @@ public class ColonyLayoutRoadTests
 
     // ----- pictures -----
 
-    static readonly string Shots = "/workspace/pulsar4x-team/scratch/burn-20261231/screenshots";
+    static readonly string Shots = "/tmp";
 
     [Test, Explicit("Writes preview pictures")]
     public void Previews()
     {
-        Directory.CreateDirectory(Shots);
-        var designs = Designs;
         var colony = ColonyLayoutBuilder.Build(Instances, _game.StartingGameData);
-        Draw(ColonyLayoutBuilder.Build(Made(designs.Take(3), 2), _game.StartingGameData), "item64-colony-small.png");
-        Draw(colony, "item64-colony-medium.png");
-        Draw(ColonyLayoutBuilder.Build(Made(designs, 30), _game.StartingGameData), "item64-colony-large.png");
-        Draw(ColonyLayoutBuilder.Build(Instances, _game.StartingGameData, new ColonyRiver(0.4 * colony.LengthM, 30)), "item64-colony-river.png");
+        Draw(ColonyLayoutBuilder.Build(Made(InstallOrder.Take(3), 2), _game.StartingGameData), "item64-v2-colony-small.png");
+        Draw(colony, "item64-v2-colony-medium.png");
+        Draw(ColonyLayoutBuilder.Build(Made(InstallOrder, 30), _game.StartingGameData), "item64-v2-colony-large.png");
+        Draw(ColonyLayoutBuilder.Build(Instances, _game.StartingGameData, new ColonyRiver(0.1 * colony.LengthM, 30)), "item64-v2-colony-river.png");
     }
 
     static void Draw(ColonyLayout layout, string name)
