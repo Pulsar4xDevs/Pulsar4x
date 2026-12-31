@@ -83,6 +83,10 @@ public class ShipEdit
     public float? ComponentHealth;
     public int? OwnerFactionId;
     public string? Name;
+    /// <summary>Cargo, fuel or ordnance id → units aboard after the edit (as many as fit). Ids the owner does not know are skipped.</summary>
+    public Dictionary<string, long>? CargoUnits;
+    /// <summary>A fleet of the (new) owner to put the ship in.</summary>
+    public int? FleetId;
     public ShipPlacement? MoveTo;
 }
 
@@ -408,6 +412,35 @@ public class SpaceMasterEditShipOrder : EntityAction
             nameDB.SetName(ship.FactionOwnerID, _edit.Name);
             nameDB.SetDefaultName(_edit.Name);
             done.Add($"name {_edit.Name}");
+        }
+
+        if (_edit.CargoUnits != null
+            && ship.TryGetDataBlob<CargoStorageDB>(out var hold)
+            && game.Factions[ship.FactionOwnerID].TryGetDataBlob<FactionInfoDB>(out var holder))
+        {
+            foreach (var (id, units) in _edit.CargoUnits)
+            {
+                var item = holder.Data.CargoGoods.GetAny(id) ?? holder.Data.LockedCargoGoods.GetAny(id);
+                if (item == null)
+                    continue;
+                long aboard = hold.GetUnitsStored(item, false);
+                long want = Math.Max(0, units);
+                if (want > aboard)
+                    hold.AddCargoByUnit(item, want - aboard);
+                else if (want < aboard)
+                    hold.RemoveCargoByUnit(item, aboard - want);
+                done.Add($"{item.Name} {hold.GetUnitsStored(item, false)}");
+            }
+            CargoTransferProcessor.UpdateMassFuelAndDeltaV(ship);
+        }
+
+        if (_edit.FleetId is { } fleetId && game.GlobalManager.TryGetGlobalEntityById(fleetId, out var newFleet) && newFleet.HasDataBlob<FleetDB>())
+        {
+            if (game.Factions[ship.FactionOwnerID].TryGetDataBlob<FleetDB>(out var navy)
+                && navy.TryGetChild<FleetDB>(ship) is { OwningEntity: { } oldFleet } && oldFleet != newFleet)
+                game.OrderHandler.HandleOrder(FleetOrder.UnassignShip(ship.FactionOwnerID, oldFleet, ship));
+            if (game.OrderHandler.HandleOrder(FleetOrder.AssignShip(ship.FactionOwnerID, newFleet, ship)))
+                done.Add($"fleet {newFleet.GetDefaultName()}");
         }
 
         if (_edit.MoveTo != null)

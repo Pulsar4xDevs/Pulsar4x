@@ -184,6 +184,26 @@ public class SpaceMasterShipsTests : SalvageTestBase
     }
 
     [Test]
+    public void Edit_SetsCargoAndFleet()
+    {
+        var ship = Spawn(ShipPlacement.Circular(_earth, 800_000));
+        var cargo = ship.GetDataBlob<CargoStorageDB>();
+        var good = _info.Data.CargoGoods.GetAll().Values.First(g => g.VolumePerUnit > 0 && cargo.Accepts(g) && cargo.GetFreeVolume(g) > 10 * g.VolumePerUnit);
+        var fleet = Pulsar4X.Fleets.FleetFactory.Create(_sol, _faction.Id, "SM Fleet");
+
+        Assert.That(SpaceMasterShips.Edit(_game, SmToken, ship, new ShipEdit
+        {
+            CargoUnits = new Dictionary<string, long> { [good.UniqueID] = 5 },
+            FleetId = fleet.Id,
+        }), Is.True);
+        Assert.That(cargo.GetUnitsStored(good, false), Is.EqualTo(5));
+        Assert.That(fleet.GetDataBlob<Pulsar4X.Fleets.FleetDB>().Children, Does.Contain(ship));
+
+        Assert.That(SpaceMasterShips.Edit(_game, SmToken, ship, new ShipEdit { CargoUnits = new Dictionary<string, long> { [good.UniqueID] = 2 } }), Is.True);
+        Assert.That(cargo.GetUnitsStored(good, false), Is.EqualTo(2));
+    }
+
+    [Test]
     public void Edit_SetVelocity_GivesTheNewOrbit()
     {
         var ship = Spawn(ShipPlacement.Circular(_earth, 800_000));
