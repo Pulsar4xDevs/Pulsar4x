@@ -227,6 +227,15 @@ internal sealed class InteriorLayout
         return best;
     }
 
+    Vector2 _floorCorner, _floorMin;
+    float _floorScale = 1;
+
+    /// <summary>
+    /// A place of the colony layout, east and north in metres, where the rooms' centres put it in this picture (Y down). Rooms are drawn at
+    /// their own sizes about those centres, so a road or bridge of the layout lands between them as it does in the Layout tab only roughly.
+    /// </summary>
+    public Vector2 FromMetres(double xM, double yM) => _floorCorner + (new Vector2((float)xM, -(float)yM) - _floorMin) * _floorScale;
+
     RoomShape[] Floors()
     {
         var (view, origin, size) = (_view, _origin, _size);
@@ -250,6 +259,7 @@ internal sealed class InteriorLayout
         (min, max) = Bounds(least);
         float scale = MathF.Max(0.1f, MathF.Min((size.X - OutsideMargin - Margin) / (max.X - min.X), (size.Y - 2 * Margin) / (max.Y - min.Y)));
         var corner = origin + new Vector2(OutsideMargin + (size.X - OutsideMargin - Margin - (max.X - min.X) * scale) / 2, (size.Y - (max.Y - min.Y) * scale) / 2);
+        (_floorCorner, _floorMin, _floorScale) = (corner, min, scale);
         return middles.Select((m, i) => new RoomShape(corner + (m - min) * scale, Half(i, least) * scale, round && i == largest)).ToArray();
     }
 

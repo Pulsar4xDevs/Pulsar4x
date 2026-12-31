@@ -397,6 +397,16 @@ internal sealed partial class InteriorScene3D
             InteriorAir.Poisonous => new(0.50f, 0.44f, 0.22f), _ => new(0.48f, 0.29f, 0.17f),
         };
         var colours = new Vector3[width * height];
+        // The colony layout's river, roads and bridges, put where the rooms' centres put the layout, at least 3 wide to show.
+        (Vector2 Min, Vector2 Max, bool Bridge) InPicture(ColonyRoadView r)
+        {
+            Vector2 a = _layout.FromMetres(r.MinX, r.MinY), b = _layout.FromMetres(r.MaxX, r.MaxY);
+            Vector2 min = Vector2.Min(a, b), max = Vector2.Max(a, b), grow = Vector2.Max(Vector2.Zero, new Vector2(3) - (max - min)) / 2;
+            return (min - grow, max + grow, r.Bridge);
+        }
+        var roads = _view.Roads.Select(InPicture).ToList();
+        var river = _view.River is { } w ? InPicture(w) : ((Vector2 Min, Vector2 Max, bool Bridge)?)null;
+        static bool Within(Vector2 p, (Vector2 Min, Vector2 Max, bool Bridge) r) => p.X >= r.Min.X && p.X <= r.Max.X && p.Y >= r.Min.Y && p.Y <= r.Max.Y;
         Parallel.For(0, height, y =>
         {
             for (int x = 0; x < width; x++)
@@ -432,6 +442,15 @@ internal sealed partial class InteriorScene3D
                         if (off < 1.15f)
                             colour *= off < 1 ? 0.82f + 0.25f * Vector2.Dot(p - hole, new Vector2(0.7f, 0.7f)) / radius : 1.12f;
                     }
+                if (nearest >= 6.5f)
+                {
+                    var plan = new Vector2(p.X, _relief.WidthM - p.Y);
+                    if (river is { } water && Within(plan, water))
+                        colour = new Vector3(0.20f, 0.40f, 0.57f) * (0.95f + 0.1f * grain);
+                    foreach (var road in roads)
+                        if (Within(plan, road))
+                            colour = road.Bridge ? new Vector3(0.80f, 0.78f, 0.72f) : new Vector3(0.42f, 0.40f, 0.36f) * (0.95f + 0.1f * grain);
+                }
                 colours[y * width + x] = Vector3.Clamp(colour, Vector3.Zero, Vector3.One);
             }
         });

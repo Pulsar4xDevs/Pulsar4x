@@ -22,6 +22,9 @@ public readonly record struct RoomAir(double OxygenKPa, double InertKPa, double 
     public static RoomAir operator *(RoomAir a, double s) => new(a.OxygenKPa * s, a.InertKPa * s, a.PoisonKPa * s, a.Smoke * s, a.VolatileKPa * s);
 }
 
+/// <summary>A piece of a colony's road, or its river, top-down in metres in the colony layout's frame; <see cref="Bridge"/> where the road crosses the river.</summary>
+public sealed record InteriorRoad(double MinX, double MinY, double MaxX, double MaxY, bool Bridge);
+
 /// <summary>One room of a building, one lot of a colony's facilities, or one component of a ship that people can go into.</summary>
 /// <param name="Id">Its place in <see cref="InteriorMap.Rooms"/>.</param>
 /// <param name="CentreM">In a ship, in the ship's own frame; of a facility, where it stands in the <see cref="Pulsar4X.Colonies.Layout.ColonyLayout"/>.</param>
@@ -70,6 +73,12 @@ public sealed record InteriorMap(IReadOnlyList<InteriorRoom> Rooms, IReadOnlyLis
 {
     /// <summary>Stands for a room wherever a room is named.</summary>
     public const int Outside = -1;
+
+    /// <summary>A colony's roads and bridges, as its colony layout has them, in the frame of the rooms' centres; empty for a ship or a building of the data.</summary>
+    public IReadOnlyList<InteriorRoad> Roads { get; init; } = Array.Empty<InteriorRoad>();
+
+    /// <summary>The river through the colony, as its colony layout has it, or null.</summary>
+    public InteriorRoad? River { get; init; }
 
     /// <summary>The doors and walls round a room, or those of the hull or outer wall.</summary>
     public IEnumerable<InteriorPassage> Around(int room) => Passages.Where(p => p.RoomA == room || p.RoomB == room);
