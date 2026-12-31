@@ -108,6 +108,42 @@ public class ColonyLayoutAssaultTests
     }
 
     [Test]
+    public void WithASavedLayout_OnlyBuiltPlotsAreRooms_TurnedAsSaved_EachWithAnEntranceByTheRoads()
+    {
+        var game = Load(_start);
+        var rules = game.GroundCombat.Rules.Interior!;
+        foreach (var (name, air) in new[] { ("Earth HQ", Earth), ("Ceres Depot", Vacuum) })
+        {
+            var colony = Colony(game, name);
+            var saved = ColonyLayouts.Ensure(colony)!;
+            // Ground that is held, claimed or left over has no room, even with a footprint left on it.
+            var some = saved.Plots.First(p => p.Status == PlotStatus.Built);
+            foreach (var status in new[] { PlotStatus.Reserved, PlotStatus.Queued, PlotStatus.Freed })
+                saved.Plots.Add(new ColonyPlot { Id = "test-" + status, Status = status, InstallationId = some.InstallationId, Role = some.Role, Envelope = some.Envelope, Footprint = some.Footprint });
+            var built = saved.Plots.Where(p => p.Status == PlotStatus.Built).ToDictionary(p => p.Id);
+
+            var map = InteriorMaps.OfColony(colony, air);
+            Assert.That(map.Problem(), Is.Null, name);
+            Assert.That(map.Rooms, Has.Count.EqualTo(Math.Min(built.Count, rules.ColonyMostRooms)), name);
+            Assert.That(map.Rooms.Select(r => r.PlotId), Is.Unique, name);
+            Assert.That(map.Rooms.All(r => built.ContainsKey(r.PlotId)), Is.True, $"{name}: only built plots");
+            Assert.That(map.Rooms.Any(r => Math.Abs(Math.Sin(2 * r.HeadingRad)) > 1e-3), Is.True, $"{name}: some are turned off the axes");
+            foreach (var room in map.Rooms)
+            {
+                var at = built[room.PlotId].Footprint!.Value;
+                Assert.That((room.CentreM.X, room.CentreM.Y, room.LengthM, room.WidthM, room.HeadingRad), Is.EqualTo((at.Centre.X, at.Centre.Y, at.Length, at.Width, at.HeadingRad)), $"{name}: {room.Name}");
+                var ways = map.Around(room.Id).Where(p => p.LeadsOutside).ToList();
+                Assert.That(ways, Has.Count.EqualTo(1), $"{name}: {room.Name} has its entrance");
+                Assert.That(at.Expanded(1e-6).Contains(new Ships.Layout.Vec2(ways[0].AtM.X, ways[0].AtM.Y)), Is.True, $"{name}: the entrance is in its wall");
+                Assert.That(ways[0].State, Is.EqualTo(room.Objective || air == Vacuum ? PassageState.Locked : PassageState.Closed), $"{name}: airlocks where there is no air");
+            }
+            Assert.That(map.Ways.Select(w => (w.Id, w.PointsM.Count, w.Bridges.Count)), Is.EqualTo(saved.Roads.Select(r => (r.Id, r.Points.Count, r.Bridges.Count))), $"{name}: the saved roads");
+            Assert.That(map.Roads, Is.Empty, $"{name}: no straight pieces of the old layout");
+            Assert.That(JsonConvert.SerializeObject(InteriorMaps.OfColony(colony, air)), Is.EqualTo(JsonConvert.SerializeObject(map)), "the same every time");
+        }
+    }
+
+    [Test]
     public void AttackersComeInFromTheEdge_AndWhatIsBuiltIn_HasNoWayOut()
     {
         var game = Load(_start);

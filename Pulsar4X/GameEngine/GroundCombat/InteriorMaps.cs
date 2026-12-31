@@ -125,6 +125,8 @@ public static class InteriorMaps
         var rules = game.GroundCombat.Rules.Interior!;
         if (!HasLayout(colony))
             return Of(ColonyAssaults.StructureOf(colony), outside, rules);
+        if (colony.TryGetDataBlob<ColonyLayoutDB>(out var saved) && saved.Plots.Any(p => p.Status == PlotStatus.Built && p.Footprint != null))
+            return OfSaved(colony, saved, outside, rules);
 
         var layout = ColonyLayoutBuilder.Build(colony.Need<ComponentInstancesDB>(), game.StartingGameData);
         var sites = layout.Lots.Select(l => new Site(new Rect2d(l.RectM.MinX, l.RectM.MinY, l.RectM.Length, l.RectM.Width), l, 1,
@@ -167,6 +169,75 @@ public static class InteriorMaps
         // The colony's roads and bridges go with the rooms, from the same layout. Rivers are the saved terrain's now (slice 6), not a synthetic band.
         var roads = layout.RoadsOrEmpty.Select(r => new InteriorRoad(r.RectM.MinX, r.RectM.MinY, r.RectM.MaxX, r.RectM.MaxY, r.Bridge)).ToList();
         return Checked(new InteriorMap(rooms, passages, outside) { Roads = roads }, ColonyLayoutId);
+    }
+
+    /// <summary>
+    /// A colony from its saved layout: a room for each built plot only, its footprint as saved (turned, inside its plot); reserved, queued and
+    /// freed ground has no room, door or objective. Each room's entrance is the middle of the side of its footprint nearest to a road, so
+    /// every room is reached by the road network, which is the outside. Where people can breathe outside these are doors, shut, and where
+    /// they cannot, locked airlocks; the objectives' are locked either way. With more built plots than <see cref="GroundInteriorRulesBlueprint.ColonyMostRooms"/>,
+    /// the key facilities and then the largest are the rooms.
+    /// </summary>
+    static InteriorMap OfSaved(Entity colony, ColonyLayoutDB saved, RoomAir outside, GroundInteriorRulesBlueprint rules)
+    {
+        var data = colony.Manager!.Game.StartingGameData;
+        var parts = colony.Need<ComponentInstancesDB>().AllComponents;
+        var built = saved.Plots.Where(p => p.Status == PlotStatus.Built && p.Footprint != null && p.InstallationId != null && parts.ContainsKey(p.InstallationId))
+            .Select(p =>
+            {
+                var part = parts[p.InstallationId!];
+                var kind = FacilityFootprints.KindOf(part.Design, FacilityFootprints.ShapeOf(part.Design, data));
+                return (Plot: p, Part: part, Kind: kind, At: p.Footprint!.Value, Key: _keyKinds.Contains(kind));
+            })
+            .OrderByDescending(s => s.Key).ThenByDescending(s => s.At.Area).ThenBy(s => s.Plot.Id, StringComparer.Ordinal)
+            .Take(Math.Max(1, rules.ColonyMostRooms))
+            .OrderBy(s => s.Plot.Id, StringComparer.Ordinal).ToList();
+        if (built.Count == 0)
+            return Of(ColonyAssaults.StructureOf(colony), outside, rules);
+
+        var largest = built.MaxBy(s => s.At.Area);
+        bool Objective(int room) => built.Any(s => s.Key) ? built[room].Key : built[room] == largest;
+        bool breathable = InteriorAtmosphere.Danger(outside, rules) < rules.BadAirOutChance;
+
+        var ways = saved.Roads.Select(r => new InteriorWay(r.Id, r.Points.Select(p => new Vec2d(p.X, p.Y)).ToList(), r.WidthM,
+            r.Bridges.Select(b => new InteriorBridge(new Vec2d(b.FromM.X, b.FromM.Y), new Vec2d(b.ToM.X, b.ToM.Y))).ToList())).ToList();
+        double ToRoad(Vec2d p) => ways.Count == 0 ? -(p.X * p.X + p.Y * p.Y)
+            : ways.Min(w => Enumerable.Range(0, Math.Max(0, w.PointsM.Count - 1)).Select(i => ToSegment(p, w.PointsM[i], w.PointsM[i + 1])).DefaultIfEmpty(double.MaxValue).Min());
+
+        var passages = new List<InteriorPassage>();
+        for (int i = 0; i < built.Count; i++)
+        {
+            var at = built[i].At;
+            var sides = new[] { at.Along * (at.Length / 2), at.Along * (-at.Length / 2), at.Across * (at.Width / 2), at.Across * (-at.Width / 2) }
+                .Select(o => new Vec2d(at.Centre.X + o.X, at.Centre.Y + o.Y));
+            // Without roads, the side farthest from the middle of the colony.
+            var door = sides.MinBy(ToRoad);
+            var state = Objective(i) || !breathable ? PassageState.Locked : PassageState.Closed;
+            passages.Add(new InteriorPassage(passages.Count, i, InteriorMap.Outside, PassageKind.Door, state, rules.ColonyDoorM2, rules.ColonyDoorHitPoints, rules.ColonyDoorHitPoints)
+            {
+                AtM = new Vec3d(door.X, door.Y, 0),
+            });
+        }
+
+        var rooms = built.Select((s, i) =>
+        {
+            var height = FacilityFootprints.Of(s.Part.Design, data).HeightM;
+            double volume = s.At.Area * (height > 0 ? height : 1) * rules.ColonyOpenShare;
+            return new InteriorRoom(i, s.Part.Design.Name, Math.Clamp(volume, rules.ColonyLeastRoomM3, rules.ColonyMostRoomM3), CoverOf(s.Kind),
+                new Vec3d(s.At.Centre.X, s.At.Centre.Y, 0), new RoomAir(rules.OxygenKPa, rules.InertKPa))
+            {
+                Objective = Objective(i), SlotId = s.Part.SlotId ?? s.Part.UniqueID, LengthM = s.At.Length, WidthM = s.At.Width, HeadingRad = s.At.HeadingRad, PlotId = s.Plot.Id,
+            };
+        }).ToList();
+        return Checked(new InteriorMap(rooms, passages, outside) { Ways = ways }, ColonyLayoutId);
+    }
+
+    static double ToSegment(Vec2d p, Vec2d a, Vec2d b)
+    {
+        var (along, to) = (b - a, p - a);
+        double length2 = along.X * along.X + along.Y * along.Y;
+        double t = length2 > 0 ? Math.Clamp((to.X * along.X + to.Y * along.Y) / length2, 0, 1) : 0;
+        return (p - (a + along * t)).Length;
     }
 
     /// <summary>Between machines and stores there is much to hide behind, on fields and landing pads little.</summary>
@@ -334,14 +405,6 @@ public static class InteriorMaps
     static (double GapM, Vec2d AtM) ToOutline(Rect2d r, IReadOnlyList<Vec2d> outline)
     {
         var points = from x in new[] { r.X, r.Center.X, r.MaxX } from y in new[] { r.Y, r.Center.Y, r.MaxY } where x != r.Center.X || y != r.Center.Y select new Vec2d(x, y);
-        return points.Select(p => (Gap: Enumerable.Range(0, outline.Count).Min(i => ToLine(p, outline[i], outline[(i + 1) % outline.Count])), p)).MinBy(p => p.Gap);
-
-        static double ToLine(Vec2d p, Vec2d a, Vec2d b)
-        {
-            var (along, to) = (b - a, p - a);
-            double length2 = along.X * along.X + along.Y * along.Y;
-            double t = length2 > 0 ? Math.Clamp((to.X * along.X + to.Y * along.Y) / length2, 0, 1) : 0;
-            return (p - (a + along * t)).Length;
-        }
+        return points.Select(p => (Gap: Enumerable.Range(0, outline.Count).Min(i => ToSegment(p, outline[i], outline[(i + 1) % outline.Count])), p)).MinBy(p => p.Gap);
     }
 }
