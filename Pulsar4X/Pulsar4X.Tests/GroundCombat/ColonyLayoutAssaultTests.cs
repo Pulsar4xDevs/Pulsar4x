@@ -77,7 +77,10 @@ public class ColonyLayoutAssaultTests
     {
         var game = Load(_start);
         int most = game.GroundCombat.Rules.Interior!.ColonyMostRooms;
-        var colonies = Colonies(game);
+        // The player's colonies have their saved layout from game start and are fought on its plots (WithASavedLayout_…); the others keep
+        // theirs pending until first use, and are fought on the strip layout until then.
+        Assert.That(Colonies(game).Where(c => game.IsHumanFaction(c.FactionOwnerID) && !Ships.Stations.IsStation(c)).All(c => ColonyLayouts.Made(c) != null), Is.True, "the player's colonies are made");
+        var colonies = Colonies(game).Where(c => ColonyLayouts.Made(c) == null).ToList();
         Assert.That(colonies.Any(c => Layout(c).Lots.Count > most) && colonies.Any(c => Layout(c).Lots.Count is > 3 and < 8), Is.True, "large and small ones");
         foreach (var colony in colonies)
         {
@@ -143,12 +146,17 @@ public class ColonyLayoutAssaultTests
         }
     }
 
-    /// <summary>Ruins left while the layout was still pending stay with the same facility once it is made, and then with its plot.</summary>
+    /// <summary>
+    /// Ruins left while the layout was still pending stay with the same facility once it is made, and then with its plot. A player's colony
+    /// is made at game start, so Earth HQ is given back a pending stub, as another faction's colony or a save from before has.
+    /// </summary>
     [Test]
     public void RuinsLeftBeforeTheLayoutWasMade_StayWithTheSameFacility_OnItsSavedPlot()
     {
         var game = Load(_start);
         var colony = Colony(game, "Earth HQ");
+        Assert.That(ColonyLayouts.Made(colony), Is.Not.Null, "made at game start");
+        colony.SetDataBlob(new ColonyLayoutDB { Pending = true });
         var at = colony.Manager!.StarSysDateTime;
         var strip = InteriorMaps.OfColony(colony, Earth);
         Assert.That(strip.Rooms.All(r => r.PlotId == ""), Is.True, "the layout is still pending");
@@ -172,14 +180,14 @@ public class ColonyLayoutAssaultTests
         var rules = game.GroundCombat.Rules.Clash!;
         var colony = Colony(game, "Earth HQ");
         var body = colony.Blob<ColonyInfoDB>().PlanetEntity;
-        // Game start attaches the layout pending (made on first use); a colony without one has its battle ground made as before.
-        Assert.That(colony.Blob<ColonyLayoutDB>().Pending, Is.True, "game start attaches a pending layout");
-        var stub = colony.Blob<ColonyLayoutDB>();
+        // A player's colony has its layout made at game start; a colony without one has its battle ground made as before.
+        Assert.That(colony.Blob<ColonyLayoutDB>().Pending, Is.False, "game start makes a player's layout");
+        var made = colony.Blob<ColonyLayoutDB>();
         colony.RemoveDataBlob<ColonyLayoutDB>();
         Assert.That(BattleTerrain.AtColony(colony, Pulsar4X.Galaxy.BodySurfaces.SurfaceFor(body), rules), Is.Null, "without a saved layout it is made as before");
-        colony.SetDataBlob(stub);
+        colony.SetDataBlob(made);
         var saved = ColonyLayouts.Ensure(colony)!;
-        Assert.That(saved, Is.SameAs(stub), "the pending layout is made in place");
+        Assert.That(saved, Is.SameAs(made), "the layout made at game start");
         var ground = saved.Terrain;
         Assert.That(ground.IsFlat, Is.False);
         var battle = BattleTerrain.AtColony(colony, Pulsar4X.Galaxy.BodySurfaces.SurfaceFor(body), rules)!;
@@ -217,7 +225,10 @@ public class ColonyLayoutAssaultTests
     public void AttackersComeInFromTheEdge_AndWhatIsBuiltIn_HasNoWayOut()
     {
         var game = Load(_start);
-        var colony = Colony(game, "Earth HQ");
+        // On the strip layout of a colony whose layout is still pending (another faction's; a player's is made at game start, and on its
+        // saved plots every building stands apart with its own way in).
+        var colony = Colony(game, "Americas Compact");
+        Assert.That(ColonyLayouts.Made(colony), Is.Null);
         var map = InteriorMaps.OfColony(colony, Vacuum);
         bool Beyond(InteriorRoom r, InteriorRoom o, bool abreast, int side) => abreast
             ? Math.Abs(r.CentreM.Y - o.CentreM.Y) < (r.WidthM + o.WidthM) / 2 && side * (o.CentreM.X - r.CentreM.X) > 0
@@ -402,7 +413,10 @@ public class ColonyLayoutAssaultTests
                         var other = layout.Rooms[b.Id];
                         var apart = Vector2.Abs(room.Centre - other.Centre) - room.Half - other.Half;
                         Assert.That(MathF.Max(apart.X, apart.Y), Is.GreaterThan(5), $"{of}: {a.Name} and {b.Name} are apart");
-                        // One that is beside a longer one has no side of it to be on.
+                        // One that is beside a longer one has no side of it to be on. Only on the strip: a saved layout's rooms are turned,
+                        // so their unturned extents do not say what is beside what (a player's colony is made at game start).
+                        if (ColonyLayouts.Made(colony) != null)
+                            continue;
                         if (a.XM - b.XM > (a.LengthM + b.LengthM) / 2)
                             Assert.That(room.Centre.X, Is.GreaterThan(other.Centre.X - 0.1f), $"{of}: {a.Name} is east of {b.Name}");
                         if (a.YM - b.YM > (a.WidthM + b.WidthM) / 2)

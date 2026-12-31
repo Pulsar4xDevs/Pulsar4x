@@ -44,12 +44,31 @@ public class ColonyImpactTests
     [OneTimeSetUp]
     public void Setup() => (_game, _colony) = Quickstart();
 
+    /// <summary>
+    /// The site from the strip layout, as a colony without a saved layout has it: a player's colony has its saved layout from game start
+    /// (item 64 R4), so it is taken off for the build and put back.
+    /// </summary>
+    static ColonySite3D StripSite(Entity colony)
+    {
+        var saved = colony.Blob<ColonyLayoutDB>();
+        colony.RemoveDataBlob<ColonyLayoutDB>();
+        try
+        {
+            return ColonySite3DBuilder.Build(colony);
+        }
+        finally
+        {
+            colony.SetDataBlob(saved);
+        }
+    }
+
     [Test]
     public void WithASavedLayout_TheSiteStandsEachCellOnItsSavedFootprint()
     {
         var (_, colony) = Quickstart();
-        var before = ColonySite3DBuilder.Build(colony);
-        var saved = ColonyLayouts.Ensure(colony)!;
+        var before = StripSite(colony);
+        var saved = ColonyLayouts.Made(colony)!;
+        Assert.That(saved, Is.Not.Null, "a player's colony has its saved layout from game start");
         var parts = colony.Blob<ComponentInstancesDB>();
         var footprints = saved.Plots.Where(p => p.Status == PlotStatus.Built && p.Footprint != null)
             .ToDictionary(p => parts.AllComponents[p.InstallationId!] is var part ? part.SlotId ?? part.UniqueID : "", p => p.Footprint!.Value);
@@ -71,7 +90,7 @@ public class ColonyImpactTests
     [Test]
     public void Site_StandsEveryCellOnItsPlanPlace_WithTheInstallationsMass_AndPartlyBuried()
     {
-        var site = ColonySite3DBuilder.Build(_colony);
+        var site = StripSite(_colony);
         if (!_colony.TryGetDataBlob<ComponentInstancesDB>(out var instances)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
         var layout = site.Layout;
         Assert.That(site.Cells.Count, Is.EqualTo(layout.Lots.Sum(l => l.Cells.Count)));
@@ -97,7 +116,7 @@ public class ColonyImpactTests
         Assert.That(site.BottomM, Is.LessThan(site.Digs.Min(d => d.Min.Z)));
         Assert.That(site.Pieces.Select(p => p.Solid).Distinct().Count(), Is.GreaterThanOrEqualTo(4), "boxes, cylinders, domes, frames...");
 
-        var again = ColonySite3DBuilder.Build(_colony);
+        var again = StripSite(_colony);
         Assert.That(again.Pieces.Select(p => (p.SlotId, p.Min, p.Max, p.MassKg)), Is.EqualTo(site.Pieces.Select(p => (p.SlotId, p.Min, p.Max, p.MassKg))));
     }
 
