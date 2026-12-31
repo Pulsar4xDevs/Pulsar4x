@@ -31,6 +31,17 @@ internal static class GroundTech
         [nameof(GroundComponentBlueprint.SelfSmokeShare)] = new((c, by) => c.SelfSmokeShare *= by, c => $"lays smoke {100 * c.SelfSmokeShare:0} % as thick"),
         [nameof(GroundComponentBlueprint.CrewSkill)] = new((c, by) => c.CrewSkill *= by, c => $"fires {100 * c.CrewSkill:0} % as many aimed rounds"),
         [nameof(GroundComponentBlueprint.Charge)] = new((c, by) => c.Charge = c.Charge == null ? null : new GroundChargeBlueprint { Count = c.Charge.Count, TntKg = c.Charge.TntKg * by }, c => $"charges worth {c.Charge?.TntKg ?? 0:0.##} kg of TNT"),
+        [nameof(GroundComponentBlueprint.RangeM)] = new(
+            (c, by) =>
+            {
+                if (c.RangeM > 0) c.RangeM *= by;
+                if (c.DirectRangeM > 0) c.DirectRangeM *= by;
+                if (c.AirRangeM > 0) c.AirRangeM *= by;
+                if (c.AirToAirRangeM > 0) c.AirToAirRangeM *= by;
+            },
+            c => c.AirToAirRangeM > 0 ? $"reaches aircraft to {c.AirToAirRangeM:#,0} m"
+                : c.AirRangeM > 0 && c.RangeM <= 0 ? $"reaches aircraft to {c.AirRangeM:#,0} m"
+                : $"reaches to {c.RangeM:#,0} m"),
     };
 
     /// <summary>What a tech can improve.</summary>

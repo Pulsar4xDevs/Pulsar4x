@@ -566,11 +566,11 @@
     "Payload": {
       "UniqueID": "tech-solid-fuel",
       "Name": "Solid Fuel",
-      "Description": "Solid propellant grains. Nothing reads this yet; it is parked for solid-rocket ordnance.",
+      "Description": "Higher-energy solid propellant grains and better casting. Cuts Missile SRB fuel burn by 2% per level and raises its exhaust velocity to match, and extends the range of ground rockets and missiles by 3% per level. Needs Chemical Rocketry.",
       "MaxLevel": 10,
-      "DataFormula": "1 + [Level] * 0.1",
+      "DataFormula": "1 - [Level] * 0.02",
       "Category": "tech-category-power-propulsion",
-      "CostFormula": "(1 + [Level]) * 500"
+      "CostFormula": "(1 + [Level]) * 200"
     }
   },
   {
@@ -614,7 +614,7 @@
     "Payload": {
       "UniqueID": "tech-conventional-engine-fuel-consumption",
       "Name": "Rocket Engine Fuel Consumption",
-      "Description": "Better plumbing, pumps and injectors get the same thrust from less fuel: each level cuts the fuel burn by 1% of the original and raises the exhaust velocity to match. Applies to the Conventional Engine, the SRB and the Missile Liquid Engine, and lengthens the reach of Spaceport vehicles and cargo shuttles. Drop pods packed for an airless world need less landing propellant. Needs Chemical Rocketry.",
+      "Description": "Better plumbing, pumps and injectors get the same thrust from less fuel: each level cuts the fuel burn by 1% of the original and raises the exhaust velocity to match. Applies to the Conventional Engine and the Missile Liquid Engine, and lengthens the reach of Spaceport vehicles and cargo shuttles. Drop pods packed for an airless world need less landing propellant. Needs Chemical Rocketry.",
       "MaxLevel": 20,
       "DataFormula": "1 - [Level] * 0.01",
       "Category": "tech-category-power-propulsion",

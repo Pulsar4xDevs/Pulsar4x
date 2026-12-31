@@ -1295,9 +1295,9 @@
           "Name": "Exhaust Velocity",
           "Better": "Higher",
           "Units": "m/s",
-          "DescriptionFormula": "'Specific Impulse in m/s: the thrust from each kg/s of propellant. Raised by Rocket Engine Fuel Consumption'",
+          "DescriptionFormula": "'Specific Impulse in m/s: the thrust from each kg/s of propellant. Raised by Solid Fuel'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "4000 / TechData('tech-conventional-engine-fuel-consumption')"
+          "PropertyFormula": "4000 / TechData('tech-solid-fuel')"
         },
         {
           "Name": "Fuel Consumption",
@@ -1305,7 +1305,7 @@
           "Units": "kg/s",
           "DescriptionFormula": "'Fuel Consumption per second'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "PropertyValue('Engine Mass') * 0.3 * TechData('tech-conventional-engine-fuel-consumption')"
+          "PropertyFormula": "PropertyValue('Engine Mass') * 0.3 * TechData('tech-solid-fuel')"
         },
         {
           "Name": "Thrust",

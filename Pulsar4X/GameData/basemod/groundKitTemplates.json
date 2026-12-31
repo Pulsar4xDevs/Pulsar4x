@@ -846,6 +846,7 @@
         {"Name": "Flies at", "Text": "the roof, the front or a dug-in position, whichever is worth most"}
       ],
       "Component": {
+        "Techs": [ { "Tech": "tech-solid-fuel", "Property": "RangeM", "PerLevel": 0.03 } ],
         "MassKg": "=Round(MassKg, 1)",
         "HitPoints": "=if(Carried = 1, 0, 15 + 3 * Tubes)",
         "SizeM": ["=if(Carried = 1, 0, Round(TubeM, 2))", "=if(Carried = 1, 0, Round(WideM, 2))", "=if(Carried = 1, 0, Round(HighM, 2))"],
@@ -909,6 +910,7 @@
         {"Name": "Attacks", "Text": "up to {PerAttack:0} vehicles at a time, on the roof"}
       ],
       "Component": {
+        "Techs": [ { "Tech": "tech-solid-fuel", "Property": "RangeM", "PerLevel": 0.03 } ],
         "MassKg": "=Round(MassKg, 1)",
         "HitPoints": 12,
         "SizeM": [0.4, 0.4, 0.1],
@@ -973,6 +975,7 @@
         {"Name": "Fires", "Text": "{Salvo:0} at each aircraft in reach"}
       ],
       "Component": {
+        "Techs": [ { "Tech": "tech-solid-fuel", "Property": "RangeM", "PerLevel": 0.03 } ],
         "MassKg": "=Round(MassKg, 1)",
         "HitPoints": "=if(Mount = 1, 12, 35)",
         "SizeM": ["=if(Mount = 1, 0.4, Round(1.8 * Third, 2))", "=if(Mount = 1, 0.4, Round(1.2 * Third, 2))", "=if(Mount = 1, 0.1, Round(0.8 * Third, 2))"],
@@ -1121,6 +1124,7 @@
         {"Name": "Attacks", "Text": "with up to {PerAttack:0}"}
       ],
       "Component": {
+        "Techs": [ { "Tech": "tech-solid-fuel", "Property": "RangeM", "PerLevel": 0.03 } ],
         "MassKg": "=Round(MassKg, 1)",
         "HitPoints": 12,
         "SizeM": [0.4, 0.4, 0.1],
