@@ -274,4 +274,19 @@ static class SpaceMasterShipsTestBlobs
         if (!entity.TryGetDataBlob<T>(out var db)) throw new KeyNotFoundException(typeof(T).Name);
         return db;
     }
+
+    [Test]
+    public static void GetPlayerForToken_RejectsInvalidPlayerToken_AndAcceptsValidTokens()
+    {
+        var game = new Game();
+        var player = new Player("Alice", "secret");
+        game.Players.Add(player);
+        var validToken = new AuthenticationToken(player, "secret");
+        var wrongPasswordToken = new AuthenticationToken(player, "wrong");
+        var smToken = new AuthenticationToken(game.SpaceMaster);
+
+        Assert.That(game.GetPlayerForToken(validToken), Is.SameAs(player));
+        Assert.That(game.GetPlayerForToken(wrongPasswordToken), Is.Null, "invalid password must not authenticate a player");
+        Assert.That(game.GetPlayerForToken(smToken), Is.SameAs(game.SpaceMaster));
+    }
 }
