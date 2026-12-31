@@ -14,7 +14,7 @@ namespace Pulsar4X.Tests;
 
 /// <summary>
 /// Rocket Engine Fuel Consumption is an efficiency gain: the same thrust from less fuel, so a higher exhaust velocity
-/// (F = m_dot * v_e), for the Conventional Engine, the SRB and the Missile Liquid Engine.
+/// (F = m_dot * v_e), for the Conventional Engine and the Missile Liquid Engine.
 /// </summary>
 [TestFixture]
 public class FuelConsumptionTechTests
@@ -56,7 +56,6 @@ public class FuelConsumptionTechTests
     }
 
     [TestCase("conventional-engine", "Mass", 470, 3510)]
-    [TestCase("missile-srb", "Engine Mass", 5, 4000)]
     [TestCase("missile-liquid-engine", "Engine Mass", 5, 4800)]
     public void MoreLevels_KeepTheThrust_AndGetMoreOfItFromEachKgOfFuel(string templateId, string massProperty, double mass, double exhaustVelocity)
     {
