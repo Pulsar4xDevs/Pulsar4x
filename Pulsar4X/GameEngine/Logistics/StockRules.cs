@@ -447,21 +447,17 @@ public static class StockRules
                 row.Ask = Pulsar4X.Energy.EnergyPricing.SeedAsk(game, info, rule.CargoId);
             if (row.AutoPriced && rule.MarketMin != null)
             {
-                // The player's warehouse bid is a ceiling and a same-body buy pays the seller's ask, so it starts at the
-                // best ask the colony can reach (else the full seed ask) and follows it. An NPC colony keeps the seed bid
-                // (SeedBidShare of the ask): its holds are raised by NpcGeoPlan.EscalateHoldBid, and its tests pin that.
-                if (IsPlayerColony(colony))
-                    row.Bid = ShortageBid(game, colony, info, rule);
-                else
+                // Every colony (player and NPC alike) follows ShortageBid: the best reachable ask (else full seed ask),
+                // rising linearly toward ShortageBidCap as stock falls. An NPC colony's sustained unfilled-buy
+                // escalation (and NpcGeoPlan.EscalateHoldBid on non-auto rows) still applies on top.
+                decimal bid = ShortageBid(game, colony, info, rule);
+                if (!IsPlayerColony(colony))
                 {
-                    if (row.Bid <= 0)
-                        row.Bid = Pulsar4X.Energy.EnergyPricing.SeedBid(game, info, rule.CargoId);
-                    // An NPC colony still short of its MarketMin after a sustained buy raises its bid above the seed
-                    // ask, up to the full shortage premium, so the shortage can charter a supplier by itself.
                     decimal sustained = SustainedNpcBid(game, colony, info, rule, colony.StarSysDateTime);
-                    if (sustained > row.Bid)
-                        row.Bid = sustained;
+                    if (sustained > bid)
+                        bid = sustained;
                 }
+                row.Bid = bid;
             }
         }
     }
@@ -665,9 +661,9 @@ public static class StockRules
         return UsesPlayerStockRules(colony) ? make : null;
     }
 
-    /// <summary>True for a colony of the local human player (false for every colony when no player is set).</summary>
+    /// <summary>True for a colony owned by a human-controlled faction (<see cref="Game.IsHumanFaction"/>).</summary>
     public static bool IsPlayerColony(Entity colony)
-        => colony.Manager?.Game is { } game && game.LocalHumanFactionId >= 0 && colony.FactionOwnerID == game.LocalHumanFactionId;
+        => colony.Manager?.Game is { } game && game.IsHumanFaction(colony.FactionOwnerID);
 
     /// <summary>The faction's cargo good or industry design for this id, or null.</summary>
     internal static ICargoable? Item(Entity colony, string cargoId)

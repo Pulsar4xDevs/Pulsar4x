@@ -155,6 +155,26 @@ namespace Pulsar4X.Engine
         [JsonProperty]
         public int LocalHumanFactionId { get; set; } = -1;
 
+        /// <summary>
+        /// True when <paramref name="factionId"/> is controlled by a human player: either <see cref="LocalHumanFactionId"/>
+        /// or any faction granted non-None access to a non-SpaceMaster player in <see cref="Players"/>.
+        /// </summary>
+        public bool IsHumanFaction(int factionId)
+        {
+            if (factionId < 0 || factionId == GameMasterFaction?.Id)
+                return false;
+            if (LocalHumanFactionId >= 0 && factionId == LocalHumanFactionId)
+                return true;
+            foreach (var player in Players)
+            {
+                if (player == SpaceMaster)
+                    continue;
+                if (player.AccessRoles.TryGetValue(factionId, out var role) && role != AccessRole.None)
+                    return true;
+            }
+            return false;
+        }
+
         /// <summary>This game's own event bus. Not saved: subscribers attach again after a load.</summary>
         [JsonIgnore]
         public EventManager Events { get; } = new();
