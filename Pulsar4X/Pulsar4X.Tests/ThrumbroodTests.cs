@@ -136,6 +136,65 @@ public class ThrumbroodTests
         Assert.That(Db(larva).OrganMass_kg, Is.EqualTo(organsBefore + meal).Within(1e-6));
     }
 
+    /// <summary>The attribute each stage's organ brings (null: the carapace, which is the body's armour, not a part).</summary>
+    static readonly Type?[] StageAbility =
+    {
+        typeof(Pulsar4X.Energy.EnergySolarGenerationAtb), // solar-skin
+        typeof(Pulsar4X.Movement.NewtonionThrustAtb),     // ion-drive
+        typeof(Pulsar4X.Energy.EnergyStoreAtb),           // energy-store
+        typeof(ThrumbroodMandiblesAtb),                   // mandibles
+        null,                                             // carapace
+        typeof(Pulsar4X.Weapons.BeamFireControlAtbDB),    // sensor-pits (with the passive sensor)
+        typeof(Pulsar4X.Storage.CargoStorageAtb),         // gut
+        typeof(Pulsar4X.Weapons.KineticWeaponAtb),        // spine-launcher
+        typeof(Pulsar4X.Energy.EnergySolarGenerationAtb), // solar-fins
+        typeof(Pulsar4X.Weapons.PointDefenceAtb),         // heat-vents
+        typeof(ThrumbroodOrganAtb),                       // brood-sac, the marker
+        typeof(Pulsar4X.Weapons.GenericBeamWeaponAtb),    // resonance-crown
+    };
+
+    static List<string> PartIds(Entity e)
+        => (e.TryGetDataBlob<Pulsar4X.Datablobs.ComponentInstancesDB>(out var parts) ? parts : throw new KeyNotFoundException("ComponentInstancesDB"))
+            .AllComponents.Keys.OrderBy(k => k, StringComparer.Ordinal).ToList();
+
+    [Test]
+    public void EachTrigger_BringsItsStagesComponent_AndBetweenTriggersThePartsOnlyGrow()
+    {
+        var s = Build();
+        var creature = ThrumbroodFactory.SpawnLarva(s.Brood, s.Body);
+        var t = s.Settings.StageThresholds_kg;
+        Assert.That(StageAbility, Has.Length.EqualTo(s.Settings.StageCount));
+        Assert.That(PartIds(creature), Has.Count.EqualTo(1), "stage 1 at birth: the solar skin");
+        for (int stage = 2; stage <= s.Settings.StageCount; stage++)
+        {
+            var partsBefore = PartIds(creature);
+            var massBefore = Db(creature).Organs.ToDictionary(o => o.Id, o => o.Mass_kg);
+
+            ThrumbroodGrowth.Grow(creature, t[stage - 1] - 1 - Db(creature).GrowthMass_kg);
+            Assert.That(Db(creature).Stage, Is.EqualTo(stage - 1));
+            Assert.That(PartIds(creature), Is.EqualTo(partsBefore), $"no new part before the stage {stage} trigger");
+            foreach (var organ in Db(creature).Organs)
+                Assert.That(organ.Mass_kg, Is.GreaterThanOrEqualTo(massBefore[organ.Id]), organ.Id + " only grows");
+
+            ThrumbroodGrowth.Grow(creature, 1);
+            Assert.That(Db(creature).Stage, Is.EqualTo(stage));
+            var organId = s.Settings.EvolutionOrgans[stage - 1];
+            var newOrgan = Db(creature).Organs.Single(o => o.Id == organId);
+            var ability = StageAbility[stage - 1];
+            if (ability == null)
+            {
+                Assert.That(PartIds(creature), Is.EqualTo(partsBefore), "the carapace is armour, not a part");
+                Assert.That(ThrumbroodBody.BodyOf(creature)!.Armor.thickness, Is.GreaterThan(0), "and the body has armour now");
+                continue;
+            }
+            Assert.That(PartIds(creature).Except(partsBefore).ToList(), Has.Count.EqualTo(1), $"the stage {stage} trigger adds one part");
+            var part = ThrumbroodOrgans.ComponentOf(creature, newOrgan);
+            Assert.That(part, Is.Not.Null, organId);
+            Assert.That(part!.Design.AttributesByType.ContainsKey(ability), Is.True, $"{organId} carries {ability.Name}");
+        }
+        Assert.That(Db(creature).TriggersFired, Is.EqualTo(Enumerable.Range(1, s.Settings.StageCount)), "each fired once, in order");
+    }
+
     [Test]
     public void SettingsOverride_ChangesTheThresholdsAndTheOrgans()
     {
