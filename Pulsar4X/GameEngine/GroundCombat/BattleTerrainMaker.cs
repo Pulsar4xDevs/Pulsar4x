@@ -621,8 +621,15 @@ internal sealed class BattleTerrainMaker
         double Cost(int from, int to)
         {
             bool wet = Wet(from) || Wet(to);
-            if (wet && from % _columns != to % _columns && from / _columns != to / _columns)
-                return double.PositiveInfinity;
+            if (wet)
+            {
+                if (from % _columns != to % _columns && from / _columns != to / _columns)
+                    return double.PositiveInfinity;
+                // Only rivers are bridged by regional roads; route around lakes, frozen water and lava.
+                if (_water[to] is TerrainWater.Lake or TerrainWater.Frozen or TerrainWater.Lava
+                    || _water[from] is TerrainWater.Lake or TerrainWater.Frozen or TerrainWater.Lava)
+                    return double.PositiveInfinity;
+            }
             double slope = Math.Abs(_height[to] - _height[from]) / _rules.CellM / 0.06;
             double cost = 1 + Math.Min(12, slope * slope) + 1.5 * _cover[to] + Rough(to) + (wet ? _seaDeg != null ? 500 : 14 : _ground[to] == SurfaceKind.SeaIce && _climate != Climate.SeaIce ? 2 : 0);
             // On what there is already, but no road runs along the edge of the map.

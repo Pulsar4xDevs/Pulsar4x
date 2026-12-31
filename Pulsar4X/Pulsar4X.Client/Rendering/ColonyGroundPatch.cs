@@ -464,18 +464,25 @@ namespace Pulsar4X.Client.Rendering
 
             var standing = saved.Plots.Where(p => p.Status is "Built" or "Queued" && p.Role != "runway").ToList();
             var runways = saved.Plots.Where(p => p.Role == "runway" &&ColonyLayoutMath.RunwayDrawn(saved, p)).ToList();
-            double reach = MinGroundHalfM;
+            double reach = 0;
             foreach (var p in standing.Concat(runways))
                 reach = Math.Max(reach, Math.Max(Math.Abs(p.Centre.X), Math.Abs(p.Centre.Y)) + Math.Max(p.LengthM, p.WidthM) / 2);
-            foreach (var road in saved.Roads)
+            foreach (var road in saved.Roads.Where(r => r.Kind != "Regional"))
                 foreach (var q in road.Points)
                     reach = Math.Max(reach, Math.Max(Math.Abs(q.X), Math.Abs(q.Y)));
+            reach = Math.Max(reach, 150);
             double half = reach + Math.Max(MinMarginM, MarginShare * 2 * reach);
 
             var skin = new ColonyPatchSkin();
             var b = new ModelMeshBuilder();
             var paint = new GroundMapPaint(ground.Map);
-            var grid = new GroundGrid(ground, paint, Math.Max(MinGroundHalfM, GroundShare * half));
+            double groundHalf = Math.Max(MinGroundHalfM, GroundShare * half);
+            double mapHalf = Math.Min(
+                Math.Min(ground.SiteXM, ground.Map.Columns * ground.Map.CellM - ground.SiteXM),
+                Math.Min(ground.SiteYM, ground.Map.Rows * ground.Map.CellM - ground.SiteYM));
+            if (mapHalf > 0)
+                groundHalf = Math.Max(half, Math.Min(groundHalf, mapHalf));
+            var grid = new GroundGrid(ground, paint, groundHalf);
             // Each plot's pad, and each runway's, at the height of the ground at its middle, levelled over the box that holds it turned.
             GroundPad PadOf(ColonyPlotView p, double up, double margin)
             {
@@ -510,16 +517,34 @@ namespace Pulsar4X.Client.Rendering
             int groundTriangles = b.TriangleCount;
 
             // The saved roads as they run, taxiways and service ways as the narrower streets, and the bridge decks over the water.
+            // Segments of regional roads beyond the patch's ground square are clipped to its edge.
             var ways = new List<ColonyWay>();
+            double clip = grid.HalfM;
+            void AddClippedWay(double ax, double ay, double bx, double by, ColonyWayKind kind)
+            {
+                double t0 = 0, t1 = 1, dx = bx - ax, dy = by - ay;
+                static bool Clip(double p, double q, ref double t0, ref double t1)
+                {
+                    if (Math.Abs(p) < 1e-12) return q >= 0;
+                    double r = q / p;
+                    if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; }
+                    else { if (r < t0) return false; if (r < t1) t1 = r; }
+                    return true;
+                }
+                if (!Clip(-dx, ax + clip, ref t0, ref t1) || !Clip(dx, clip - ax, ref t0, ref t1)
+                    || !Clip(-dy, ay + clip, ref t0, ref t1) || !Clip(dy, clip - ay, ref t0, ref t1))
+                    return;
+                ways.Add(new ColonyWay(
+                    new System.Numerics.Vector2((float)(ax + t0 * dx), (float)(ay + t0 * dy)),
+                    new System.Numerics.Vector2((float)(ax + t1 * dx), (float)(ay + t1 * dy)), kind));
+            }
             foreach (var road in saved.Roads)
             {
                 var kind = road.Kind is "Taxiway" or "Service" ? ColonyWayKind.Street : ColonyWayKind.Road;
                 for (int i = 0; i + 1 < road.Points.Count; i++)
-                    ways.Add(new ColonyWay(new System.Numerics.Vector2((float)road.Points[i].X, (float)road.Points[i].Y),
-                        new System.Numerics.Vector2((float)road.Points[i + 1].X, (float)road.Points[i + 1].Y), kind));
+                    AddClippedWay(road.Points[i].X, road.Points[i].Y, road.Points[i + 1].X, road.Points[i + 1].Y, kind);
                 foreach (var bridge in road.Bridges)
-                    ways.Add(new ColonyWay(new System.Numerics.Vector2((float)bridge.From.X, (float)bridge.From.Y),
-                        new System.Numerics.Vector2((float)bridge.To.X, (float)bridge.To.Y), ColonyWayKind.Bridge));
+                    AddClippedWay(bridge.From.X, bridge.From.Y, bridge.To.X, bridge.To.Y, ColonyWayKind.Bridge);
             }
             byte roadPart = Colour(RoadColour), deck = Colour(DeckColour), street = Colour(StreetColour);
             grid.AddWays(b, ways, kind => kind switch
@@ -538,8 +563,9 @@ namespace Pulsar4X.Client.Rendering
             foreach (var r in runways)
             {
                 double up = ups[r.Id];
-                AddTurnedBox(b, r.Centre.X, r.Centre.Y, r.LengthM / 2, r.WidthM / 2, r.HeadingRad, grid.Lowest(PadOf(r, 0, 0)) - PadSinkM, up, tarmac);
-                skin.Cover(b, ColonyLook.Concrete, r.Centre.X, r.Centre.Y, r.LengthM / 2, r.WidthM / 2);
+                double rFoot = grid.Lowest(PadOf(r, 0, 0)) - PadSinkM;
+                AddTurnedBox(b, r.Centre.X, r.Centre.Y, r.LengthM / 2, r.WidthM / 2, r.HeadingRad, rFoot, up, tarmac);
+                skin.Cover(b, ColonyLook.Concrete, r.Centre.X, r.Centre.Y, r.LengthM / 2, r.WidthM / 2, rFoot, up, headingRad: r.HeadingRad);
                 Base(up);
                 strip ??= new ColonyPadAnchor(r.Centre.X, r.Centre.Y, up, ColonyPadSource.SpaceportPad);
             }
@@ -551,14 +577,14 @@ namespace Pulsar4X.Client.Rendering
                 var tint = ColonyLayoutMath.KindColour(lot?.Kind ?? p.Role);
                 double height = Math.Max(MinPieceHeightM, lot?.HeightM ?? MinPieceHeightM);
                 // The pad, walled down to the ground where that falls away under it.
-                AddTurnedBox(b, p.Centre.X, p.Centre.Y, p.LengthM / 2 + PadMarginM, p.WidthM / 2 + PadMarginM, p.HeadingRad,
-                    grid.Lowest(PadOf(p, 0, PadMarginM)) - PadSinkM, up + ApronHeightM, ColonyGroundPatch.ApronPart);
-                skin.Cover(b, ColonyLook.Concrete, p.Centre.X, p.Centre.Y, p.LengthM / 2, p.WidthM / 2, seed: SeedOf(p.DesignId ?? p.Id));
+                double pFoot = grid.Lowest(PadOf(p, 0, PadMarginM)) - PadSinkM, pTop = up + ApronHeightM;
+                AddTurnedBox(b, p.Centre.X, p.Centre.Y, p.LengthM / 2 + PadMarginM, p.WidthM / 2 + PadMarginM, p.HeadingRad, pFoot, pTop, ColonyGroundPatch.ApronPart);
+                skin.Cover(b, ColonyLook.Concrete, p.Centre.X, p.Centre.Y, p.LengthM / 2 + PadMarginM, p.WidthM / 2 + PadMarginM, pFoot, pTop, seed: SeedOf(p.DesignId ?? p.Id), headingRad: p.HeadingRad);
                 Base(up);
                 var at = p.FootprintCentre ?? p.Centre;
                 double hl = (p.FootprintCentre != null ? p.FootprintLengthM : p.LengthM) / 2, hw = (p.FootprintCentre != null ? p.FootprintWidthM : p.WidthM) / 2;
-                AddTurnedBox(b, at.X, at.Y, hl, hw, p.HeadingRad, up + ApronHeightM, up + ApronHeightM + height, Colour(Tinted(tint.X, tint.Y, tint.Z)));
-                skin.Cover(b, ColonyLook.Hall, at.X, at.Y, hl, hw, up + ApronHeightM, up + ApronHeightM + height, seed: SeedOf(p.DesignId ?? p.Id), bare: true);
+                AddTurnedBox(b, at.X, at.Y, hl, hw, p.HeadingRad, pTop, pTop + height, Colour(Tinted(tint.X, tint.Y, tint.Z)));
+                skin.Cover(b, ColonyLook.Hall, at.X, at.Y, hl, hw, pTop, pTop + height, seed: SeedOf(p.DesignId ?? p.Id), bare: true, headingRad: p.HeadingRad);
                 Base(up);
                 top = Math.Max(top, up + ApronHeightM + height);
                 if (p.Role == "spaceport" && landing.Source == ColonyPadSource.SiteCentre)

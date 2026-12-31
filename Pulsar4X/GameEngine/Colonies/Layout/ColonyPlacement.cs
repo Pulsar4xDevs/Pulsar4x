@@ -536,7 +536,9 @@ namespace Pulsar4X.Colonies.Layout
                             if (Dot(to - door, side) <= 1e-6 || best is { } b && (b.To - b.From).Length <= (to - door).Length)
                                 continue;
                             var band = new RotatedRect((door + to) * 0.5, (to - door).Length, LocalRoadWidthM, Math.Atan2((to - door).Y, (to - door).X));
-                            if (others.Any(o => ColonyGeometry.PolygonsOverlap(band.Corners(), o)))
+                            var bandCorners = band.Corners();
+                            if (layout.Terrain.CellsUnder(bandCorners).Any(c => layout.Terrain.Water[c] != TerrainWater.None)
+                                || others.Any(o => ColonyGeometry.PolygonsOverlap(bandCorners, o)))
                                 continue;
                             best = (door, to);
                         }
@@ -583,7 +585,7 @@ namespace Pulsar4X.Colonies.Layout
                     layout.Roads.Add(road);
                     changed = true;
                 }
-                if (!Obstructed(layout, road))
+                if (!Obstructed(layout, road) && !CrossesNonRiverWater(layout, road))
                     continue;
                 var grid = new Grid(layout, road.WidthM, null, road);
                 var routed = grid.Route(regional.OriginM, regional.DestinationM);
@@ -623,6 +625,24 @@ namespace Pulsar4X.Colonies.Layout
                 i = j;
             }
             return bridges;
+        }
+
+        /// <summary>Whether any segment of a road crosses a lake, sea, frozen water or lava cell.</summary>
+        public static bool CrossesNonRiverWater(ColonyLayoutDB layout, ColonyLayoutRoad road)
+        {
+            for (int i = 1; i < road.Points.Count; i++)
+            {
+                var a = road.Points[i - 1];
+                var b = road.Points[i];
+                var d = b - a;
+                if (d.Length < 1e-6)
+                    continue;
+                var band = new RotatedRect((a + b) * 0.5, d.Length, Math.Max(1, road.WidthM), Math.Atan2(d.Y, d.X));
+                foreach (int cell in layout.Terrain.CellsUnder(band.Corners()))
+                    if (layout.Terrain.Water[cell] is TerrainWater.Lake or TerrainWater.Sea or TerrainWater.Frozen or TerrainWater.Lava)
+                        return true;
+            }
+            return false;
         }
 
         /// <summary>Whether a road runs through any plot, reserved boundary, growth corridor or clearance zone.</summary>

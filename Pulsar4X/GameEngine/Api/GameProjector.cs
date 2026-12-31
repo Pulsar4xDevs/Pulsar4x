@@ -2495,14 +2495,16 @@ namespace Pulsar4X.Engine.Api
             var surface = BodySurfaces.SurfaceFor(body);
             if (surface.Params.Style is not (Pulsar4X.Api.Surfaces.SurfaceStyle.Rocky or Pulsar4X.Api.Surfaces.SurfaceStyle.Small))
                 return null;
-            // The ground goes by hundredths of a degree.
-            string key = $"{surface.Params}|{Math.Round(lat * 100)}|{Math.Round(lon * 100)}";
+            // The ground goes by hundredths of a degree, and uses the colony's saved 12x8 km layout terrain when it has one.
+            bool hasSaved = Pulsar4X.Colonies.Layout.ColonyLayouts.Made(entity) != null;
+            string key = $"{surface.Params}|{Math.Round(lat * 100)}|{Math.Round(lon * 100)}|{(hasSaved ? "saved" : "site")}";
             lock (ColonyGrounds)
             {
                 if (ColonyGrounds.TryGetValue(info, out var known) && known.Key == key)
                     return known;
             }
-            var terrain = Pulsar4X.GroundCombat.BattleTerrain.Generate(surface, lat, lon, rules);
+            var terrain = Pulsar4X.GroundCombat.BattleTerrain.AtColony(entity, surface, rules)
+                ?? Pulsar4X.GroundCombat.BattleTerrain.Generate(surface, lat, lon, rules);
             var view = new ColonyGroundView(new GroundMapView(terrain.Columns, terrain.Rows, terrain.CellM, terrain.HeightM, terrain.Cover, terrain.Ground,
                 terrain.Trench, terrain.Wrecks, terrain.Craters) { Ways = terrain.Ways, WaterDepthM = terrain.WaterDepthM }, terrain.CrestM.X, terrain.CrestM.Y, key);
             lock (ColonyGrounds)

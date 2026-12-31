@@ -506,4 +506,43 @@ public class ColonyLayoutTests
         Assert.That(own, Is.True);
         Assert.That(ComponentDetailPreviewMath.ExposureLabel(spec, own), Does.Contain("industry"));
     }
+
+    [Test]
+    public void NoRoadSegment_CrossesLakeWater_WithoutABridge()
+    {
+        // 1. Synthetic terrain with a lake directly across a regional road's straight path: rerouting goes around the lake.
+        int cols = 60, rows = 40;
+        double cellM = 50;
+        var origin = new Pulsar4X.Ships.Layout.Vec2(cols * cellM / 2, rows * cellM / 2);
+        var heights = new float[cols * rows];
+        var ground = Enumerable.Repeat(Pulsar4X.Api.Surfaces.SurfaceKind.Lowland, cols * rows).ToArray();
+        var water = new Pulsar4X.GroundCombat.TerrainWater[cols * rows];
+        var ways = new GroundWay[cols * rows];
+        for (int r = 14; r <= 25; r++)
+            for (int c = 25; c <= 34; c++)
+            {
+                water[r * cols + c] = Pulsar4X.GroundCombat.TerrainWater.Lake;
+                ground[r * cols + c] = Pulsar4X.Api.Surfaces.SurfaceKind.Ocean;
+            }
+        var straight = new ColonyRegionalRoad
+        {
+            Id = "regional-lake",
+            OriginM = new(-1400, 0),
+            DestinationM = new(1400, 0),
+            PointsM = new() { new(-1400, 0), new(0, 0), new(1400, 0) },
+            Bridge = new() { false, false, false },
+        };
+        var terrain = new ColonyTerrain(ColonyTerrain.GeneratedSource, new ColonyFrame(0, 0, origin), cellM, cols, rows,
+            heights, ground, water, ways, regionalRoads: new() { straight });
+        var layout = new ColonyLayoutDB(terrain);
+        Assert.That(ColonyPlacement.RerouteRegionalRoads(layout), Is.True);
+        Assert.That(layout.Roads, Has.Count.EqualTo(1));
+        Assert.That(ColonyPlacement.CrossesNonRiverWater(layout, layout.Roads[0]), Is.False, "rerouted road must avoid the lake");
+
+        // 2. Real Earth HQ colony layout: no road segment crosses lake water.
+        var earthLayout = ColonyLayouts.Ensure(EarthHq)!;
+        foreach (var road in earthLayout.Roads)
+            Assert.That(ColonyPlacement.CrossesNonRiverWater(earthLayout, road), Is.False,
+                $"Earth HQ road {road.Id} ({road.Kind}) crosses non-river water");
+    }
 }

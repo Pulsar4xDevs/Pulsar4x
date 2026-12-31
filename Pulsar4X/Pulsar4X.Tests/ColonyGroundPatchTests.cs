@@ -1142,4 +1142,57 @@ public class ColonyGroundPatchLayoutTests
         Assert.That(patch.Strip!.Value.NorthM, Is.EqualTo(120).Within(1e-9));
         Assert.That(patch.Revision, Does.Contain("saved:7"));
     }
+
+    [Test]
+    public void TurnedSavedBuildings_KeepFullRoofAndWallArea_AndRegionalRoadsDoNotBlowUpGroundOrBuildTime()
+    {
+        static ColonyPointView P(double x, double y) => new(x, y);
+        var plots = new List<ColonyPlotView>
+        {
+            new("b1", "Built", "factory", null, "i1", "d1", P(120, 80), 80, 40, 0.72, P(120, 80), 70, 34),
+            new("b2", "Built", "industry", null, "i2", "d2", P(-150, -90), 60, 30, 1.31, P(-150, -90), 54, 26),
+            new("rw", "Reserved", "runway", "sp1", null, null, P(300, 0), 600, 45, 0.55, null, 0, 0),
+            new("sp", "Built", "spaceport", "sp1", "i3", "d3", P(220, -100), 90, 50, 0.55, P(220, -100), 80, 44),
+        };
+        var roads = new List<ColonyWayView>
+        {
+            new("regional-0", "Regional", 10, new List<ColonyPointView> { P(-5800, 0), P(0, 0), P(5800, 0) }, new List<ColonyBridgeView>(), null, null),
+            new("local-1", "Local", 8, new List<ColonyPointView> { P(0, 0), P(120, 80) }, new List<ColonyBridgeView>(), null, null),
+        };
+        var saved = new ColonySavedLayoutView(9, plots, roads, new List<ColonyWaterLineView>(), new List<ColonyOutlineView>());
+        var view = ColonyGroundPatchTests.TwoLots() with { Saved = saved };
+        var ground = ColonyGroundPatchTests.Slope();
+
+        // Warm once, then time: must be well under 1 s and must not blow up GroundHalfM to 11 km from regional roads.
+        var warm = ColonyGroundPatchBuilder.Build(view, SpaceportStyle.Runway, ground);
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var patch = ColonyGroundPatchBuilder.Build(view, SpaceportStyle.Runway, ground);
+        sw.Stop();
+        Assert.That(sw.ElapsedMilliseconds, Is.LessThan(500), $"saved patch took {sw.ElapsedMilliseconds} ms");
+        Assert.That(patch.GroundHalfM, Is.LessThan(5000), "regional roads must not blow up GroundHalfM");
+        Assert.That(patch.GroundHalfM, Is.GreaterThanOrEqualTo(patch.HalfLengthM), "ground covers all standing plots");
+
+        // Every non-ground, non-way triangle (pads, runways, rotated buildings) must keep 100% of its mesh area in its skin pieces.
+        int start = patch.GroundTriangles + patch.WayTriangles;
+        double meshArea = 0, skinArea = 0;
+        for (int t = start; t < patch.Mesh.TriangleCount; t++)
+        {
+            System.Numerics.Vector3 V(int k)
+            {
+                int i = 3 * patch.Mesh.Triangles[3 * t + k];
+                return new(patch.Mesh.Points[i], patch.Mesh.Points[i + 1], patch.Mesh.Points[i + 2]);
+            }
+            var a = V(0); var b = V(1); var c = V(2);
+            double triArea = 0.5 * System.Numerics.Vector3.Cross(b - a, c - a).Length();
+            meshArea += triArea;
+            double pieceArea = 0;
+            foreach (var p in patch.Skin!.On(t))
+                if (p.FeatureM == 0)
+                    pieceArea += 0.5 * System.Numerics.Vector3.Cross(p.B.At - p.A.At, p.C.At - p.A.At).Length();
+            skinArea += pieceArea;
+            Assert.That(pieceArea, Is.EqualTo(triArea).Within(Math.Max(0.05, triArea * 0.02)),
+                $"triangle {t} lost area to unrotated clipping (mesh {triArea:0.0}, skin {pieceArea:0.0})");
+        }
+        Assert.That(skinArea, Is.EqualTo(meshArea).Within(meshArea * 0.01));
+    }
 }

@@ -71,17 +71,17 @@ namespace Pulsar4X.Client.Rendering
     {
         /// <summary>A solid: its look, plan (middle, half sides), foot and top, sides (4: a box), how much narrower its top is, seed,
         /// whether it goes without trims and roof units, and whether it is laid over the ground (each triangle a top, however it slopes).</summary>
-        readonly record struct Solid(ColonyLook Look, double X, double Y, double HalfX, double HalfY, double Foot, double Top, int Sides, double Taper, uint Seed, bool Bare, bool Draped);
+        readonly record struct Solid(ColonyLook Look, double X, double Y, double HalfX, double HalfY, double Foot, double Top, int Sides, double Taper, uint Seed, bool Bare, bool Draped, double HeadingRad = 0);
 
         readonly List<Solid> _of = new();
 
         /// <summary>Dresses every triangle added to <paramref name="b"/> since the last call as one solid. A <paramref name="draped"/> one
         /// lies over the rise and fall of the ground: each of its triangles is laid out as a top seen from above.</summary>
         public void Cover(ModelMeshBuilder b, ColonyLook look, double x = 0, double y = 0, double halfX = 1, double halfY = 1, double foot = 0, double top = 0,
-            int sides = 4, double taper = 1, uint seed = 0, bool bare = false, bool draped = false)
+            int sides = 4, double taper = 1, uint seed = 0, bool bare = false, bool draped = false, double headingRad = 0)
         {
             while (_of.Count < b.TriangleCount)
-                _of.Add(new Solid(look, x, y, halfX, halfY, foot, top, sides, taper, seed, bare, draped));
+                _of.Add(new Solid(look, x, y, halfX, halfY, foot, top, sides, taper, seed, bare, draped, headingRad));
         }
 
         /// <summary>A facility zone's look by what it is called, what it holds and its shape (<see cref="ColonyZoneView"/>).</summary>
@@ -174,11 +174,17 @@ namespace Pulsar4X.Client.Rendering
                 face.Round(s.Look == ColonyLook.Glass ? ColonyTile.DomeGlass : ColonyTile.DomeShell);
                 return;
             }
+            double cos = s.HeadingRad == 0 ? 1 : Math.Cos(s.HeadingRad), sin = s.HeadingRad == 0 ? 0 : Math.Sin(s.HeadingRad);
+            Vector2 Local(Vector3 p)
+            {
+                double dx = p.X - s.X, dy = p.Y - s.Y;
+                return s.HeadingRad == 0 ? new((float)dx, (float)dy) : new((float)(dx * cos + dy * sin), (float)(-dx * sin + dy * cos));
+            }
             if (top && round)
             {
                 hx *= (float)s.Taper;
                 hy *= (float)s.Taper;
-                Vector2 Flat(Vector3 p) => new((float)(p.X - s.X), (float)(s.Y - p.Y));
+                Vector2 Flat(Vector3 p) { var q = Local(p); return new(q.X, -q.Y); }
                 face.Set(a, b, c, Flat(a), Flat(b), Flat(c), new Vector2(hx, hy));
                 face.RoundTop(s.Look);
                 return;
@@ -189,7 +195,8 @@ namespace Pulsar4X.Client.Rendering
                 bool turned = hy > hx;
                 Vector2 Flat(Vector3 p)
                 {
-                    float x = (float)(p.X - s.X) + hx, y = (float)(s.Y - p.Y) + hy;
+                    var q = Local(p);
+                    float x = q.X + hx, y = -q.Y + hy;
                     return turned ? new Vector2(y, x) : new Vector2(x, y);
                 }
                 face.Set(a, b, c, Flat(a), Flat(b), Flat(c), turned ? new Vector2(2 * hy, 2 * hx) : new Vector2(2 * hx, 2 * hy));
@@ -200,13 +207,15 @@ namespace Pulsar4X.Client.Rendering
             if (round)
             {
                 // One of its flat sides: along it by the turn round the axis.
-                double step = 2 * Math.PI / s.Sides, mid = Math.Atan2((middle.Y - s.Y) / hy, (middle.X - s.X) / hx);
+                var midL = Local(middle);
+                double step = 2 * Math.PI / s.Sides, mid = Math.Atan2(midL.Y / hy, midL.X / hx);
                 int side = (int)Math.Floor(mid / step);
                 double a0 = side * step, a1 = a0 + step;
                 float length = MathF.Sqrt(MathF.Pow(hx * (float)(Math.Cos(a1) - Math.Cos(a0)), 2) + MathF.Pow(hy * (float)(Math.Sin(a1) - Math.Sin(a0)), 2));
                 Vector2 Along(Vector3 p)
                 {
-                    double turn = Math.Atan2((p.Y - s.Y) / hy, (p.X - s.X) / hx) - (a0 + a1) / 2;
+                    var q = Local(p);
+                    double turn = Math.Atan2(q.Y / hy, q.X / hx) - (a0 + a1) / 2;
                     turn -= 2 * Math.PI * Math.Round(turn / (2 * Math.PI));
                     return new Vector2((float)(turn / step + 0.5) * length, (float)s.Top - p.Z);
                 }
@@ -215,10 +224,18 @@ namespace Pulsar4X.Client.Rendering
             }
             else
             {
-                bool alongY = nx > ny;
-                Vector2 Along(Vector3 p) => new(alongY ? (float)(p.Y - s.Y) + hy : (float)(p.X - s.X) + hx, (float)s.Top - p.Z);
+                float lnx = nx, lny = ny;
+                if (s.HeadingRad != 0)
+                {
+                    float wnx = mesh.Normals[3 * t], wny = mesh.Normals[3 * t + 1];
+                    lnx = MathF.Abs((float)(wnx * cos + wny * sin));
+                    lny = MathF.Abs((float)(-wnx * sin + wny * cos));
+                }
+                bool alongY = lnx > lny;
+                var midL = Local(middle);
+                Vector2 Along(Vector3 p) { var q = Local(p); return new(alongY ? q.Y + hy : q.X + hx, (float)s.Top - p.Z); }
                 face.Set(a, b, c, Along(a), Along(b), Along(c), new Vector2(2 * (alongY ? hy : hx), high));
-                face.Side = (alongY ? 1 : 0) + ((alongY ? middle.X > s.X : middle.Y > s.Y) ? 2 : 0);
+                face.Side = (alongY ? 1 : 0) + ((alongY ? midL.X > 0 : midL.Y > 0) ? 2 : 0);
             }
             face.Wall(s.Look, round, smallest);
 
@@ -515,11 +532,17 @@ namespace Pulsar4X.Client.Rendering
                 int ox = (int)(seed % 97) + Side * across, oy = (int)(seed / 97 % 89);
                 bool mirror = (seed >> 20) % 2 == 1;
                 var cell = (to - from) / new Vector2(across, down);
-                for (int i = 0, run; i < across; i += run)
+                if (cell.X <= 0 || cell.Y <= 0)
+                    return;
+                int iMin = Math.Max(0, (int)MathF.Floor((_min.X - from.X) / cell.X));
+                int iMax = Math.Min(across, (int)MathF.Ceiling((_max.X - from.X) / cell.X));
+                int jMin = Math.Max(0, (int)MathF.Floor((_min.Y - from.Y) / cell.Y));
+                int jMax = Math.Min(down, (int)MathF.Ceiling((_max.Y - from.Y) / cell.Y));
+                for (int i = iMin, run; i < iMax; i += run)
                 {
                     int s = (i + ox) % tileAcross;
                     run = Math.Min(tileAcross - s, across - i);
-                    for (int j = 0, fall; j < down; j += fall)
+                    for (int j = jMin, fall; j < jMax; j += fall)
                     {
                         int d = (j + oy) % tileDown;
                         fall = Math.Min(tileDown - d, down - j);
@@ -536,8 +559,14 @@ namespace Pulsar4X.Client.Rendering
             void Loose(ColonyTile tile, int modules, int across, int down, Vector2 from, Vector2 to)
             {
                 var cell = (to - from) / new Vector2(across, down);
-                for (int i = 0; i < across; i += modules)
-                    for (int j = 0; j < down; j += modules)
+                if (cell.X <= 0 || cell.Y <= 0)
+                    return;
+                int iMin = Math.Max(0, (int)MathF.Floor((_min.X - from.X) / (cell.X * modules)) * modules);
+                int iMax = Math.Min(across, (int)MathF.Ceiling((_max.X - from.X) / (cell.X * modules)) * modules);
+                int jMin = Math.Max(0, (int)MathF.Floor((_min.Y - from.Y) / (cell.Y * modules)) * modules);
+                int jMax = Math.Min(down, (int)MathF.Ceiling((_max.Y - from.Y) / (cell.Y * modules)) * modules);
+                for (int i = iMin; i < iMax; i += modules)
+                    for (int j = jMin; j < jMax; j += modules)
                     {
                         int run = Math.Min(modules, across - i), fall = Math.Min(modules, down - j);
                         uint way = ColonyPatchSkin.Seed(Seed, 1000 + 64 * i + j);
