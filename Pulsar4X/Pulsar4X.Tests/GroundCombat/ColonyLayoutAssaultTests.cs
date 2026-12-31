@@ -144,6 +144,48 @@ public class ColonyLayoutAssaultTests
     }
 
     [Test]
+    public void AFieldBattleAtAColonyWithASavedLayout_IsOnItsSavedGround_WithItsBuildingsAndRoads_AndItsEmptyPlotsOpen()
+    {
+        var game = Load(_start);
+        var rules = game.GroundCombat.Rules.Clash!;
+        var colony = Colony(game, "Earth HQ");
+        var body = colony.Blob<ColonyInfoDB>().PlanetEntity;
+        Assert.That(BattleTerrain.AtColony(colony, Pulsar4X.Galaxy.BodySurfaces.SurfaceFor(body), rules), Is.Null, "without a saved layout it is made as before");
+        var saved = ColonyLayouts.Ensure(colony)!;
+        var ground = saved.Terrain;
+        Assert.That(ground.IsFlat, Is.False);
+        var battle = BattleTerrain.AtColony(colony, Pulsar4X.Galaxy.BodySurfaces.SurfaceFor(body), rules)!;
+        var plain = new BattleTerrainMaker(Pulsar4X.Galaxy.BodySurfaces.SurfaceFor(body), ground.Frame.SiteLatitudeDeg!.Value, ground.Frame.SiteLongitudeDeg!.Value, rules, sizeM: (ground.LengthM, ground.WidthM)).Make();
+
+        Assert.That((battle.Columns, battle.Rows, battle.CellM), Is.EqualTo((ground.Columns, ground.Rows, ground.CellM)));
+        Assert.That(battle.HeightM, Is.EqualTo(ground.HeightsM), "the saved heights");
+        Assert.That(battle.Ground, Is.EqualTo(ground.Ground), "the saved ground");
+        Assert.That((battle.CrestM.X, battle.CrestM.Y), Is.EqualTo((ground.Frame.OriginInTerrainM.X, ground.Frame.OriginInTerrainM.Y)), "fought for the colony");
+
+        var built = saved.Plots.Where(p => p.Status == PlotStatus.Built && p.Footprint != null).Select(p => p.Footprint!.Value).ToList();
+        bool Standing(int c) => built.Any(f => f.Contains(ground.MiddleOf(c)));
+        var under = Enumerable.Range(0, battle.Ground.Length).Where(Standing).ToList();
+        Assert.That(under, Is.Not.Empty);
+        Assert.That(under.All(c => battle.ObstacleM[c] >= 1 && battle.Cover[c] >= BattleTerrain.BuildingCover), Is.True, "buildings are obstacles and cover");
+
+        // Reserved empty plots, runways and approaches are as open as the ground was.
+        var empty = saved.Complexes.Select(x => x.ReservedBoundary).Concat(saved.ClearanceZones.Select(z => z.Polygon)).ToList();
+        if (empty.Count == 0)
+            empty.Add(new RotatedRect(new Pulsar4X.Ships.Layout.Vec2(400, 400), 300, 200, 0).Corners().ToList());
+        var open = Enumerable.Range(0, battle.Ground.Length).Where(c => !Standing(c) && empty.Any(e => ColonyGeometry.Contains(e, ground.MiddleOf(c)))).ToList();
+        Assert.That(open, Is.Not.Empty, "the founding spaceport complex keeps ground in reserve");
+        bool[] now = battle.OpenCells(rules), before = plain.OpenCells(rules);
+        Assert.That(open.All(c => battle.ObstacleM[c] == plain.ObstacleM[c] && battle.Cover[c] == plain.Cover[c] && now[c] == before[c]), Is.True, "nothing stands on empty plots");
+
+        // The colony's roads and bridges are on it.
+        var points = saved.Roads.SelectMany(r => r.Points).Select(ground.CellAt).Where(c => c >= 0 && !Standing(c)).ToList();
+        Assert.That(points, Is.Not.Empty);
+        Assert.That(points.All(c => battle.Ways[c] != GroundWay.None), Is.True, "roads");
+        foreach (var bridge in saved.Roads.SelectMany(r => r.Bridges))
+            Assert.That(battle.Ways[ground.CellAt((bridge.FromM + bridge.ToM) * 0.5)], Is.EqualTo(GroundWay.Bridge), "bridges");
+    }
+
+    [Test]
     public void AttackersComeInFromTheEdge_AndWhatIsBuiltIn_HasNoWayOut()
     {
         var game = Load(_start);

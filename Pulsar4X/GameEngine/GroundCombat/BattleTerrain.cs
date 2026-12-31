@@ -1,9 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Pulsar4X.Api;
 using Pulsar4X.Api.Surfaces;
 using Pulsar4X.Blueprints;
+using Pulsar4X.Colonies.Layout;
 using Pulsar4X.Damage.Abstractions;
+using Pulsar4X.Datablobs;
+using Pulsar4X.Engine;
 
 namespace Pulsar4X.GroundCombat;
 
@@ -52,6 +56,93 @@ public sealed class BattleTerrain
     /// <param name="squareM">For a field of this length and width instead of that in the rules. It is another field than the usual one there.</param>
     public static BattleTerrain Generate(BodySurface surface, double latitudeDeg, double longitudeDeg, GroundClashRulesBlueprint rules, double? seaDeg = null, double? squareM = null)
         => new BattleTerrainMaker(surface, latitudeDeg, longitudeDeg, rules, seaDeg, squareM).Make();
+
+    /// <summary>Share of a target that a building of a colony hides.</summary>
+    public const float BuildingCover = 0.6f;
+
+    /// <summary>
+    /// The ground of a battle at a colony with a saved layout: a copy of its saved terrain (its heights, ground and ways; the cover, regolith
+    /// and water depths that the terrain does not save are made again for the same site and size), with the colony on it. Each built
+    /// facility stands in the cells under its footprint, as an obstacle as tall as it and as cover; the colony's roads join the terrain's,
+    /// and its bridges cross on them. Reserved empty ground, runways and approaches are left as the terrain has them, open. The objective
+    /// is the colony's site. Null for a colony without a saved layout, on flat ground (which has no site to make it for), or when the
+    /// terrain made again is not the size of the saved one.
+    /// </summary>
+    public static BattleTerrain? AtColony(Entity colony, BodySurface surface, GroundClashRulesBlueprint rules)
+    {
+        if (!colony.TryGetDataBlob<ColonyLayoutDB>(out var layout) || layout.Terrain is not { IsFlat: false, Frame: { SiteLatitudeDeg: { } lat, SiteLongitudeDeg: { } lon } } saved)
+            return null;
+        var made = new BattleTerrainMaker(surface, lat, lon, rules, sizeM: (saved.LengthM, saved.WidthM)).Make();
+        if (made.Columns != saved.Columns || made.Rows != saved.Rows || Math.Abs(made.CellM - saved.CellM) > 1e-9)
+            return null;
+        int cells = made.Columns * made.Rows;
+        var height = new float[cells];
+        var ground = new SurfaceKind[cells];
+        var ways = new GroundWay[cells];
+        for (int c = 0; c < cells; c++)
+            (height[c], ground[c], ways[c]) = (saved.HeightsM[c], saved.Ground[c], saved.Ways[c]);
+        var cover = (float[])made.Cover.Clone();
+        var obstacle = (float[])made.ObstacleM.Clone();
+        var origin = saved.Frame.OriginInTerrainM;
+
+        // The cells whose middles are within a box, colony frame.
+        IEnumerable<int> Under(double minX, double minY, double maxX, double maxY)
+        {
+            int c0 = Math.Max(0, (int)Math.Floor((minX + origin.X) / saved.CellM)), c1 = Math.Min(saved.Columns - 1, (int)Math.Floor((maxX + origin.X) / saved.CellM));
+            int r0 = Math.Max(0, (int)Math.Floor((minY + origin.Y) / saved.CellM)), r1 = Math.Min(saved.Rows - 1, (int)Math.Floor((maxY + origin.Y) / saved.CellM));
+            for (int r = r0; r <= r1; r++)
+                for (int c = c0; c <= c1; c++)
+                    yield return r * saved.Columns + c;
+        }
+
+        var data = colony.Manager?.Game?.StartingGameData;
+        var parts = colony.TryGetDataBlob<ComponentInstancesDB>(out var instances) ? instances.AllComponents : new Dictionary<string, Pulsar4X.Components.ComponentInstance>();
+        var standing = new HashSet<int>();
+        foreach (var plot in layout.Plots.Where(p => p.Status == PlotStatus.Built && p.Footprint != null))
+        {
+            var at = plot.Footprint!.Value;
+            var box = at.Bounds();
+            float tall = plot.InstallationId != null && parts.TryGetValue(plot.InstallationId, out var part) ? (float)FacilityFootprints.Of(part.Design, data).HeightM : 0;
+            foreach (int c in Under(box.MinX, box.MinY, box.MaxX, box.MaxY).Where(c => at.Contains(saved.MiddleOf(c))))
+            {
+                obstacle[c] = Math.Max(obstacle[c], Math.Max(tall, 1));
+                cover[c] = Math.Max(cover[c], BuildingCover);
+                standing.Add(c);
+            }
+        }
+        foreach (var road in layout.Roads)
+        {
+            void Lay(Ships.Layout.Vec2 a, Ships.Layout.Vec2 b, GroundWay way)
+            {
+                double reach = road.WidthM / 2 + saved.CellM * 0.72;
+                foreach (int c in Under(Math.Min(a.X, b.X) - reach, Math.Min(a.Y, b.Y) - reach, Math.Max(a.X, b.X) + reach, Math.Max(a.Y, b.Y) + reach))
+                {
+                    var p = saved.MiddleOf(c);
+                    if (standing.Contains(c) || ToSegment(new Vec2d(p.X, p.Y), new Vec2d(a.X, a.Y), new Vec2d(b.X, b.Y)) > reach)
+                        continue;
+                    if (way == GroundWay.Bridge || ways[c] == GroundWay.None)
+                        ways[c] = way;
+                }
+            }
+            for (int i = 0; i + 1 < road.Points.Count; i++)
+                Lay(road.Points[i], road.Points[i + 1], GroundWay.Road);
+            foreach (var bridge in road.Bridges)
+                Lay(bridge.FromM, bridge.ToM, GroundWay.Bridge);
+        }
+        return new BattleTerrain
+        {
+            CellM = made.CellM, Columns = made.Columns, Rows = made.Rows, HeightM = height, Ground = ground, RegolithM = made.RegolithM, Cover = cover, ObstacleM = obstacle,
+            Trench = new float[cells], Wrecks = new int[cells], Craters = new int[cells], Ways = ways, WaterDepthM = made.WaterDepthM, CrestM = new Vec2d(origin.X, origin.Y),
+        };
+    }
+
+    static double ToSegment(Vec2d p, Vec2d a, Vec2d b)
+    {
+        var (along, to) = (b - a, p - a);
+        double length2 = along.X * along.X + along.Y * along.Y;
+        double t = length2 > 0 ? Math.Clamp((to.X * along.X + to.Y * along.Y) / length2, 0, 1) : 0;
+        return (p - (a + along * t)).Length;
+    }
 
     public Vec2d OnMap(Vec2d p) => new(Math.Clamp(p.X, 0, LengthM), Math.Clamp(p.Y, 0, WidthM));
 
