@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Pulsar4X.Blueprints;
+using Pulsar4X.GroundCombat;
 using Pulsar4X.Modding;
 using Pulsar4X.Ships.Layout;
 
@@ -188,7 +189,7 @@ namespace Pulsar4X.Colonies.Layout
                     foreach (bool mirrored in allowMirror ? new[] { false, true } : new[] { false })
                     {
                         var transform = new ColonyTransform(at, outward - Math.PI / 2);
-                        if (!Clear(layout, variant, transform, mirrored, behind, occupancy, out double runwaySpread, out int graded))
+                        if (!Clear(layout, variant, transform, mirrored, behind, occupancy, true, out double runwaySpread, out int graded))
                             continue;
                         double score = graded * 10 + runwaySpread * 1000;
                         if (best == null || score < best.Value.Score - 1e-9)
@@ -237,7 +238,7 @@ namespace Pulsar4X.Colonies.Layout
                     foreach (bool mirrored in allowMirror ? new[] { false, true } : new[] { false })
                     {
                         var transform = new ColonyTransform(dir * edge, outward - Math.PI / 2);
-                        if (!Clear(layout, variant, transform, mirrored, behind, occupancy, out double runwaySpread, out int graded))
+                        if (!Clear(layout, variant, transform, mirrored, behind, occupancy, false, out double runwaySpread, out int graded))
                             continue;
                         // Ground that needs no earthworks first, then the flattest runway, then nearer the middle; ties go to the first tried.
                         double score = graded * 10 + runwaySpread * 1000 + edge / 1000;
@@ -259,7 +260,7 @@ namespace Pulsar4X.Colonies.Layout
             => check.Fits || check.Problem == FootprintProblem.TooSteep && check.SpreadSlope <= ColonyTerrain.EarthworksSlopeLimit + 1e-9;
 
         static bool Clear(ColonyLayoutDB layout, FacilityComplexBlueprint.VariantBlueprint variant, ColonyTransform t, bool mirrored, (Vec2 Outward, double Limit)? behind,
-            ColonyPlacement.Occupancy occupancy, out double runwaySpread, out int graded)
+            ColonyPlacement.Occupancy occupancy, bool packed, out double runwaySpread, out int graded)
         {
             runwaySpread = 0;
             graded = 0;
@@ -270,20 +271,22 @@ namespace Pulsar4X.Colonies.Layout
             // No further along the spaceport complex's outward side than the limit.
             if (behind is { } keep && boundary.Corners().Any(p => p.X * keep.Outward.X + p.Y * keep.Outward.Y > keep.Limit))
                 return false;
+            var area = terrain.BuildableArea;
+            bool OnMap(IEnumerable<Vec2> shape) => shape.All(p => p.X >= area.MinX && p.X <= area.MaxX && p.Y >= area.MinY && p.Y <= area.MaxY);
+            if (!OnMap(boundary.Corners()))
+                return false;
             var shapes = new List<Vec2[]> { boundary.Expanded(BoundaryGapM).Corners() };
             if (variant.GrowthDepth > 0)
             {
                 var corridor = ToColony(t, mirrored, (minX + maxX) / 2, maxY + variant.GrowthDepth / 2, maxX - minX, variant.GrowthDepth);
-                if (terrain.Check(corridor, 1e9).Problem != FootprintProblem.OffMap)
+                if (OnMap(corridor.Corners()))
                     shapes.Add(corridor.Corners());
             }
-            List<Vec2[]>? zones = null;
             if (variant.Runway is { } runwayBp)
             {
-                zones = Approaches(t, mirrored, runwayBp);
+                var zones = Approaches(t, mirrored, runwayBp);
                 // An approach zone is open ground: it may cross water, but not leave the map or cross another plot.
-                var area = terrain.BuildableArea;
-                if (zones.Any(zone => zone.Any(p => p.X < area.MinX || p.X > area.MaxX || p.Y < area.MinY || p.Y > area.MaxY)))
+                if (!zones.All(OnMap))
                     return false;
                 shapes.AddRange(zones);
             }
@@ -291,6 +294,9 @@ namespace Pulsar4X.Colonies.Layout
             foreach (var shape in shapes)
                 if (!occupancy.Free(shape) || occupancy.Crossed(shape))
                     return false;
+            // A complex that packs its members as they come (Pack) checks the ground under each of them then; here only that it is dry land.
+            if (packed)
+                return terrain.CellsUnder(boundary.Corners()).All(c => terrain.Water[c] == TerrainWater.None);
             foreach (var member in variant.Members)
                 foreach (var e in member.Envelopes)
                 {

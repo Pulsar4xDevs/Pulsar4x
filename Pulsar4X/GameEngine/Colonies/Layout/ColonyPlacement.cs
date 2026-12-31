@@ -94,6 +94,7 @@ namespace Pulsar4X.Colonies.Layout
             var occupancy = new Occupancy(layout);
             using var candidates = Candidates(layout, footprint, seed ^ layout.AllocationCounter * 7919).GetEnumerator();
             int order = 0, tried = 0;
+            Grid? grid = null;
             // A shortlist of the lots that fit, best first, each tried with its road; when none of them has one, the next shortlist.
             for (int batch = 0; batch < ShortlistBatches; batch++)
             {
@@ -116,7 +117,8 @@ namespace Pulsar4X.Colonies.Layout
                 tried += shortlist.Count;
                 foreach (var (rect, _, _) in shortlist.OrderBy(s => s.Score).ThenBy(s => s.Order))
                 {
-                    var road = RoadTo(layout, rect);
+                    // One search grid for every try: the layout does not change until a lot is taken.
+                    var road = RoadTo(layout, rect, grid ??= new Grid(layout, LocalRoadWidthM, null, null));
                     if (road == null)
                         continue;
                     layout.AllocationCounter++;
@@ -182,7 +184,7 @@ namespace Pulsar4X.Colonies.Layout
                             continue;
                         if (++tried > Shortlist * 4)
                             goto none;
-                        var road = RoadTo(layout, terminal);
+                        var road = RoadTo(layout, terminal, null);
                         if (road == null)
                             continue;
                         layout.AllocationCounter++;
@@ -394,20 +396,21 @@ namespace Pulsar4X.Colonies.Layout
         /// The road from a lot's entrance, the middle of its long side toward the network, to the nearest road. Null when none reaches it.
         /// With no road yet, the lot starts the network with a stub at its entrance.
         /// </summary>
-        static ColonyLayoutRoad? RoadTo(ColonyLayoutDB layout, RotatedRect lot)
+        static ColonyLayoutRoad? RoadTo(ColonyLayoutDB layout, RotatedRect lot, Grid? grid)
         {
             var target = NearestRoadPoint(layout, lot.Centre);
             var side = lot.Across;
             if (target is { } t && Dot(t - lot.Centre, side) < 0)
                 side = side * -1;
-            return RoadFrom(layout, lot.Centre + side * (lot.Width / 2), side, lot);
+            return RoadFrom(layout, lot.Centre + side * (lot.Width / 2), side, lot, grid: grid);
         }
 
         /// <summary>
         /// A local road from a door facing <paramref name="side"/> to the nearest road of the network, leaving it straight for a few metres first;
         /// with no road yet, a stub that starts the network. <paramref name="extra"/> is ground not yet in the layout that it keeps out of.
+        /// <paramref name="grid"/>, when given, is the search grid of the layout as it is, made once for many tries.
         /// </summary>
-        static ColonyLayoutRoad? RoadFrom(ColonyLayoutDB layout, Vec2 door, Vec2 side, RotatedRect? extra, ColonyPlot? own = null)
+        static ColonyLayoutRoad? RoadFrom(ColonyLayoutDB layout, Vec2 door, Vec2 side, RotatedRect? extra, ColonyPlot? own = null, Grid? grid = null)
         {
             var entrance = door + side * (LotGapM + LocalRoadWidthM / 2 + 1);
             // The first road of the network reaches two cells out, so that the next joins it in the open, not at the door.
@@ -415,8 +418,11 @@ namespace Pulsar4X.Colonies.Layout
             var bridges = new List<ColonyBridge>();
             if (NearestRoadPoint(layout, door) != null)
             {
-                var grid = new Grid(layout, LocalRoadWidthM, extra, null);
+                grid ??= new Grid(layout, LocalRoadWidthM, null, null);
+                // The lot being tried is closed for this search only.
+                var closed = extra is { } lot ? grid.Close(lot.Corners()) : new List<int>();
                 var routed = grid.Route(entrance, null);
+                grid.Reopen(closed);
                 if (routed == null)
                     return null;
                 (points, bridges) = routed.Value;
@@ -689,6 +695,25 @@ namespace Pulsar4X.Colonies.Layout
                                 _onRoad[cell] = true;
                         }
                     }
+            }
+
+            /// <summary>Closes the cells under a shape and its margin that are open; returns those, for <see cref="Reopen"/>.</summary>
+            public List<int> Close(IReadOnlyList<Vec2> shape)
+            {
+                var closed = new List<int>();
+                foreach (int cell in _terrain.CellsUnder(Grow(shape, _halfWidth + 1)))
+                    if (!_closed[cell])
+                    {
+                        _closed[cell] = true;
+                        closed.Add(cell);
+                    }
+                return closed;
+            }
+
+            public void Reopen(List<int> cells)
+            {
+                foreach (int cell in cells)
+                    _closed[cell] = false;
             }
 
             /// <summary>A polygon pushed out from its middle by <paramref name="margin"/>; enough for the convex shapes plots and zones are.</summary>
