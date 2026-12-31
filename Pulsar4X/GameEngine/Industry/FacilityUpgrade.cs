@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Pulsar4X.Colonies;
+using Pulsar4X.Colonies.Layout;
 using Pulsar4X.Components;
 using Pulsar4X.Datablobs;
 using Pulsar4X.DataStructures;
@@ -139,6 +140,8 @@ public static class FacilityUpgrade
             return InProgress;
         if (Pulsar4X.GeoSurveys.GeoSurveyLevels.InstallRefusal(design, colony) is { } layerRefusal)
             return layerRefusal;
+        if (LayoutRefusal(colony, lineId, design) is { } layoutRefusal)
+            return layoutRefusal;
 
         if (LocalConstructionJob.IsCrate(design))
         {
@@ -172,6 +175,10 @@ public static class FacilityUpgrade
             return false;
         if (!colony.TryGetDataBlob<IndustryAbilityDB>(out var industry)
             || !industry.ProductionLines.TryGetValue(lineId, out var oldLine))
+            return false;
+
+        // The new design must still fit the old one's plot (checked when it was queued, and again now).
+        if (LayoutRefusal(colony, lineId, job.Design) != null)
             return false;
 
         bool returnOld = LocalConstructionJob.IsCrate(old.Design);
@@ -213,6 +220,9 @@ public static class FacilityUpgrade
                 added.Add((item, back));
             ok = back == units;
         }
+        // The plot passes to the new instance last, all or nothing, so a failed swap leaves the old mapping.
+        if (ok && colony.TryGetDataBlob<ColonyLayoutDB>(out var layout))
+            ok = ColonyComplexes.Upgrade(layout, lineId, fresh.UniqueID, fresh.Design.UniqueID, FacilityFootprints.Of(fresh.Design, colony.Manager?.Game?.StartingGameData)) == null;
 
         if (!ok)
         {
@@ -229,6 +239,17 @@ public static class FacilityUpgrade
         newLine!.Jobs.AddRange(oldLine.Jobs);
         newLine.Hulls.AddRange(oldLine.Hulls);
         return true;
+    }
+
+    /// <summary>
+    /// Why <paramref name="design"/> does not fit the plot of the facility behind <paramref name="lineId"/> on the colony's saved layout
+    /// (<see cref="ColonyComplexes.CheckUpgrade"/>). Null when it fits, or when the colony has no saved layout.
+    /// </summary>
+    static string? LayoutRefusal(Entity colony, string lineId, ComponentDesign design)
+    {
+        if (!colony.TryGetDataBlob<ColonyLayoutDB>(out var layout))
+            return null;
+        return ColonyComplexes.CheckUpgrade(layout, lineId, FacilityFootprints.Of(design, colony.Manager?.Game?.StartingGameData));
     }
 
     /// <summary>

@@ -44,6 +44,7 @@ namespace Pulsar4X.Modding
             GroundFormation,
             GroundStructure,
             GroundKitTemplate,
+            FacilityComplex,
         }
         public enum OperationType { Default, Remove }
         public enum CollectionOperationType { Add, Remove, Overwrite }
@@ -153,6 +154,9 @@ namespace Pulsar4X.Modding
                     break;
                 case ModInstruction.DataType.AsteroidInterior:
                     instruction.Data = jObject["Payload"].ToObject<AsteroidInteriorBlueprint>();
+                    break;
+                case ModInstruction.DataType.FacilityComplex:
+                    instruction.Data = jObject["Payload"].ToObject<FacilityComplexBlueprint>();
                     break;
                 case ModInstruction.DataType.BodyPlan:
                     instruction.Data = jObject["Payload"].ToObject<BodyPlanBlueprint>();
