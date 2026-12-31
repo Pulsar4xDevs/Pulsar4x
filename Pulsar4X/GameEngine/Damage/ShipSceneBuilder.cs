@@ -1116,7 +1116,7 @@ public static class ShipSceneBuilder
         {
             var v = volumes[i];
             if (v.Solid is not { } solid || !byId.TryGetValue(v.SlotId, out var lozenge)
-                || solid.Form is not (SolidForm.Column or SolidForm.Cylinder) || Math.Abs(solid.AxisM.X) < 0.999)
+                || solid.Form is not (SolidForm.Cuboid or SolidForm.Cylinder) || Math.Abs(solid.AxisM.X) < 0.999)
                 continue;
             if (!shaped.TryGetValue(solid, out var done))
             {
@@ -1128,7 +1128,7 @@ public static class ShipSceneBuilder
                     int side = solid.CenterM.Y >= lozenge.CentreY ? 1 : -1;
                     section = lozenge.Door(side, solid.WidthM);
                 }
-                else if (solid.Form == SolidForm.Column && !solid.Elliptic)
+                else if (solid.Form == SolidForm.Cuboid && !solid.Elliptic)
                 {
                     double y = solid.CenterM.Y, z = solid.CenterM.Z, w = solid.WidthM / 2, h = solid.HeightM / 2;
                     var box = new List<Vec2d> { new(y + w, z - h), new(y + w, z + h), new(y - w, z + h), new(y - w, z - h) };
@@ -1471,7 +1471,7 @@ public static class ShipSceneBuilder
         double c = Math.Cos(deg * Math.PI / 180), s = Math.Sin(deg * Math.PI / 180);
         var p = solid.CenterM;
         var centre = new Vec3d(p.X, p.Y * c - p.Z * s + offset.Y, p.Y * s + p.Z * c + offset.Z);
-        if (solid.Form is not (SolidForm.Column or SolidForm.Cylinder))
+        if (solid.Form is not (SolidForm.Cuboid or SolidForm.Cylinder))
             return solid with { CenterM = centre };
         // The section across the axis (across to port, up), turned: across is +Y and up +Z for a wing along +X, -Y and +Z along -X.
         double flip = solid.AxisM.X < 0 ? -1 : 1;
@@ -2020,7 +2020,7 @@ public static class ShipSceneBuilder
                 // Across the ship a cylinder along Y; up or down a column standing on its round plan section.
                 var solid = across
                     ? new ZoneSolid3D(SolidForm.Cylinder, centre, new Vec3d(0, 1, 0), length, spokeDiameter, spokeDiameter, volume)
-                    : new ZoneSolid3D(SolidForm.Column, centre, new Vec3d(1, 0, 0), spokeDiameter, spokeDiameter, length, volume) { Elliptic = true };
+                    : new ZoneSolid3D(SolidForm.Cuboid, centre, new Vec3d(1, 0, 0), spokeDiameter, spokeDiameter, length, volume) { Elliptic = true };
                 var half = across ? new Vec3d(spokeDiameter / 2, length / 2, spokeDiameter / 2) : new Vec3d(spokeDiameter / 2, spokeDiameter / 2, length / 2);
                 volumes.Add(new ModuleVolume3D(slotId, centre, half, heaviest.MaterialKey, spokeMass, heaviest.Contents)
                 {

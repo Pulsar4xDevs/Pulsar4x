@@ -123,7 +123,7 @@ public class XRayRendererTests
     public void APlacedModule_IsDrawnAsItsSolids_WithOutwardNormals()
     {
         // Sides of 2 triangles each and two end fans round a hub: a box column has 4 sides, a cylinder 16.
-        foreach (var (form, count) in new[] { (SolidForm.Column, 16), (SolidForm.Cylinder, 4 * SolidMeshes.RingSegments) })
+        foreach (var (form, count) in new[] { (SolidForm.Cuboid, 16), (SolidForm.Cylinder, 4 * SolidMeshes.RingSegments) })
         {
             var solid = new ReplaySolid3D(new ZoneSolid3D(form, new Vec3d(1, 0, 0), new Vec3d(1, 0, 0), 2, 1, 1, 1), 0, 1, "steel", false);
             var tris = new List<SolidMeshes.SolidTri>();

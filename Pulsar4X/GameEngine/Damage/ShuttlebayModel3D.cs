@@ -118,7 +118,7 @@ namespace Pulsar4X.Damage
         {
             if (lx <= 0 || ly <= 0 || lz <= 0)
                 return;
-            Add(volumes, slot, material, new ZoneSolid3D(SolidForm.Column, new Vec3d(x, y, z), new Vec3d(1, 0, 0), lx, ly, lz, lx * ly * lz));
+            Add(volumes, slot, material, new ZoneSolid3D(SolidForm.Cuboid, new Vec3d(x, y, z), new Vec3d(1, 0, 0), lx, ly, lz, lx * ly * lz));
         }
 
         static void Add(List<ModuleVolume3D> volumes, string slot, string material, ZoneSolid3D solid)

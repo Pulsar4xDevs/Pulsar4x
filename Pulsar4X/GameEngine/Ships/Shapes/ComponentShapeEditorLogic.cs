@@ -291,7 +291,7 @@ namespace Pulsar4X.Ships.Shapes
         public static ZoneForm InheritedForm(ComponentShapeSpec spec, ShapeZone? zone, bool thruster)
         {
             if (zone == null)
-                return thruster ? ZoneForm.Cylinder : ZoneForm.Column;
+                return thruster ? ZoneForm.Cylinder : ZoneForm.Cuboid;
             return ComponentShapes.FormOf(spec, new ShapeZone { Op = zone.Op }, thruster);
         }
 

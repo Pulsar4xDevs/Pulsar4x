@@ -204,7 +204,7 @@ public class ArmourStandoffTests
         int checkedPlates = 0;
         foreach (var module in model.Modules.Where(m => mounts.Contains(m.SlotId)))
         {
-            var plates = (module.Solids ?? Array.Empty<ReplaySolid3D>()).Where(s => s.MaterialKey == model.Plates.FirstOrDefault()?.MaterialKey && s.Solid.Form == SolidForm.Column).ToList();
+            var plates = (module.Solids ?? Array.Empty<ReplaySolid3D>()).Where(s => s.MaterialKey == model.Plates.FirstOrDefault()?.MaterialKey && s.Solid.Form == SolidForm.Cuboid).ToList();
             foreach (var plate in plates)
             {
                 var c = plate.Solid.CenterM;

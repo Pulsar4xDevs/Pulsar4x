@@ -23,10 +23,10 @@ public static class ThrumbroodShapes
     public static readonly IReadOnlyDictionary<string, ComponentShapeSpec> ByOrgan = new Dictionary<string, ComponentShapeSpec>
     {
         // solarArray: on the surface, port and starboard
-        ["solar-skin"] = Shape(ShapeExposure.Surface, ShapeFaces.Port | ShapeFaces.Starboard, 0, 0.25, 0.05, ZoneForm.Column,
+        ["solar-skin"] = Shape(ShapeExposure.Surface, ShapeFaces.Port | ShapeFaces.Starboard, 0, 0.25, 0.05, ZoneForm.Cuboid,
             Zone("membrane", ZoneOp.Disc, 0, 1, 1, null),
             Zone("veins", ZoneOp.Rect, 0.45, 0.1, 1, null)),
-        ["solar-fins"] = Shape(ShapeExposure.Surface, ShapeFaces.Port | ShapeFaces.Starboard, 0, 0.25, 0.05, ZoneForm.Column,
+        ["solar-fins"] = Shape(ShapeExposure.Surface, ShapeFaces.Port | ShapeFaces.Starboard, 0, 0.25, 0.05, ZoneForm.Cuboid,
             Zone("fin-membrane", ZoneOp.Disc, 0, 1, 1, null),
             Zone("fin-rays", ZoneOp.Rect, 0, 0.15, 0.6, null)),
         // ion-engine: through the hull, aft

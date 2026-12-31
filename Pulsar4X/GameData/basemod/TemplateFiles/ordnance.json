@@ -1952,7 +1952,7 @@
           "Faces": "None",
           "ClearArcDeg": 0
         },
-        "Form": "Column",
+        "Form": "Cuboid",
         "Zones": [
           {
             "Id": "wall",

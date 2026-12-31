@@ -58,7 +58,7 @@ public class HullWrapTests
     public void APointBesideAPointedNose_GrowsAStationOfItsOwn_AndTheTipStaysAPoint()
     {
         var hull = new HullBody3D(10, 4, 4, new[] { new HullStation(-5, 2, 2), new HullStation(3, 2, 2), new HullStation(5, 0, 0) });
-        var block = new ZoneSolid3D(SolidForm.Column, new Vec3d(3.5, 0, 0), new Vec3d(1, 0, 0), 1, 2.4, 2.4, 2.88);
+        var block = new ZoneSolid3D(SolidForm.Cuboid, new Vec3d(3.5, 0, 0), new Vec3d(1, 0, 0), 1, 2.4, 2.4, 2.88);
         var wrapped = ShipSceneBuilder.Wrap(hull, new[] { block }, 0.1);
 
         Assert.That(wrapped.Stations[^1], Is.EqualTo(hull.Stations[^1]), "the tip is still a point");
@@ -72,7 +72,7 @@ public class HullWrapTests
     {
         // The diameter is 4 m, but the part's own height has raised the stations to 2.3 m (ShipSceneBuilder.Tops).
         var hull = new HullBody3D(10, 6, 4, new[] { new HullStation(-5, 3, 2.3), new HullStation(5, 3, 2.3) });
-        var block = new ZoneSolid3D(SolidForm.Column, new Vec3d(0, 0, 0), new Vec3d(1, 0, 0), 4, 4, 4.4, 70.4);
+        var block = new ZoneSolid3D(SolidForm.Cuboid, new Vec3d(0, 0, 0), new Vec3d(1, 0, 0), 4, 4, 4.4, 70.4);
         var wrapped = ShipSceneBuilder.Wrap(hull, new[] { block }, 0.1);
         Assert.That(HullPokeThrough.Outside(wrapped, new Vec3d(2, 2, 2.2)), Is.EqualTo(0));
         Assert.That(HullPokeThrough.Outside(wrapped, new Vec3d(-2, -2, -2.2)), Is.EqualTo(0));

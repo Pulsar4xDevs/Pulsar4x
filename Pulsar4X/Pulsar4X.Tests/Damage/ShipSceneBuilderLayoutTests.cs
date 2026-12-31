@@ -134,7 +134,7 @@ public class ShipSceneBuilderLayoutTests
     }
 
     /// <summary>
-    /// The fit rule on a real ship: no solid stands taller than the hull's diameter; a part with Column zones has its round forms
+    /// The fit rule on a real ship: no solid stands taller than the hull's diameter; a part with Cuboid zones has its round forms
     /// round and holds its design volume unless its columns stop at the hull's diameter; a part of round forms only holds it unless
     /// they all stand at the hull's diameter.
     /// </summary>
@@ -158,7 +158,7 @@ public class ShipSceneBuilderLayoutTests
             var solids = slot.GroupBy(m => m.ZoneId).ToDictionary(g => g.Key!, g => g.First().Solid!);
             bool thruster = component.HasAttribute<Pulsar4X.Movement.NewtonionThrustAtb>();
             var forms = shape.Zones.Select(z => ComponentShapes.FormOf(shape, z, thruster)).ToList();
-            bool hasColumns = forms.Contains(ZoneForm.Column);
+            bool hasCuboids = forms.Contains(ZoneForm.Cuboid);
             foreach (var (zone, i) in shape.Zones.Select((z, i) => (z, i)).Where(p => solids.ContainsKey(p.z.Id)))
             {
                 var solid = solids[zone.Id];
@@ -168,18 +168,18 @@ public class ShipSceneBuilderLayoutTests
                     ZoneForm.Cylinder => SolidForm.Cylinder,
                     ZoneForm.Sphere => SolidForm.Sphere,
                     ZoneForm.Bell => SolidForm.Bell,
-                    _ => SolidForm.Column,
+                    _ => SolidForm.Cuboid,
                 };
                 Assert.That(solid.Form, Is.EqualTo(expected), $"{component.Name} {zone.Id}");
-                if (hasColumns && forms[i] != ZoneForm.Column)
+                if (hasCuboids && forms[i] != ZoneForm.Cuboid)
                     Assert.That(solid.HeightM, Is.EqualTo(Math.Min(cap, solid.WidthM)).Within(1e-9), $"{component.Name} {zone.Id}: round");
             }
             if (solids.Count == shape.Zones.Count)
             {
                 whole++;
                 double sum = solids.Values.Sum(v => v.VolumeM3);
-                var limited = hasColumns
-                    ? shape.Zones.Where((z, i) => forms[i] == ZoneForm.Column).Select(z => solids[z.Id])
+                var limited = hasCuboids
+                    ? shape.Zones.Where((z, i) => forms[i] == ZoneForm.Cuboid).Select(z => solids[z.Id])
                     : solids.Values;
                 bool atCap = limited.All(v => v.HeightM >= cap - 1e-9);
                 var contentsZone = shape.Zones.FirstOrDefault(z => z.Contents != null);

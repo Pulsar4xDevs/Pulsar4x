@@ -559,8 +559,8 @@ public sealed record ModuleVolume3D(string SlotId, Vec3d CenterM, Vec3d HalfExte
 public enum SolidForm
 {
     /// <summary>The zone's plan section stood straight up <see cref="ZoneSolid3D.HeightM"/> tall, flat top and bottom: a box, or an
-    /// elliptic prism when <see cref="ZoneSolid3D.Elliptic"/>.</summary>
-    Column,
+    /// elliptic prism when <see cref="ZoneSolid3D.Elliptic"/>. Named Column before item 47 R2; the value (0) is unchanged.</summary>
+    Cuboid,
     /// <summary>A cylinder along <see cref="ZoneSolid3D.AxisM"/>, <see cref="ZoneSolid3D.LengthM"/> long, with an elliptic section
     /// <see cref="ZoneSolid3D.WidthM"/> wide and <see cref="ZoneSolid3D.HeightM"/> tall, flat ends.</summary>
     Cylinder,
@@ -580,11 +580,11 @@ public enum SolidForm
 /// <summary>
 /// Contract 1.6.0. The solid of one zone of a component, ship frame. Pulsar keeps the zone's top-down footprint as laid out
 /// (<see cref="LengthM"/> × <see cref="WidthM"/>, the zone's box in the plan) and works out <see cref="HeightM"/> so the
-/// component's solids hold its design volume, round forms kept round where the part also has Column zones, and none taller than
+/// component's solids hold its design volume, round forms kept round where the part also has Cuboid zones, and none taller than
 /// the hull's diameter (a part at that cap holds less). Z is up out of the plan; the solid is centred on <see cref="CenterM"/>.
 /// <para>A hollow zone (a tank's wall, <see cref="HollowLengthM"/> above 0) is the solid less a hollow of the same form,
 /// <see cref="HollowLengthM"/> × <see cref="HollowWidthM"/> and the same <see cref="HeightM"/>, centred in it: its wall is as
-/// thick as in the plan round the sides and open (a Column) or thinning to nothing (a Cylinder, Sphere or Bell) at the top and
+/// thick as in the plan round the sides and open (a Cuboid) or thinning to nothing (a Cylinder, Sphere or Bell) at the top and
 /// bottom, so the zone inside it fits it exactly.</para>
 /// </summary>
 /// <param name="AxisM">The zone's own length direction (aft to fore of the component), a unit vector; in the plan (Z 0) for every part
@@ -597,7 +597,7 @@ public enum SolidForm
 /// <param name="VolumeM3">The solid's volume (less its hollow), m³.</param>
 public sealed record ZoneSolid3D(SolidForm Form, Vec3d CenterM, Vec3d AxisM, double LengthM, double WidthM, double HeightM, double VolumeM3)
 {
-    /// <summary>A <see cref="SolidForm.Column"/> of a round zone: its section is the ellipse inscribed in its box. Init-only.</summary>
+    /// <summary>A <see cref="SolidForm.Cuboid"/> of a round zone: its section is the ellipse inscribed in its box. Init-only.</summary>
     public bool Elliptic { get; init; }
 
     /// <summary>Length of the hollow along the axis, metres; 0 for a solid zone. Init-only.</summary>
@@ -627,7 +627,7 @@ public sealed record ZoneSolid3D(SolidForm Form, Vec3d CenterM, Vec3d AxisM, dou
     public bool Dish { get; init; }
 
     /// <summary>
-    /// A <see cref="SolidForm.Column"/> or <see cref="SolidForm.Cylinder"/> whose section across its axis is this polygon instead of
+    /// A <see cref="SolidForm.Cuboid"/> or <see cref="SolidForm.Cylinder"/> whose section across its axis is this polygon instead of
     /// its box or ellipse: points (across, up), metres from <see cref="CenterM"/>, across along the plan perpendicular to
     /// <see cref="AxisM"/> (to port of it) and up (along Z for an axis in the plan), counter-clockwise, star-shaped about the axis. A bay with doors in the
     /// hull (a shuttlebay, a cargo hold) is a lozenge seen from the front so its doors slope with the hull, and each door the

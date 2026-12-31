@@ -244,7 +244,7 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
                             solids.Add(Solid(SolidForm.Cylinder, new Vec3d(wheels == 1 ? at.X : from + (to - from) * i / (wheels - 1), y, axle), across, wide, 2 * radius, 2 * radius));
                         if (wheels > 1)
                             foreach (double z in new[] { ground, ground + 2 * radius })
-                                solids.Add(Solid(SolidForm.Column, new Vec3d(at.X, y, z), forward, to - from, wide, 0.06));
+                                solids.Add(Solid(SolidForm.Cuboid, new Vec3d(at.X, y, z), forward, to - from, wide, 0.06));
                         Add($"{slot.SlotId}.{left}", part.Name, "Other", solids.ToArray());
                     }
                     continue;
@@ -278,7 +278,7 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
                 Add(slot, track ? $"{part.Name}: {part.Wheels} road wheels" : part.Name, "Other", (axle ? new[] { 1, -1 } : new[] { at.Y < 0 ? -1 : 1 }).Select(left =>
                 {
                     double y = left * (SideOf(left, top) + BesideM + wide / 2);
-                    return track ? Solid(SolidForm.Column, new Vec3d(at.X, y, middle), forward, 2 * half.X, wide, top - ground) : Solid(SolidForm.Cylinder, new Vec3d(at.X, y, middle), across, wide, wheel, wheel);
+                    return track ? Solid(SolidForm.Cuboid, new Vec3d(at.X, y, middle), forward, 2 * half.X, wide, top - ground) : Solid(SolidForm.Cylinder, new Vec3d(at.X, y, middle), across, wide, wheel, wheel);
                 }).ToArray());
             }
 
@@ -291,7 +291,7 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
                 if (part.Mobility == GroundMobility.Hover)
                 {
                     double ground = belly - 0.4, top = belly + 0.5 * (deck - belly);
-                    Add(slot, part.Name, "Other", Solid(SolidForm.Column, new Vec3d((rear + front) / 2, blocks[0].CentreYM, (ground + top) / 2), forward, front - rear + 1.9, wide + 0.9, top - ground));
+                    Add(slot, part.Name, "Other", Solid(SolidForm.Cuboid, new Vec3d((rear + front) / 2, blocks[0].CentreYM, (ground + top) / 2), forward, front - rear + 1.9, wide + 0.9, top - ground));
                 }
                 else
                     Add(slot, part.Name, "Other", Solid(SolidForm.Cylinder, new Vec3d(rear - 0.25, at.Y, part.Blades > 0 ? belly - 0.1 * round : belly + 0.5 * round + 0.05), forward, 0.45, round, round));
@@ -311,7 +311,7 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
                 if (fans)
                     return;
                 var nose = body.Levels.MaxBy(l => l.FrontM)!;
-                Add($"{part.UniqueID}.vane", part.Name + ", trim vane", "Other", Solid(SolidForm.Column, new Vec3d(nose.FrontM + 0.28, body.CentreYM, nose.ZM + 0.2), forward, 0.5, 1.8 * half, 0.5));
+                Add($"{part.UniqueID}.vane", part.Name + ", trim vane", "Other", Solid(SolidForm.Cuboid, new Vec3d(nose.FrontM + 0.28, body.CentreYM, nose.ZM + 0.2), forward, 0.5, 1.8 * half, 0.5));
             }
 
             // Along the side of the body from hips in it down to the ground, which is as far under the belly as the legs are high.
@@ -324,7 +324,7 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
                 // The feet are clear of one another, also on a short hull.
                 double apart = part.Legs < 2 ? 0 : Math.Max(0.74 * (front - rear) / (part.Legs - 1), 1.35 * foot);
                 int left = at.Y < 0 ? -1 : 1;
-                Add(slot, part.Name, "Other", Solid(SolidForm.Column, new Vec3d(part.Legs < 2 ? at.X : (rear + front) / 2, left * (SideOf(left, top) + BesideM + wide / 2), (ground + top) / 2), forward, apart * (part.Legs - 1) + 1.2 * foot, wide, top - ground));
+                Add(slot, part.Name, "Other", Solid(SolidForm.Cuboid, new Vec3d(part.Legs < 2 ? at.X : (rear + front) / 2, left * (SideOf(left, top) + BesideM + wide / 2), (ground + top) / 2), forward, apart * (part.Legs - 1) + 1.2 * foot, wide, top - ground));
             }
 
             // The same as GroundModel3D.LegRoomM, which draws the legs in that room.
@@ -350,22 +350,22 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
                 {
                     // Its housing ends where the plate over it does.
                     double hub = at.Z + half.Z + (design.CustomHull is { Spec: var s } ? s.ClearanceM + s.RoofMm / 1000 : 0) + 0.06 + 0.05 * part.BladeM;
-                    Add(slot, part.Name, "Other", Solid(SolidForm.Column, new Vec3d(at.X, at.Y, hub - 0.05), forward, 2 * part.BladeM, 2 * part.BladeM, 0.1));
+                    Add(slot, part.Name, "Other", Solid(SolidForm.Cuboid, new Vec3d(at.X, at.Y, hub - 0.05), forward, 2 * part.BladeM, 2 * part.BladeM, 0.1));
                 }
                 else if (part.Lift == GroundLiftKind.FanPods)
-                    Add(slot, part.Name, "Other", Solid(SolidForm.Column, at, forward, GroundHullLayout.DuctM(part), GroundHullLayout.DuctM(part), GroundHullLayout.DuctHighM(part)));
+                    Add(slot, part.Name, "Other", Solid(SolidForm.Cuboid, at, forward, GroundHullLayout.DuctM(part), GroundHullLayout.DuctM(part), GroundHullLayout.DuctHighM(part)));
                 else if (part.Lift == GroundLiftKind.FlappingWings)
-                    Add(slot, part.Name, "Other", Solid(SolidForm.Column, at + new Vec3d(0, (at.Y < 0 ? -0.5 : 0.5) * part.BladeM, 0), forward, GroundHullLayout.BeatingChordM(part), part.BladeM, part.SizeM[2]));
+                    Add(slot, part.Name, "Other", Solid(SolidForm.Cuboid, at + new Vec3d(0, (at.Y < 0 ? -0.5 : 0.5) * part.BladeM, 0), forward, GroundHullLayout.BeatingChordM(part), part.BladeM, part.SizeM[2]));
                 else if (flies && part.SpotsShare > 1 && blocks.Count > 0)
                 {
                     double ball = Math.Clamp(0.5 * Math.Min(part.SizeM[1], part.SizeM[2]), 0.28, 0.5);
                     var chin = blocks[0].Levels[0];
-                    Add(slot, part.Name, "Other", Solid(SolidForm.Column, new Vec3d(Math.Max(chin.RearM + ball, chin.FrontM - 0.7), blocks[0].CentreYM, chin.ZM - 0.3 * ball), forward, ball, ball, ball));
+                    Add(slot, part.Name, "Other", Solid(SolidForm.Cuboid, new Vec3d(Math.Max(chin.RearM + ball, chin.FrontM - 0.7), blocks[0].CentreYM, chin.ZM - 0.3 * ball), forward, ball, ball, ball));
                 }
                 else if (!flies && part.Lift == GroundLiftKind.None && (part.RepairSkill > 0 || part.SpotsShare > 1 || GroundGunMounts.IsSight(part)) && RoofOver(at) is { } roof)
                 {
                     double high = (part.RepairSkill > 0 ? 1.1 : IsRadar(part) ? 1.8 : 0.9) * part.SizeM[2];
-                    Add(slot, part.Name, "Other", Solid(SolidForm.Column, new Vec3d(at.X, at.Y, roof + high / 2), forward, part.SizeM[0], part.SizeM[1], high));
+                    Add(slot, part.Name, "Other", Solid(SolidForm.Cuboid, new Vec3d(at.X, at.Y, roof + high / 2), forward, part.SizeM[0], part.SizeM[1], high));
                 }
             }
 
@@ -387,7 +387,7 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
                 double z = Math.Max(over.ZM - 0.22, (under.ZM + over.ZM) / 2), t = (z - under.ZM) / (over.ZM - under.ZM), halfWidth = under.HalfWidthM + t * (over.HalfWidthM - under.HalfWidthM), front = under.FrontM + t * (over.FrontM - under.FrontM);
                 double length = Math.Min(part.SizeM[0] * Math.Max(1, part.SelfSmokeCharges), front - under.RearM);
                 foreach (int left in new[] { 1, -1 })
-                    Add($"{part.UniqueID}.{left}", part.Name, "Other", Solid(SolidForm.Column, new Vec3d(front - 0.1 - length / 2, block.CentreYM + left * (halfWidth + part.SizeM[1] / 2), z), forward, length, part.SizeM[1], part.SizeM[2]));
+                    Add($"{part.UniqueID}.{left}", part.Name, "Other", Solid(SolidForm.Cuboid, new Vec3d(front - 0.1 - length / 2, block.CentreYM + left * (halfWidth + part.SizeM[1] / 2), z), forward, length, part.SizeM[1], part.SizeM[2]));
             }
 
             // Out of the rear of the body behind the engines, side by side: four are two over two. As wide as the engines they are for, but no wider than there is body for them.
@@ -458,20 +458,20 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
         {
             double length = 0.6 * Math.Cbrt(weapon.MassKg), thick = 0.045 * Math.Cbrt(weapon.MassKg);
             double x = 0.76 * tall, side = -0.5 * Out(x, s => s.HalfWidthM), front = Out(x, s => s.HalfHeightM);
-            Add("weapon", weapon.Name, "Other",Solid(SolidForm.Column, new Vec3d(x, side, front + length * 0.3), ahead, length * 0.6, thick, thick * 1.8),
+            Add("weapon", weapon.Name, "Other",Solid(SolidForm.Cuboid, new Vec3d(x, side, front + length * 0.3), ahead, length * 0.6, thick, thick * 1.8),
                 Solid(SolidForm.Cylinder, new Vec3d(x + thick * 0.4, side, front + length * 0.8), ahead, length * 0.4, thick * 0.5, thick * 0.5));
         }
         if (parts.FirstOrDefault(p => p.Kind == GroundComponentKind.Gun && !GroundDesigner.ForSoldiers(p)) is { } mounted)
         {
             // Over the left shoulder.
             double x = 0.93 * tall, side = Out(0.8 * tall, s => s.HalfWidthM);
-            Add("mounted", mounted.Name, "Other", Solid(SolidForm.Column, new Vec3d(x, side, mounted.SizeM[0] / 4), ahead, mounted.SizeM[0], mounted.SizeM[1], mounted.SizeM[2]));
+            Add("mounted", mounted.Name, "Other", Solid(SolidForm.Cuboid, new Vec3d(x, side, mounted.SizeM[0] / 4), ahead, mounted.SizeM[0], mounted.SizeM[1], mounted.SizeM[2]));
         }
         double carried = parts.Where(p => p.Kind == GroundComponentKind.Ammunition).Sum(p => p.MassKg);
         if (carried > 0)
         {
             double size = 0.1 * Math.Cbrt(carried), x = 0.53 * tall;
-            Add("ammunition", "Ammunition", "Cargo",Solid(SolidForm.Column, new Vec3d(x, 0, Out(x, s => s.HalfHeightM) + size * 0.25), new Vec3d(1, 0, 0), size, 2 * size, size * 0.5));
+            Add("ammunition", "Ammunition", "Cargo",Solid(SolidForm.Cuboid, new Vec3d(x, 0, Out(x, s => s.HalfHeightM) + size * 0.25), new Vec3d(1, 0, 0), size, 2 * size, size * 0.5));
         }
         // What is light hangs on the chest, the rest is a pack on the back, one over the other.
         double top = 0.8 * tall;
@@ -479,7 +479,7 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
         {
             double size = 0.13 * Math.Cbrt(item.MassKg), x = item.MassKg < 3 ? 0.7 * tall : top - size;
             double z = item.MassKg < 3 ? Out(x, s => s.HalfHeightM) + size * 0.25 : -Out(x, s => s.HalfHeightM) - size * 0.4;
-            Add($"equipment.{i}", item.Name, "Cargo", Solid(SolidForm.Column, new Vec3d(x, 0, z), new Vec3d(1, 0, 0), 1.4 * size, 1.2 * size, item.MassKg < 3 ? size * 0.5 : size * 0.8));
+            Add($"equipment.{i}", item.Name, "Cargo", Solid(SolidForm.Cuboid, new Vec3d(x, 0, z), new Vec3d(1, 0, 0), 1.4 * size, 1.2 * size, item.MassKg < 3 ? size * 0.5 : size * 0.8));
             if (item.MassKg >= 3)
                 top -= 1.45 * size;
         }

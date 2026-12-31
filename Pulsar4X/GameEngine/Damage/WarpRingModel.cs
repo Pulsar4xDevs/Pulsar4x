@@ -57,7 +57,7 @@ namespace Pulsar4X.Damage
                 var centre = new Vec3d(x, y * (from + to) / 2, z * (from + to) / 2);
                 // Across is along the ship, unless the axis stands straight up: then up is (ZoneSolids.Frame).
                 bool upright = Math.Abs(y) < 1e-9;
-                result.Add(new ReplaySolid3D(new ZoneSolid3D(SolidForm.Column, centre, axis, to - from, upright ? round : along, upright ? along : round,
+                result.Add(new ReplaySolid3D(new ZoneSolid3D(SolidForm.Cuboid, centre, axis, to - from, upright ? round : along, upright ? along : round,
                     (to - from) * round * along) { ZoneId = ShipPartFigures.RingBlock }, 0, 1, bead.MaterialKey, false));
             }
 

@@ -504,7 +504,7 @@ take `MaterialSpec` when it lands.
    once the 3D tab works? *Default: keep it where it is until it has been played.*
 9. **Embedding vs porting.** OK to port `XRayRenderer` into Pulsar (keeping its LGPL notice) rather than load DamageSim3D's
    viewer? *Default: port.*
-10. **Forms (§9).** A shell's top and bottom are open (Column) or thin to nothing (revolved forms); contents loss is not applied
+10. **Forms (§9).** A shell's top and bottom are open (Cuboid) or thin to nothing (revolved forms); contents loss is not applied
     to colonies; DamageSim3D reports losses only through the gas sim, over time; no ship-log line for lost contents. Solids are
     capped at the hull's diameter D, but `HullOf` gives a narrow section a half-height of its half-width, so a part there can
     stand above the hull, and a lopsided outline (a shuttlebay on one side) gets a symmetric hull as wide as its wider side.
@@ -517,16 +517,16 @@ wait for Marie.
 
 ### 9.1 Forms in the Shape data
 
-* Every shape zone has a 3D form: `Column` (a box), `Cylinder` (axis fore-aft), `Sphere` or `Bell`. It is set on the zone
+* Every shape zone has a 3D form: `Cuboid` (a box), `Cylinder` (axis fore-aft), `Sphere` or `Bell`. It is set on the zone
   (`ShapeZone.Form`) or on the shape (`ComponentShapeSpec.Form`); otherwise a Bell op is `Bell`, a thruster (a component with
-  `NewtonionThrustAtb`) is `Cylinder` and everything else is `Column` (`ComponentShapes.FormOf`). The Tank fallback shape is
+  `NewtonionThrustAtb`) is `Cylinder` and everything else is `Cuboid` (`ComponentShapes.FormOf`). The Tank fallback shape is
   `Cylinder`.
 * Basemod Forms (branch `component-forms`, 16 Dec 2026): every ship and missile part names its form. `Cylinder`: engines, the
   missile SRB and liquid engine, the fuel tank, reactors, crew quarters, passenger hold, bridge, the sensors, the alcubierre
   drive, warheads and the missile electronics suite. `Sphere` zones: the active sensor's aperture, the turrets (CIWS, point
   defence, laser), the jump drive's containment and field generator, the alcubierre's field projector, the gravitational
   surveyor's gradiometer, the APHE nose and the seeker dome. Gun barrels and rails are `Cylinder` zones. Electronics, batteries,
-  fuel cells, holds, launchers, solar arrays, fire control and the shipyard stay `Column`. The RTG is a `Cylinder` with `Column`
+  fuel cells, holds, launchers, solar arrays, fire control and the shipyard stay `Cuboid`. The RTG is a `Cylinder` with `Cuboid`
   fins and a Surface mount (Port, Starboard). Nozzle zones stay `Bell` through the op.
 * The shape editor has a Form (3D) box for the shape and for each zone ("default (X)" names the form it stands for) and a side
   view under the plan: each zone's solid height and form against the hull's diameter, for a part width the user sets.
@@ -535,21 +535,21 @@ wait for Marie.
 
 * The footprint is the designer's layout. Heights follow the fit rule (`ZoneSolids.Heights`, 16 Dec 2026), and no solid stands
   taller than the cap, the hull's diameter D:
-  * A part with Column zones: each round form (Cylinder, Sphere, Bell) is as tall as its zone is wide, so it is round. The Column
+  * A part with Cuboid zones: each round form (Cylinder, Sphere, Bell) is as tall as its zone is wide, so it is round. The Cuboid
     zones share one height and hold the rest of the design volume (`VolumePerUnit`), up to D.
   * A part of round forms only (a tank, a reactor vessel): one scale for all, each that many times its width tall, so they hold the
     design volume, or all stand at D.
   * A part capped at D holds less than its design volume: its footprint is partly empty space round a barrel or a dome. On the five
     stock ships checked, the solids hold 74–97% of the design volume (the big tanks and holds are the ones capped).
-* The section of a zone's solid per metre of height is its form factor × (L·W − hollow L·W), the factor being 1 for a Column
+* The section of a zone's solid per metre of height is its form factor × (L·W − hollow L·W), the factor being 1 for a Cuboid
   (π/4 for an elliptic one: a Disc or Bell op), π/4 for a Cylinder, π/6 for a Sphere and π/4·∫w² for a Bell.
 * The old share rule is kept, capped, for a part without a volume and where the round forms alone would hold more than the
   volume (overlapping zones): h0 = design volume / Σ zone plan areas (a rect zone its box, a shell its rim, a disc π/4·L·W, a bell
-  L·W·mean width), each zone its plan-area share, so a rect Column is h0 tall, a rect Cylinder 4h0/π and a rect Sphere 6h0/π.
+  L·W·mean width), each zone its plan-area share, so a rect Cuboid is h0 tall, a rect Cylinder 4h0/π and a rect Sphere 6h0/π.
   Since the plan slice is πD/4 deep, h0 is about πD/4, so a Sphere under the old rule stood about 1.5 D tall.
 * Small parts stand thin and tall (a 0.3 m³ sensor is 0.19 m across and D tall): their footprint is the volume over the slice
   depth πD/4, as in the designer, so they span the hull's depth (open question 5).
-* A shell's hollow has the shell's form and full height, so the contents zone fits it exactly. The cost: a Column shell is open at
+* A shell's hollow has the shell's form and full height, so the contents zone fits it exactly. The cost: a Cuboid shell is open at
   top and bottom, a revolved shell thins to nothing there.
 * `ShipSceneBuilder` gives every scene block its zone's solid (`ModuleVolume3D.Solid`, `ZoneId`, `VolumeM3`; contract
   `ZoneSolid3D`). The scene hash covers structural solids only, so it changes once (engine blobs drop, health kept) and not when
@@ -563,7 +563,7 @@ and each zone is one or more scene blocks, each with one material.
 * A structural zone (wall, casing, nozzle) is one block of its PartMat, in its zone's solid.
 * A contents zone is the store's goods. A plain store is one block. A bipropellant store is two blocks, fuel and oxidiser (the
   material-data-tidy split). Both blocks share the zone's one `ZoneSolid3D`, each with its own span along the axis
-  (`SpanFrom`/`SpanTo`): fuel aft, LOX fore, as before. The cut sits where the volume shares meet: linear for a Column or Cylinder,
+  (`SpanFrom`/`SpanTo`): fuel aft, LOX fore, as before. The cut sits where the volume shares meet: linear for a Cuboid or Cylinder,
   3s²−2s³ for a Sphere, the cumulative ∫w² for a Bell. Its box (`ModuleVolume3D` centre and half extents) covers only its span.
 * These are the "big blocks" the engine should split at a breach: one block of one material in a known solid. A hole in the
   LOX span should vent LOX and leave the fuel span sealed. SandSim does this already (each block is painted as its own material in
@@ -766,7 +766,7 @@ and `SpanTo` and its own `MaterialKey`. A bipropellant tank is two such blocks, 
 
 **Component forms (16 Dec 2026, branch `component-forms`; wrapper branch `component-forms`).**
 
-* Fit rule (§9.2): no solid stands taller than the hull's diameter D. Round forms are round beside Column zones, and an all-round
+* Fit rule (§9.2): no solid stands taller than the hull's diameter D. Round forms are round beside Cuboid zones, and an all-round
   part scales to hold its volume. On the Donnager, Freighter, Gunship, Tachi and Tanker, the zones taller than D went from 192 to 0.
 * Basemod forms for every ship and missile part (§9.1). The shape editor has a Form (3D) box per shape and zone and a side view.
 * DamageSim3D wrapper 0.7.0 (engine unchanged at 46a0bce; old blobs drop once, health kept): components go in fore to aft as laid

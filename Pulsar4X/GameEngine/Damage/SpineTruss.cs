@@ -52,7 +52,7 @@ namespace Pulsar4X.Damage
             {
                 double dx = x1 - x0, dy = y1 - y0, dz = z1 - z0, l = Math.Sqrt(dx * dx + dy * dy + dz * dz);
                 if (l > 1e-6)
-                    solids.Add(new ReplaySolid3D(new ZoneSolid3D(SolidForm.Column, new Vec3d((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2),
+                    solids.Add(new ReplaySolid3D(new ZoneSolid3D(SolidForm.Cuboid, new Vec3d((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2),
                         new Vec3d(dx / l, dy / l, dz / l), l, thick, thick, l * thick * thick), 0, 1, material, false));
             }
 

@@ -31,7 +31,7 @@
           "Faces": "Fore, Port, Starboard",
           "ClearArcDeg": 270
         },
-        "Form": "Column",
+        "Form": "Cuboid",
         "Zones": [
           {
             "Id": "capacitors",
@@ -363,7 +363,7 @@
           "Faces": "Fore, Port, Starboard",
           "ClearArcDeg": 0
         },
-        "Form": "Column",
+        "Form": "Cuboid",
         "Zones": [
           {
             "Id": "magazine",

@@ -185,7 +185,7 @@
           "Faces": "None",
           "ClearArcDeg": 0
         },
-        "Form": "Column",
+        "Form": "Cuboid",
         "Zones": [
           {
             "Id": "casing",
@@ -355,7 +355,7 @@
             "Resources": {
               "light-structure": 0.5
             },
-            "Form": "Column"
+            "Form": "Cuboid"
           },
           {
             "Id": "fins-starboard",
@@ -367,7 +367,7 @@
             "Resources": {
               "light-structure": 0.5
             },
-            "Form": "Column"
+            "Form": "Cuboid"
           },
           {
             "Id": "thermocouples",
@@ -560,7 +560,7 @@
           "Faces": "None",
           "ClearArcDeg": 0
         },
-        "Form": "Column",
+        "Form": "Cuboid",
         "Zones": [
           {
             "Id": "housing",
@@ -783,7 +783,7 @@
               "fluid-system": 1.0
             },
             "Contents": "coolant",
-            "Form": "Column"
+            "Form": "Cuboid"
           },
           {
             "Id": "turbine",
@@ -823,7 +823,7 @@
               "fluid-system": 0.6
             },
             "Contents": "coolant",
-            "Form": "Column"
+            "Form": "Cuboid"
           }
         ],
         "Hardpoints": [
@@ -1155,7 +1155,7 @@
           "Faces": "Port, Starboard",
           "ClearArcDeg": 0
         },
-        "Form": "Column",
+        "Form": "Cuboid",
         "Zones": [
           {
             "Id": "panels",

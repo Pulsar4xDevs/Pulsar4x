@@ -98,7 +98,7 @@ namespace Pulsar4X.Damage
             var (axis, side, top) = ZoneSolids.Frame(s);
             Vec3d At(double along, double across, double up) => s.CenterM + axis * along + side * across + top * up;
             double l = s.LengthM / 2, w = s.WidthM / 2, h = s.HeightM / 2;
-            if (s.Section is { Count: >= 3 } section && s.Form is SolidForm.Column or SolidForm.Cylinder)
+            if (s.Section is { Count: >= 3 } section && s.Form is SolidForm.Cuboid or SolidForm.Cylinder)
             {
                 // A prism of its own section (a bay's lozenge): the section's corners at each end.
                 foreach (int i in new[] { -1, 1 })
@@ -108,13 +108,13 @@ namespace Pulsar4X.Damage
             }
             switch (s.Form)
             {
-                case SolidForm.Column when !s.Elliptic:
+                case SolidForm.Cuboid when !s.Elliptic:
                     foreach (int i in new[] { -1, 1 })
                         foreach (int j in new[] { -1, 1 })
                             foreach (int k in new[] { -1, 1 })
                                 yield return At(i * l, j * w, k * h);
                     break;
-                case SolidForm.Column:
+                case SolidForm.Cuboid:
                     // An elliptic prism: eight points round the plan ellipse, top and bottom.
                     foreach (int k in new[] { -1, 1 })
                         for (int n = 0; n < 8; n++)

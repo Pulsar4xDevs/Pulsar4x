@@ -23,7 +23,7 @@ public readonly record struct HullFit(double LengthM, double WidthM, double Heig
         if (!Stowed || own.X <= 0 || own.Y <= 0 || own.Z <= 0)
             return solid;
         double x = LengthM / own.X, y = WidthM / own.Y, z = HeightM / own.Z;
-        bool turnRound = Round && solid.Form == SolidForm.Column;
+        bool turnRound = Round && solid.Form == SolidForm.Cuboid;
         return solid with
         {
             Form = turnRound ? SolidForm.Cylinder : solid.Form,
