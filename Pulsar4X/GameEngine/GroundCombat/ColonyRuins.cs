@@ -34,16 +34,20 @@ public static class ColonyRuins
     {
         if (structureId != InteriorMaps.ColonyLayoutId)
             return map.Rooms.Count == whole.Rooms.Count && map.Passages.Count == whole.Passages.Count ? map : null;
+        // A room of the saved layout is its plot's; one of the schematic strip, from before the layout was made, is its facility's slot.
+        static string Of(InteriorRoom room) => room.PlotId != "" ? "plot:" + room.PlotId : "slot:" + room.SlotId;
         static (string, string, PassageKind) Key(InteriorMap of, InteriorPassage p)
         {
-            string a = p.RoomA == InteriorMap.Outside ? "" : of.Rooms[p.RoomA].SlotId, b = p.RoomB == InteriorMap.Outside ? "" : of.Rooms[p.RoomB].SlotId;
+            string a = p.RoomA == InteriorMap.Outside ? "" : Of(of.Rooms[p.RoomA]), b = p.RoomB == InteriorMap.Outside ? "" : Of(of.Rooms[p.RoomB]);
             return string.CompareOrdinal(a, b) <= 0 ? (a, b, p.Kind) : (b, a, p.Kind);
         }
-        var rooms = map.Rooms.ToDictionary(r => r.SlotId);
+        var rooms = map.Rooms.ToDictionary(Of);
         var passages = map.Passages.ToDictionary(p => Key(map, p));
+        // Ruins of the strip are kept on the saved layout's room of the same facility.
+        InteriorRoom? Was(InteriorRoom r) => rooms.TryGetValue(Of(r), out var was) || rooms.TryGetValue("slot:" + r.SlotId, out was) ? was : null;
         return whole with
         {
-            Rooms = whole.Rooms.Select(r => !rooms.TryGetValue(r.SlotId, out var was) ? r
+            Rooms = whole.Rooms.Select(r => Was(r) is not { } was ? r
                 : r with { Air = was.Air, Fire = was.Fire, HeldBy = was.HeldBy, LeakM2 = was.LeakM2, Damage = was.Damage, Burnt = was.Burnt }).ToList(),
             Passages = whole.Passages.Select(p => !passages.TryGetValue(Key(whole, p), out var was) ? p
                 : p with { HitPoints = was.HitPoints, MostHitPoints = was.MostHitPoints, State = was.State == PassageState.Breached ? was.State : p.State, AreaM2 = was.AreaM2 }).ToList(),

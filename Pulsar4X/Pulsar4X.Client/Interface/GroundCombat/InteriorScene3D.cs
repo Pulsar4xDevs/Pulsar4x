@@ -456,7 +456,11 @@ internal sealed partial class InteriorScene3D : GroundPainter3D
         var at = middle + new Vector3(Off(group, figure), 0);
         if (room < 0 || _sites[room] is not { Round: false } site)
             return at;
-        return new Vector3(Math.Clamp(at.X, site.X0 + 3, site.X1 - 3), Math.Clamp(at.Y, site.Y0 + 3, site.Y1 - 3), at.Z);
+        // 3 m inside its floor's sides, which a facility of the saved layout turns.
+        Vector2 corner = site.Corners[0], along = site.Corners[1] - corner, across = site.Corners[3] - corner;
+        float Share(Vector2 side) => Math.Clamp(Vector2.Dot(Flat(at) - corner, side) / side.LengthSquared(), MathF.Min(0.5f, 3 / side.Length()), MathF.Max(0.5f, 1 - 3 / side.Length()));
+        var on = corner + Share(along) * along + Share(across) * across;
+        return new Vector3(on.X, on.Y, at.Z);
     }
 
     void Place(int beat, float clock, bool playing)

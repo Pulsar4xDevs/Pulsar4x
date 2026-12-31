@@ -562,6 +562,8 @@ public static class GroundStrike
         if (onInstallations.Count > 0)
         {
             var struck = onInstallations.Select(i => i.SlotId!).Distinct(StringComparer.Ordinal).OrderBy(s => s, StringComparer.Ordinal).ToList();
+            // The impact cinematic stands on the saved layout: made now if founding left it pending.
+            Pulsar4X.Colonies.Layout.ColonyLayouts.Saved(colony);
             var site = ColonyStrikeSite.Build(colony, struck);
             var events = onInstallations.Select(i => site.Aim(i.Hit, i.SlotId!, i.LateralM)).ToList();
             string? engineId = events.Sum(e => e.IncomingEnergyJ) > MaxEngineEnergyJ ? SimpleDamageEngine.EngineId : null;

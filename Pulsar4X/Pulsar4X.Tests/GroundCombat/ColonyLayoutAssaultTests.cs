@@ -143,6 +143,28 @@ public class ColonyLayoutAssaultTests
         }
     }
 
+    /// <summary>Ruins left while the layout was still pending stay with the same facility once it is made, and then with its plot.</summary>
+    [Test]
+    public void RuinsLeftBeforeTheLayoutWasMade_StayWithTheSameFacility_OnItsSavedPlot()
+    {
+        var game = Load(_start);
+        var colony = Colony(game, "Earth HQ");
+        var at = colony.Manager!.StarSysDateTime;
+        var strip = InteriorMaps.OfColony(colony, Earth);
+        Assert.That(strip.Rooms.All(r => r.PlotId == ""), Is.True, "the layout is still pending");
+        var hurt = strip.Rooms.First(r => r.Objective);
+        ColonyRuins.Leave(colony, InteriorMaps.ColonyLayoutId, strip with { Rooms = strip.Rooms.Select(r => r.Id == hurt.Id ? r with { Damage = 50 } : r).ToList() }, at);
+
+        ColonyLayouts.Ensure(colony);
+        var map = ColonyRuins.MapOf(colony, InteriorMaps.ColonyLayoutId, Earth, at);
+        var room = map.Rooms.Single(r => r.SlotId == hurt.SlotId);
+        Assert.That((room.PlotId != "", room.Damage), Is.EqualTo((true, 50.0)), "on the saved layout's room of the same facility");
+        Assert.That(map.Rooms.Where(r => r.Id != room.Id).All(r => r.Damage == 0), Is.True);
+
+        ColonyRuins.Leave(colony, InteriorMaps.ColonyLayoutId, map, at);
+        Assert.That(ColonyRuins.MapOf(colony, InteriorMaps.ColonyLayoutId, Earth, at).Rooms.Single(r => r.PlotId == room.PlotId).Damage, Is.EqualTo(50.0), "then its plot keeps them");
+    }
+
     [Test]
     public void AFieldBattleAtAColonyWithASavedLayout_IsOnItsSavedGround_WithItsBuildingsAndRoads_AndItsEmptyPlotsOpen()
     {

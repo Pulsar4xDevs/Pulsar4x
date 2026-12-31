@@ -41,13 +41,19 @@ namespace Pulsar4X.Colonies.Layout
 
         /// <summary>
         /// Founding a surface colony attaches its layout as a pending stub (<see cref="ColonyLayoutDB.Pending"/>): the terrain, the founding
-        /// complexes and the plots are made on first use, not here, so founding and game start do not generate the terrain map.
+        /// complexes and the plots are made on first use, not here, so founding and game start do not generate the terrain map. A player's
+        /// colony is made a little later in the simulation (<see cref="ColonyLayoutProcessor"/>), an hour apart, so the layout view has it;
+        /// another faction's waits for its first siege, battle, strike or upgrade.
         /// </summary>
         public static void Found(Entity colony)
         {
             if (colony.HasDataBlob<ColonyLayoutDB>() || !colony.HasDataBlob<ColonyInfoDB>() || Pulsar4X.Ships.Stations.IsStation(colony))
                 return;
             colony.SetDataBlob(new ColonyLayoutDB { Pending = true });
+            if (colony.Manager is not { } manager || !manager.Game.IsHumanFaction(colony.FactionOwnerID))
+                return;
+            int waiting = manager.GetAllDataBlobsOfType<ColonyLayoutDB>().Count(l => l.Pending);
+            manager.ManagerSubpulses.AddEntityInterupt(manager.StarSysDateTime.AddHours(waiting), nameof(ColonyLayoutProcessor), colony);
         }
 
         /// <summary>The colony's saved layout, made now if founding left it pending. Null when none is attached; attaches none.</summary>
@@ -158,6 +164,16 @@ namespace Pulsar4X.Colonies.Layout
             }
             long seed = (colony.Manager?.Game?.Settings?.MasterSeed ?? 0) * 1_000_003L + colony.Id;
             return ColonyPlacement.PlaceStandalone(layout, instance.UniqueID, design.UniqueID, kind, footprint, built, seed, out reason);
+        }
+    }
+
+    /// <summary>Makes a player colony's pending layout, as <see cref="ColonyLayouts.Found"/> set it to.</summary>
+    public class ColonyLayoutProcessor : Pulsar4X.Interfaces.IInstanceProcessor
+    {
+        internal override void ProcessEntity(Entity entity, DateTime atDateTime)
+        {
+            if (entity.IsValid)
+                ColonyLayouts.Saved(entity);
         }
     }
 }
