@@ -547,7 +547,7 @@ public class FacilityUpgradeTests
         foreach (var (id, envelope) in before)
             Assert.That(layout.Plots.Single(p => p.Id == id).Envelope, Is.EqualTo(envelope), id);
         foreach (var (id, points) in roads)
-            Assert.That(layout.Roads.Single(r => r.Id == id).Points, Is.EqualTo(points), id);
+            Assert.That(layout.Roads.Single(r => r.Id == id).Points.Take(points.Count), Is.EqualTo(points), id + " only gets longer");
         Assert.That(Pulsar4X.Colonies.Layout.ColonyLayouts.Ensure(colony), Is.SameAs(layout));
 
         // The owner's view reads the saved layout, turned plots and road polylines included, and opening it changes nothing.

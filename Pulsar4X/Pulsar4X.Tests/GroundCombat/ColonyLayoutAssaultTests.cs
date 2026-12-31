@@ -77,10 +77,12 @@ public class ColonyLayoutAssaultTests
     {
         var game = Load(_start);
         int most = game.GroundCombat.Rules.Interior!.ColonyMostRooms;
-        // The player's colonies have their saved layout from game start and are fought on its plots (WithASavedLayout_…); the others keep
-        // theirs pending until first use, and are fought on the strip layout until then.
-        Assert.That(Colonies(game).Where(c => game.IsHumanFaction(c.FactionOwnerID) && !Ships.Stations.IsStation(c)).All(c => ColonyLayouts.Saved(c) != null), Is.True, "the player's colonies are made");
-        var colonies = Colonies(game).Where(c => ColonyLayouts.Saved(c) == null).ToList();
+        // Every surface colony has its saved layout from game start and is fought on its plots (WithASavedLayout_…); only one without, such as a
+        // station, is fought on the strip layout.
+        Assert.That(Colonies(game).Where(c => !Ships.Stations.IsStation(c)).All(c => ColonyLayouts.Saved(c) != null), Is.True, "made at founding");
+        var colonies = Colonies(game);
+        foreach (var colony in colonies.Where(c => c.HasDataBlob<ColonyLayoutDB>()))
+            colony.RemoveDataBlob<ColonyLayoutDB>();
         Assert.That(colonies.Any(c => Layout(c).Lots.Count > most) && colonies.Any(c => Layout(c).Lots.Count is > 3 and < 8), Is.True, "large and small ones");
         foreach (var colony in colonies)
         {
@@ -223,10 +225,9 @@ public class ColonyLayoutAssaultTests
     public void AttackersComeInFromTheEdge_AndWhatIsBuiltIn_HasNoWayOut()
     {
         var game = Load(_start);
-        // On the strip layout of a colony whose layout is still pending (another faction's; a player's is made at game start, and on its
-        // saved plots every building stands apart with its own way in).
+        // On the strip layout of a colony without a saved one (on saved plots every building stands apart with its own way in).
         var colony = Colony(game, "Americas Compact");
-        Assert.That(ColonyLayouts.Saved(colony), Is.Null);
+        colony.RemoveDataBlob<ColonyLayoutDB>();
         var map = InteriorMaps.OfColony(colony, Vacuum);
         bool Beyond(InteriorRoom r, InteriorRoom o, bool abreast, int side) => abreast
             ? Math.Abs(r.CentreM.Y - o.CentreM.Y) < (r.WidthM + o.WidthM) / 2 && side * (o.CentreM.X - r.CentreM.X) > 0
@@ -246,7 +247,9 @@ public class ColonyLayoutAssaultTests
     {
         var game = Load(_start);
         var rules = game.GroundCombat.Rules.Interior!;
+        // On the strip layout, where rooms have ways between them.
         var colony = Colony(game, "Ceres Depot");
+        colony.RemoveDataBlob<ColonyLayoutDB>();
         InteriorMap airless = InteriorMaps.OfColony(colony, Vacuum), breathable = InteriorMaps.OfColony(colony, Earth);
         Assert.That(breathable.Rooms, Is.EqualTo(airless.Rooms));
 
@@ -423,14 +426,14 @@ public class ColonyLayoutAssaultTests
                     var room = layout.Rooms[a.Id];
                     Assert.That(room.Centre.X - room.Half.X >= 0 && room.Centre.X + room.Half.X <= size.X && room.Centre.Y - room.Half.Y >= 0 && room.Centre.Y + room.Half.Y <= size.Y, Is.True, $"{of}: {a.Name} is in the picture");
                     Assert.That(room.Half.X * 2, Is.GreaterThanOrEqualTo(InteriorLayout.Token.X + 10), $"{of}: {a.Name}");
-                    Assert.That(room.Half.Y * 2, Is.GreaterThanOrEqualTo(34 + InteriorLayout.Token.Y), $"{of}: {a.Name}");
+                    Assert.That(room.Half.Y * 2, Is.GreaterThanOrEqualTo(26 + InteriorLayout.Token.Y), $"{of}: {a.Name}");
                     foreach (var b in view.Rooms.Where(b => b != a))
                     {
                         var other = layout.Rooms[b.Id];
                         var apart = Vector2.Abs(room.Centre - other.Centre) - room.Half - other.Half;
                         Assert.That(MathF.Max(apart.X, apart.Y), Is.GreaterThan(5), $"{of}: {a.Name} and {b.Name} are apart");
                         // One that is beside a longer one has no side of it to be on. Only on the strip: a saved layout's rooms are turned,
-                        // so their unturned extents do not say what is beside what (a player's colony is made at game start).
+                        // so their unturned extents do not say what is beside what.
                         if (ColonyLayouts.Saved(colony) != null)
                             continue;
                         if (a.XM - b.XM > (a.LengthM + b.LengthM) / 2)

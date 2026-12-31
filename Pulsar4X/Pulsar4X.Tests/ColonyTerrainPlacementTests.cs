@@ -216,7 +216,7 @@ public class ColonyTerrainPlacementTests
         foreach (var (id, envelope) in plots)
             Assert.That(layout.Plots.Single(p => p.Id == id).Envelope, Is.EqualTo(envelope), id);
         foreach (var (id, points) in roads)
-            Assert.That(layout.Roads.Single(r => r.Id == id).Points, Is.EqualTo(points), id);
+            Assert.That(layout.Roads.Single(r => r.Id == id).Points.Take(points.Count), Is.EqualTo(points), id + " only gets longer");
     }
 
     [Test]
