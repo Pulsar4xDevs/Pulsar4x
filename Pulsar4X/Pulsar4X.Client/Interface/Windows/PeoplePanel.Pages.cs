@@ -454,44 +454,8 @@ namespace Pulsar4X.Client
                 int candidates = e.GetView<RecruitmentView>()?.Candidates.Count ?? 0;
                 return candidates > 0 ? (Kit.Accent, candidates, $"{candidates} candidate{(candidates == 1 ? "" : "s")} to hire", true) : (null, 0, null, false);
             }, "crew");
-            var colony = chosen.Entity;
-
-            float avail = ImGui.GetContentRegionAvail().X;
-            float width = (avail - 20) / 3f;
-            long pool = colony.GetView<ColonyView>()?.CrewPool ?? 0;
-            Kit.StatTile("crew-pool", "Crew pool", Num(pool), pool > 0 ? "trained crew waiting for a ship" : "none trained here yet",
-                pool > 0 ? Kit.Accent : Kit.Faint, Kit.Glyph.Person, width);
-            Kit.Tip("Crew a new ship draws on when it is built or refitted here.");
-            ImGui.SameLine(0, 10);
-            var academy = colony.GetView<NavalAcademyView>();
-            int academies = academy?.Academies.Count ?? 0;
-            int seats = academy?.Academies.Sum(a => a.ClassSize) ?? 0, used = academy?.Academies.Sum(a => a.SeatsInUse) ?? 0;
-            Kit.StatTile("crew-academy", "Naval academy", academies == 0 ? "none" : $"{used} of {seats} seats",
-                academies == 0 ? "build one to train officers" : academies == 1 ? "1 academy · officers in training" : $"{academies} academies",
-                academies > 0 ? Kit.Accent : Kit.Faint, Kit.Glyph.Flag, width);
-            ImGui.SameLine(0, 10);
-            var recruitment = colony.GetView<RecruitmentView>();
-            int candidates = recruitment?.Candidates.Count ?? 0;
-            Kit.StatTile("crew-candidates", "Candidates", candidates == 0 ? "none" : $"{candidates} to hire",
-                candidates == 0 ? "more come with population updates" : "civilians you can bring into service",
-                candidates > 0 ? Kit.Success : Kit.Faint, Kit.Glyph.Plus, width);
-            if (candidates == 0 && recruitment?.EmptyReason is { Length: > 0 } why)
-                Kit.Tip(why);
-
-            if (Kit.BeginCard("crew-detail", padding: 14))
-            {
-                Kit.Label($"Crew, recruitment and training at {NameOf(colony)}", Kit.Text, Kit.BodyPx + 1);
-                _staffing ??= new ColonyStaffingDisplay(_uiState);
-                ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(8, 4));
-                ImGui.PushStyleVar(ImGuiStyleVar.FrameRounding, 6f);
-                ImGui.PushStyleColor(ImGuiCol.FrameBg, Kit.Sunken);
-                ImGui.PushStyleColor(ImGuiCol.Header, Kit.Surface);
-                ImGui.PushStyleColor(ImGuiCol.HeaderHovered, Kit.SurfaceHover);
-                _staffing.Display(colony);
-                ImGui.PopStyleColor(3);
-                ImGui.PopStyleVar(2);
-            }
-            Kit.EndCard();
+            _staffing ??= new ColonyStaffingDisplay(_uiState);
+            _staffing.Display(chosen.Entity);
         }
 
         // ---- Table heads ---------------------------------------------------------------------------------------------

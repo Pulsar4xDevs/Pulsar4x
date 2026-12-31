@@ -38,6 +38,8 @@ public class PeoplePanelTests
         Shot("people-roster");
         panel.Open(workforce: true);
         Shot("people-workforce");
+        panel.OpenCrew();
+        Shot("people-crew");
         panel.SetActive(false);
     }
 }

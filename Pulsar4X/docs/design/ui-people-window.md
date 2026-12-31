@@ -46,10 +46,19 @@ pages, state in words with the fix beside it, the kit. `Interface/Windows/People
   - **Jobs**: filled of needed, then each staffing tier, first served on top, as a bar; the whole line's hover lists its
     facilities and the staff each needs.
   - **Migration**: waiting to leave, taking in, open jobs, the pull, and a line per route.
-- **Crew & training page**: a chip per colony; tiles Crew pool, Naval academy (seats in use), Candidates; then the
-  existing crew pool, recruitment, academy and crew market display, in a card.
+- **Crew & training page**: a chip per colony, then cards, all of them settings (blue edge and gear), no tiles and no
+  explanatory text (reasons in the hovers):
+  - **Crew pool**: trained crew large, by species under it, with a count, Discharge and Discharge all.
+  - **Naval academy** (one per academy, or an empty box saying to build one): Officer class as seats in use of seats with
+    the months and people a recruit, a recruit count and Run class; Command course, only when an officer can take one, a
+    row per officer with what it does and Start; Crew course as seats with the months and next graduation, a count and
+    Train crew. Courses under way are a line each with Cancel.
+  - **Candidates** (only when there are any): portrait, name and age, lab, wage and any fee, Hire as admin and Hire as lab tech.
+  - **Crew market**: Selling (Not listed, or how many for sale and the fee and your share) with a Listed switch, then Keep
+    back, Ask and Update (lit only on a change); Buy, only when another colony on the world offers crew, a row per offer
+    with a count and Buy.
 
-The Workforce cards are drawn by `Displays/ColonyWorkforceDisplay.cs` (rebuilt 2026-12-31). Not rebuilt yet: the inside of the
-crew display (`ColonyStaffingDisplay`) keeps its own tables and widgets, only a restyled frame.
+The Workforce cards are drawn by `Displays/ColonyWorkforceDisplay.cs`, the Crew & training cards by `ColonyStaffingDisplay.cs` and
+`ColonyCrewMarketDisplay.cs` (both rebuilt 2026-12-31), with the kit's settings rows (`Kit.CardHead`, `SettingHead`, `NumberBox`, `Row`).
 
 Autotest (`--dev-autotest-ui-frame`): 16 leadership, 16b roster, 16c workforce, 25 crew.

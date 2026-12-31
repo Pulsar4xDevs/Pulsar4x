@@ -185,9 +185,6 @@ namespace Pulsar4X.Client
         public static string SatisfactionPartLine(SatisfactionPartView part)
             => part.Label + "  " + FormatSatisfactionDelta(part.Delta);
 
-        /// <summary>Height of every control on the page, so a row of them lines up.</summary>
-        const float ControlH = 30f;
-
         public static void Display(int colonyId, WorkforceView view, GlobalUIState uiState, ColonyNeedsView? needs = null,
             DateTime? now = null, MigrationView? migration = null)
         {
@@ -214,21 +211,21 @@ namespace Pulsar4X.Client
                 Kit.EndCard();
                 return;
             }
-            CardHead("Your settings", Kit.Glyph.Gear);
+            Kit.CardHead("Your settings", Kit.Glyph.Gear);
 
             if (view.BaseStaffWagePerDay > 0 || view.StaffWagesPerMonth > 0)
             {
                 string standardLabel = "Standard##wage-standard";
-                float controlsW = ControlH + 4 + 76 + 4 + ControlH + 8 + Kit.Measure("Standard", Kit.BodyPx).X + 26;
-                float y = RowHead("Wages", $"{Stringify.Money(view.StaffWagesPerMonth, 0, CultureInfo.CurrentCulture)} a month",
+                float controlsW = Kit.ControlH + 4 + 76 + 4 + Kit.ControlH + 8 + Kit.Measure("Standard", Kit.BodyPx).X + 26;
+                float y = Kit.SettingHead("Wages", $"{Stringify.Money(view.StaffWagesPerMonth, 0, CultureInfo.CurrentCulture)} a month",
                     $"{Stringify.Money(view.StaffWagePerDay, 2, CultureInfo.CurrentCulture)} a day each", controlsW);
-                if (Kit.Button("##wage-down", Kit.Tone.Secondary, Kit.Glyph.Minus, ControlH, ControlH, view.WageLevel > MinWageLevel))
+                if (Kit.Button("##wage-down", Kit.Tone.Secondary, Kit.Glyph.Minus, Kit.ControlH, Kit.ControlH, view.WageLevel > MinWageLevel))
                     uiState.GameClient?.SubmitCommandAsync(new SetColonyWageLevelCommand(colonyId, StepWageLevel(view.WageLevel, -1)));
                 Kit.Tip("Lower the wage level by 10%.");
                 ImGui.SameLine(0, 4);
                 ImGui.SetCursorPosY(y);
                 var p = ImGui.GetCursorScreenPos();
-                var box = new Vector2(76, ControlH);
+                var box = new Vector2(76, Kit.ControlH);
                 var dl = ImGui.GetWindowDrawList();
                 dl.AddRectFilled(p, p + box, Kit.U32(Kit.Sunken), 8f);
                 dl.AddRect(p, p + box, Kit.U32(Kit.Line), 8f);
@@ -238,12 +235,12 @@ namespace Pulsar4X.Client
                 Kit.Tip(WageLevelTip);
                 ImGui.SameLine(0, 4);
                 ImGui.SetCursorPosY(y);
-                if (Kit.Button("##wage-up", Kit.Tone.Secondary, Kit.Glyph.Plus, ControlH, ControlH, view.WageLevel < MaxWageLevel))
+                if (Kit.Button("##wage-up", Kit.Tone.Secondary, Kit.Glyph.Plus, Kit.ControlH, Kit.ControlH, view.WageLevel < MaxWageLevel))
                     uiState.GameClient?.SubmitCommandAsync(new SetColonyWageLevelCommand(colonyId, StepWageLevel(view.WageLevel, 1)));
                 Kit.Tip("Raise the wage level by 10%.");
                 ImGui.SameLine(0, 8);
                 ImGui.SetCursorPosY(y);
-                if (Kit.Button(standardLabel, Kit.Tone.Secondary, height: ControlH, enabled: view.WageLevel != 1.0))
+                if (Kit.Button(standardLabel, Kit.Tone.Secondary, height: Kit.ControlH, enabled: view.WageLevel != 1.0))
                     uiState.GameClient?.SubmitCommandAsync(new SetColonyWageLevelCommand(colonyId, 1.0));
                 Kit.Tip("Back to the standard wage (100%).");
                 Kit.Rule(6);
@@ -254,13 +251,13 @@ namespace Pulsar4X.Client
             bool edited = draft.Target is int typed && typed != target;
             float applyW = Kit.Measure("Apply", Kit.BodyPx).X + 26;
             float resetW = Kit.Measure("Match the facilities", Kit.BodyPx).X + 26;
-            float staffY = RowHead("Employed / needed", $"{view.Employed + view.Commuters:N0} / {view.Required:N0}", view.TargetSet ? $"you want {target:N0}" : "", 110 + 8 + applyW + (view.TargetSet ? 8 + resetW : 0));
-            if (Number("##staff-target", ref shown, 110))
+            float staffY = Kit.SettingHead("Employed / needed", $"{view.Employed + view.Commuters:N0} / {view.Required:N0}", view.TargetSet ? $"you want {target:N0}" : "", 110 + 8 + applyW + (view.TargetSet ? 8 + resetW : 0));
+            if (Kit.NumberBox("##staff-target", ref shown, 110))
                 draft.Target = Math.Max(0, shown);
             Kit.Tip("Staff you want, own and commuters together.");
             ImGui.SameLine(0, 8);
             ImGui.SetCursorPosY(staffY);
-            if (Kit.Button("Apply##staff-apply", Kit.Tone.Primary, height: ControlH, enabled: edited))
+            if (Kit.Button("Apply##staff-apply", Kit.Tone.Primary, height: Kit.ControlH, enabled: edited))
             {
                 uiState.GameClient?.SubmitCommandAsync(new SetStaffTargetCommand(colonyId, draft.Target));
                 draft.Target = null;
@@ -270,7 +267,7 @@ namespace Pulsar4X.Client
             {
                 ImGui.SameLine(0, 8);
                 ImGui.SetCursorPosY(staffY);
-                if (Kit.Button("Match the facilities##staff-reset", Kit.Tone.Ghost, height: ControlH))
+                if (Kit.Button("Match the facilities##staff-reset", Kit.Tone.Ghost, height: Kit.ControlH))
                 {
                     uiState.GameClient?.SubmitCommandAsync(new SetStaffTargetCommand(colonyId, null));
                     draft.Target = null;
@@ -289,7 +286,7 @@ namespace Pulsar4X.Client
                 return;
             }
             long staffed = view.Employed + view.Commuters;
-            CardHead("Jobs", right: view.Required > 0 ? $"{Math.Min(staffed, view.Required):N0} of {view.Required:N0} filled" : "none",
+            Kit.CardHead("Jobs", right: view.Required > 0 ? $"{Math.Min(staffed, view.Required):N0} of {view.Required:N0} filled" : "none",
                 rightColour: staffed < view.Required ? Kit.Warning : Kit.Muted);
             var tiers = view.Tiers.Where(t => t.Required > 0).OrderBy(t => t.TierRank).ToList();
             if (tiers.Count == 0)
@@ -298,7 +295,7 @@ namespace Pulsar4X.Client
             {
                 var colour = StaffColour(tier.Staffed);
                 ImGui.BeginGroup();
-                Line(tier.Tier, $"{tier.Required:N0} jobs · {StaffedPercent(tier.Staffed)}", Kit.Text, tier.Staffed >= 0.999 ? Kit.Muted : colour);
+                Kit.Row(tier.Tier, $"{tier.Required:N0} jobs · {StaffedPercent(tier.Staffed)}", Kit.Text, tier.Staffed >= 0.999 ? Kit.Muted : colour);
                 ImGui.SetCursorPosY(ImGui.GetCursorPosY() - 6);
                 Kit.Bar((float)tier.Staffed, colour, -1, 5);
                 ImGui.EndGroup();
@@ -320,7 +317,7 @@ namespace Pulsar4X.Client
                 Kit.EndCard();
                 return;
             }
-            CardHead("Staff from other blocs", Kit.Glyph.Gear);
+            Kit.CardHead("Staff from other blocs", Kit.Glyph.Gear);
             decimal funds = 0;
             var faction = uiState.GameClient?.Galaxy.Faction;
             if (faction != null)
@@ -335,26 +332,26 @@ namespace Pulsar4X.Client
                     Kit.Rule(6);
                 if (!draft.Counts.TryGetValue(row.ColonyId, out int count))
                     count = 1;
-                float rowY = RowHead("", row.FactionName, $"{row.Contracted:N0} hired · {row.LabourPool:N0} available", controlsW, Kit.BodyPx);
-                if (Number("##count", ref count, 90))
+                float rowY = Kit.SettingHead("", row.FactionName, $"{row.Contracted:N0} hired · {row.LabourPool:N0} available", controlsW, Kit.BodyPx);
+                if (Kit.NumberBox("##count", ref count, 90))
                     draft.Counts[row.ColonyId] = Math.Max(1, count);
                 count = Math.Max(1, count);
                 ImGui.SameLine(0, 8);
                 ImGui.SetCursorPosY(rowY);
                 string? hire = ContractReason(view, row, count);
-                if (Kit.Button("Hire", Kit.Tone.Primary, height: ControlH, enabled: hire == null))
+                if (Kit.Button("Hire", Kit.Tone.Primary, height: Kit.ControlH, enabled: hire == null))
                     uiState.GameClient?.SubmitCommandAsync(new ContractStaffCommand(colonyId, row.ColonyId, count));
                 Kit.Tip(hire ?? "");
                 ImGui.SameLine(0, 8);
                 ImGui.SetCursorPosY(rowY);
                 string? end = EndReason(row, count);
-                if (Kit.Button("End", Kit.Tone.Secondary, height: ControlH, enabled: end == null))
+                if (Kit.Button("End", Kit.Tone.Secondary, height: Kit.ControlH, enabled: end == null))
                     uiState.GameClient?.SubmitCommandAsync(new ContractStaffCommand(colonyId, row.ColonyId, -Math.Min(count, row.Contracted)));
                 Kit.Tip(end ?? "");
                 ImGui.SameLine(0, 8);
                 ImGui.SetCursorPosY(rowY);
                 string? move = RelocateReason(row, count, funds);
-                if (Kit.Button(relocate, Kit.Tone.Secondary, height: ControlH, enabled: move == null))
+                if (Kit.Button(relocate, Kit.Tone.Secondary, height: Kit.ControlH, enabled: move == null))
                     uiState.GameClient?.SubmitCommandAsync(new RelocateCommutersCommand(colonyId, row.ColonyId, Math.Min(count, row.Contracted)));
                 Kit.Tip(move ?? "Make them your residents.");
                 ImGui.PopID();
@@ -371,10 +368,10 @@ namespace Pulsar4X.Client
                 return;
             }
             bool shorting = needs.ShortageState != "Supplied" && needs.ShortageDay != null;
-            CardHead("Food, water and goods", right: ShortageText(needs, now), rightColour: shorting ? Kit.Danger : Kit.Success);
+            Kit.CardHead("Food, water and goods", right: ShortageText(needs, now), rightColour: shorting ? Kit.Danger : Kit.Success);
 
             var satisfaction = needs.Satisfaction < 20 ? Kit.Danger : needs.Satisfaction < 50 ? Kit.Warning : Kit.Success;
-            Line("Satisfaction", $"{needs.Satisfaction:0} · target {needs.SatisfactionTarget:0}", Kit.Text, Kit.Text);
+            Kit.Row("Satisfaction", $"{needs.Satisfaction:0} · target {needs.SatisfactionTarget:0}", Kit.Text, Kit.Text);
             ImGui.SetCursorPosY(ImGui.GetCursorPosY() - 6);
             Kit.Bar((float)(needs.Satisfaction / 100), satisfaction, -1, 5);
             if (Kit.BeginBarTip("Satisfaction", SatisfactionText(needs), satisfaction))
@@ -447,15 +444,15 @@ namespace Pulsar4X.Client
                 Kit.EndCard();
                 return;
             }
-            CardHead("Migration", right: $"pull {FactorText(migration.Pull)}", rightColour: migration.Pull > 1 ? Kit.Success : migration.Pull < 1 ? Kit.Warning : Kit.Muted);
+            Kit.CardHead("Migration", right: $"pull {FactorText(migration.Pull)}", rightColour: migration.Pull > 1 ? Kit.Success : migration.Pull < 1 ? Kit.Warning : Kit.Muted);
             ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(10, 4));
-            Line("Waiting to leave", $"{migration.Waiting:N0}", Kit.Muted, Kit.Text);
+            Kit.Row("Waiting to leave", $"{migration.Waiting:N0}", Kit.Muted, Kit.Text);
             Kit.Tip("Waiting for a ship with Passenger Quarters.");
-            Line("Taking in", $"{migration.Accepting:N0}", Kit.Muted, Kit.Text);
-            Line("Open jobs", $"{migration.OpenJobs:N0}", Kit.Muted, Kit.Text);
+            Kit.Row("Taking in", $"{migration.Accepting:N0}", Kit.Muted, Kit.Text);
+            Kit.Row("Open jobs", $"{migration.OpenJobs:N0}", Kit.Muted, Kit.Text);
             foreach (var route in migration.Routes)
             {
-                Line($"To {route.DestinationName}", $"{route.Pushed + route.Voluntary:N0} · {route.Ships} ship{(route.Ships == 1 ? "" : "s")}", Kit.Muted, Kit.Text);
+                Kit.Row($"To {route.DestinationName}", $"{route.Pushed + route.Voluntary:N0} · {route.Ships} ship{(route.Ships == 1 ? "" : "s")}", Kit.Muted, Kit.Text);
                 Kit.Tip(MigrationLabels.RouteLine(route));
             }
             ImGui.PopStyleVar();
@@ -479,77 +476,6 @@ namespace Pulsar4X.Client
 
         /// <summary>Mirrors the engine's range (Workforce.MinWageLevel / MaxWageLevel / WageLevelStep).</summary>
         public const double MinWageLevel = 0.0, MaxWageLevel = 3.0, WageLevelStep = 0.1;
-
-        /// <summary>A card's title, with a glyph before it on a card of settings, and a short figure against the right edge.</summary>
-        static void CardHead(string title, Kit.Glyph? glyph = null, string right = "", Vector4? rightColour = null)
-        {
-            var p = ImGui.GetCursorScreenPos();
-            float w = ImGui.GetContentRegionAvail().X;
-            float x = 0;
-            if (glyph is { } g)
-            {
-                Kit.DrawGlyph(ImGui.GetWindowDrawList(), g, p + new Vector2(8, 9), 14, Kit.U32(Kit.Accent));
-                x = 24;
-            }
-            float rw = right.Length > 0 ? Kit.Measure(right, Kit.SmallPx + 1).X : 0;
-            Kit.TextFit(p + new Vector2(x, 0), title, w - x - rw - 12, Kit.Text, Kit.BodyPx + 1);
-            if (right.Length > 0)
-                Kit.TextAt(p + new Vector2(w - rw, 2), right, rightColour ?? Kit.Muted, Kit.SmallPx + 1);
-            ImGui.Dummy(new Vector2(w, Kit.BodyPx + 4));
-        }
-
-        /// <summary>
-        /// A setting's name and how it stands now, with the cursor left where its controls go: beside it against the right edge,
-        /// or on the next line when the card is too narrow for both. Returns the controls' top, for each control after a SameLine.
-        /// </summary>
-        static float RowHead(string label, string value, string note, float controlsW, float valuePx = Kit.HeroPx)
-        {
-            float avail = ImGui.GetContentRegionAvail().X;
-            bool beside = avail - controlsW >= 200;
-            float width = beside ? avail - controlsW - 16 : avail;
-            ImGui.BeginGroup();
-            ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(10, 2));
-            if (label.Length > 0)
-                Kit.Label(label.ToUpperInvariant(), Kit.Faint, Kit.SmallPx);
-            Kit.Label(Kit.Fit(value, width, valuePx), Kit.Text, valuePx);
-            if (note.Length > 0)
-                Kit.SmallFit(note, width, Kit.Muted);
-            ImGui.PopStyleVar();
-            ImGui.EndGroup();
-            if (!beside)
-                return ImGui.GetCursorPosY();
-            float height = ImGui.GetItemRectSize().Y;
-            Kit.RightAlign(controlsW);
-            float y = ImGui.GetCursorPosY() + MathF.Max(0, (height - ControlH) * 0.5f);
-            ImGui.SetCursorPosY(y);
-            return y;
-        }
-
-        /// <summary>A number box drawn like the kit's controls. Returns true when it changed.</summary>
-        static bool Number(string id, ref int value, float width)
-        {
-            ImGui.PushStyleColor(ImGuiCol.FrameBg, Kit.Sunken);
-            ImGui.PushStyleColor(ImGuiCol.Border, Kit.Line);
-            ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(10, (ControlH - ImGui.GetTextLineHeight()) * 0.5f));
-            ImGui.PushStyleVar(ImGuiStyleVar.FrameRounding, 8f);
-            ImGui.PushStyleVar(ImGuiStyleVar.FrameBorderSize, 1f);
-            ImGui.SetNextItemWidth(width);
-            bool changed = ImGui.InputInt(id, ref value, 0, 0);
-            ImGui.PopStyleVar(3);
-            ImGui.PopStyleColor(2);
-            return changed;
-        }
-
-        /// <summary>A name on the left and a figure against the right edge, on one line.</summary>
-        static void Line(string left, string right, Vector4 leftColour, Vector4 rightColour, float px = Kit.BodyPx)
-        {
-            var p = ImGui.GetCursorScreenPos();
-            float w = ImGui.GetContentRegionAvail().X;
-            float rw = Kit.Measure(right, px).X;
-            Kit.TextFit(p, left, w - rw - 12, leftColour, px);
-            Kit.TextAt(p + new Vector2(w - rw, 0), right, rightColour, px);
-            ImGui.Dummy(new Vector2(w, px + 2));
-        }
 
         /// <summary>A multiplier as a pill on a wrapping row: green when it helps, amber when it hurts.</summary>
         static void Effect(string name, double factor, bool lowerIsBetter, string tip)

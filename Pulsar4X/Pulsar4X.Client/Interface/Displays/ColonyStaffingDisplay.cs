@@ -8,14 +8,15 @@ using Pulsar4X.Client.Interface.Widgets;
 namespace Pulsar4X.Client
 {
     /// <summary>
-    /// A colony's crew and training: its crew pool, recruitment, naval academy (class, command and crew courses) and crew market.
+    /// The People window's Crew &amp; training page under the colony switcher (docs/design/ui-people-window.md): the crew pool,
+    /// each naval academy's officer class, command courses and crew course, candidates to hire, and the crew market. Every card
+    /// holds something to set, so each has the blue edge. Drawn with <see cref="Kit"/>; reasons are in the hovers.
     /// </summary>
     public class ColonyStaffingDisplay
     {
         private readonly GlobalUIState _uiState;
         private readonly Dictionary<int, int> _academyRecruits = new();
         private readonly Dictionary<int, int> _academyCrewCount = new();
-        private readonly Dictionary<int, int> _academyOfficer = new();
         private readonly Dictionary<int, int> _dischargeCounts = new();
 
         public ColonyStaffingDisplay(GlobalUIState uiState)
@@ -25,32 +26,25 @@ namespace Pulsar4X.Client
 
         public void Display(EntitySnapshot colony)
         {
-            if (colony.GetView<ColonyView>() is { } colonyView && ImGui.CollapsingHeader("Crew pool", ImGuiTreeNodeFlags.DefaultOpen))
-                DisplayCrewPool(colony.Id, colonyView);
+            if (colony.GetView<ColonyView>() is { } colonyView)
+                PoolCard(colony.Id, colonyView);
 
-            if (ImGui.CollapsingHeader("Recruitment", ImGuiTreeNodeFlags.DefaultOpen))
+            var academy = colony.GetView<NavalAcademyView>();
+            if (academy == null || academy.Academies.Count == 0)
+                Kit.Empty("crew-no-academy", Kit.Glyph.Flag, "No naval academy", "Build one here to train officers and crew.", height: 90);
+            else
             {
-                if (colony.GetView<RecruitmentView>() is { } recruitment)
-                    DisplayRecruitment(colony.Id, recruitment);
-                else
-                    ImGui.TextDisabled("Recruitment is not available at this colony.");
+                var enrolled = academy.Academies.SelectMany(a => a.Cohorts)
+                    .Where(c => c.Course == AcademyCourseKind.Command && c.OfficerId >= 0).Select(c => c.OfficerId).ToHashSet();
+                for (int i = 0; i < academy.Academies.Count; i++)
+                    AcademyCard(colony.Id, academy, academy.Academies[i], i, enrolled);
             }
 
-            if (ImGui.CollapsingHeader("Naval Academy", ImGuiTreeNodeFlags.DefaultOpen))
-            {
-                if (colony.GetView<NavalAcademyView>() is { } academy)
-                    DisplayNavalAcademy(colony.Id, academy);
-                else
-                    ImGui.TextDisabled("This colony has no naval academy.");
-            }
+            if (colony.GetView<RecruitmentView>() is { } recruitment)
+                CandidatesCard(colony.Id, recruitment);
 
-            if (ImGui.CollapsingHeader("Crew market", ImGuiTreeNodeFlags.DefaultOpen))
-            {
-                if (colony.GetView<CrewMarketView>() is { } crewMarket)
-                    ColonyCrewMarketDisplay.Display(colony.Id, crewMarket, _uiState);
-                else
-                    ImGui.TextDisabled("No crew market at this colony.");
-            }
+            if (colony.GetView<CrewMarketView>() is { } crewMarket)
+                ColonyCrewMarketDisplay.Display(colony.Id, crewMarket, _uiState);
         }
 
         /// <summary>"3,000 a month" (the month's wage); falls back to "100 a day" from an older server.</summary>
@@ -59,317 +53,179 @@ namespace Pulsar4X.Client
                 ? candidate.WagePerMonth.ToString("N0", System.Globalization.CultureInfo.CurrentCulture) + " a month"
                 : candidate.Wage.ToString("N0", System.Globalization.CultureInfo.CurrentCulture) + " a day";
 
-        private void DisplayRecruitment(int colonyId, RecruitmentView view)
+        /// <summary>Trained crew waiting here, by species, with Discharge.</summary>
+        private void PoolCard(int colonyId, ColonyView colonyView)
         {
-            if (view.Candidates.Count == 0)
-                PlainText.Disabled(view.EmptyReason ?? "No candidates right now.");
-            foreach (var candidate in view.Candidates)
-                DisplayCandidate(colonyId, candidate);
-
-            // Candidates of other factions, after our own: hired from the colony that holds them, for a fee.
-            var foreign = view.FactionCandidates.Where(c => c.Foreign).ToList();
-            if (foreign.Count == 0)
-                return;
-            ImGui.SeparatorText("From other factions");
-            foreach (var candidate in foreign)
-                DisplayCandidate(candidate.ColonyId, candidate);
-        }
-
-        private void DisplayCandidate(int colonyId, CandidateView candidate)
-        {
-            PortraitRenderer.For(_uiState).DrawCandidate(candidate, PortraitRenderer.SmallSize);
-            ImGui.SameLine();
-            ImGui.BeginGroup();
-            ImGui.TextUnformatted(candidate.Name + ", age " + candidate.Age);
-            ImGui.TextUnformatted("Lab: " + candidate.LabCategory + ", up to " + candidate.MaxLabs + " labs. Wage " + CandidateWageText(candidate) + ".");
-            if (candidate.Foreign)
-                ImGui.TextUnformatted(ColonyStaffingUi.ForeignText(candidate) + " At " + candidate.Location + ".");
-            bool blocked = candidate.HireRefusal.Length > 0;
-            if (blocked)
-                ImGui.BeginDisabled();
-            if (ImGui.Button("Hire as administrator###recruit-admin-" + candidate.Id))
-                _uiState.GameClient?.SubmitCommandAsync(
-                    new HireCandidateCommand(colonyId, candidate.Id, HireRole.Administrator));
-            if (blocked)
-                ImGui.EndDisabled();
-            if (blocked && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                PlainText.Tooltip(candidate.HireRefusal);
-            ImGui.SameLine();
-            if (blocked)
-                ImGui.BeginDisabled();
-            if (ImGui.Button("Hire as lab technician###recruit-lab-" + candidate.Id))
-                _uiState.GameClient?.SubmitCommandAsync(
-                    new HireCandidateCommand(colonyId, candidate.Id, HireRole.LabTechnician));
-            if (blocked)
-                ImGui.EndDisabled();
-            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            if (!Kit.BeginCard("crew-pool", Kit.Accent, padding: 14))
             {
-                if (blocked)
-                    PlainText.Tooltip(candidate.HireRefusal);
-                else if (candidate.Foreign)
-                    PlainText.Tooltip("Lives at one of our colonies with an empty lab, else at our largest colony.");
-            }
-            ImGui.EndGroup();
-            ImGui.Separator();
-        }
-
-        /// <summary>Trained crew waiting at this colony: a stacked bar by species, then one row per species.</summary>
-        private void DisplayCrewPool(int colonyId, ColonyView colonyView)
-        {
-            ImGui.TextUnformatted(colonyView.CrewPool.ToString("N0") + " trained crew");
-            if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("Academy crew courses graduate into this pool. Launches here draw crew from it,\nand ships scrapped here return theirs.");
-            if (colonyView.CrewPool <= 0 || colonyView.CrewPoolBySpecies.Count == 0)
-            {
-                ImGui.TextDisabled("Train crew at a naval academy.");
+                Kit.EndCard();
                 return;
             }
-            PowerBars.StackedBar("##crewPoolBar", CrewBars.PoolSegments(colonyView.CrewPoolBySpecies), colonyView.CrewPool, 12f);
-            CrewBars.CompactRows("##crewPoolRows", CrewBars.PoolRows(colonyView.CrewPoolBySpecies));
-
-            const string tip = "Discharged crew return to this colony's population and stop costing daily crew wages.";
+            Kit.CardHead("Crew pool", Kit.Glyph.Gear);
+            long pool = colonyView.CrewPool;
+            string species = string.Join(" · ", colonyView.CrewPoolBySpecies.OrderByDescending(r => r.Trained).Select(r => $"{r.SpeciesName} {r.Trained:N0}"));
             if (!_dischargeCounts.TryGetValue(colonyId, out int count))
                 count = 1;
-            ImGui.AlignTextToFramePadding();
-            ImGui.TextColored(Styles.DescriptiveColor, "Discharge idle crew");
-            ImGui.SameLine();
-            ImGui.SetNextItemWidth(120f);
-            ImGui.InputInt("##crewPoolDischargeCount", ref count);
-            if (count < 1)
-                count = 1;
-            if (count > colonyView.CrewPool)
-                count = (int)Math.Min(colonyView.CrewPool, int.MaxValue);
+            float oneW = Kit.Measure("Discharge", Kit.BodyPx).X + 26, allW = Kit.Measure("Discharge all", Kit.BodyPx).X + 26;
+            float y = Kit.SettingHead("Trained crew", $"{pool:N0}", species, 100 + 8 + oneW + 8 + allW);
+            if (Kit.NumberBox("##discharge-count", ref count, 100))
+                count = Math.Max(1, count);
+            count = (int)Math.Clamp(count, 1, Math.Max(1, Math.Min(pool, int.MaxValue)));
             _dischargeCounts[colonyId] = count;
-            if (ImGui.IsItemHovered())
-                PlainText.Tooltip(tip);
-            ImGui.SameLine();
-            if (ImGui.Button("Discharge##crewPoolDischarge"))
+            ImGui.SameLine(0, 8);
+            ImGui.SetCursorPosY(y);
+            if (Kit.Button("Discharge##crew-discharge", Kit.Tone.Secondary, height: Kit.ControlH, enabled: pool > 0))
                 _uiState.GameClient?.SubmitCommandAsync(new DischargeCrewCommand(colonyId, count));
-            if (ImGui.IsItemHovered())
-                PlainText.Tooltip(tip);
-            ImGui.SameLine();
-            if (ImGui.Button("Discharge all##crewPoolDischargeAll"))
+            Kit.Tip("They rejoin the population and stop costing crew wages.");
+            ImGui.SameLine(0, 8);
+            ImGui.SetCursorPosY(y);
+            if (Kit.Button("Discharge all##crew-discharge-all", Kit.Tone.Secondary, height: Kit.ControlH, enabled: pool > 0))
                 _uiState.GameClient?.SubmitCommandAsync(new DischargeCrewCommand(colonyId, -1));
-            if (ImGui.IsItemHovered())
-                PlainText.Tooltip("Discharge every idle crew in this colony's pool. " + tip);
+            Kit.EndCard();
         }
 
-        private void DisplayNavalAcademy(int colonyId, NavalAcademyView academy)
+        /// <summary>One academy: the officer class, command courses for officers who can take one, and the crew course.</summary>
+        private void AcademyCard(int colonyId, NavalAcademyView academy, NavalAcademyClassView row, int index, HashSet<int> enrolled)
         {
-            ImGui.TextUnformatted("The colony has " + Stringify.Quantity(academy.Population) + " people.");
-
-            var enrolled = new HashSet<int>();
-            foreach (var row in academy.Academies)
+            if (!Kit.BeginCard("crew-academy-" + row.ComponentId, Kit.Accent, padding: 14))
             {
-                foreach (var cohort in row.Cohorts)
-                {
-                    if (cohort.Course == AcademyCourseKind.Command && cohort.OfficerId >= 0)
-                        enrolled.Add(cohort.OfficerId);
-                }
-            }
-
-            var galaxy = _uiState.GameClient?.Galaxy;
-            if (academy.Academies.Count == 0)
-            {
-                ImGui.Separator();
-                CrewBars.Warning(CrewActions.NoAcademies);
+                Kit.EndCard();
                 return;
             }
-            for (int i = 0; i < academy.Academies.Count; i++)
-                DisplayAcademy(colonyId, academy, academy.Academies[i], i, galaxy, enrolled);
-        }
+            Kit.CardHead(academy.Academies.Count > 1 ? $"Naval academy {index + 1}" : "Naval academy", Kit.Glyph.Gear);
+            ImGui.PushID(row.ComponentId);
 
-        private void DisplayAcademy(int colonyId, NavalAcademyView academy, NavalAcademyClassView row, int index, IClientGalaxy? galaxy, HashSet<int> enrolled)
-        {
-            ImGui.Separator();
-            ImGui.TextUnformatted("Academy " + (index + 1));
-            ImGui.SameLine();
-            PlainText.Colored(Styles.DescriptiveColor,
-                row.SeatsInUse + " of " + row.ClassSize + " seats in use. "
-                + row.TrainingPeriodMonths + " months. Mean cap " + row.MeanCap + ".");
-
-            foreach (var cohort in row.Cohorts)
-            {
-                string date = DateDisplay.FormatDate(cohort.Graduation);
-                if (cohort.Course == AcademyCourseKind.Crew)
-                    continue; // Listed under the crew course below.
-                if (cohort.Course == AcademyCourseKind.Class)
-                {
-                    string word = cohort.Count == 1 ? "recruit" : "recruits";
-                    ImGui.TextUnformatted(cohort.Count + " " + word + ". Finishes " + date + ".");
-                }
-                else
-                {
-                    string who = "An officer";
-                    var person = galaxy?.Commanders.FirstOrDefault(officer => officer.Id == cohort.OfficerId);
-                    if (person != null)
-                        who = OfficerLine(person);
-                    ImGui.TextUnformatted("Command course for " + who + ". Finishes " + date + ".");
-                }
-                ImGui.SameLine();
-                if (ImGui.Button("Cancel###cancel-" + row.ComponentId + "-" + cohort.CohortId))
-                    _uiState.GameClient?.SubmitCommandAsync(
-                        new CancelAcademyCourseCommand(colonyId, row.ComponentId, cohort.CohortId));
-            }
-
-            int free = row.ClassSize - row.SeatsInUse;
-            if (free < 0)
-                free = 0;
-            int max = academy.PeoplePerEnsign <= 0
-                ? 0
-                : (int)Math.Min((long)free, academy.Population / academy.PeoplePerEnsign);
-
+            // Officer class.
+            int free = Math.Max(0, row.ClassSize - row.SeatsInUse);
+            int max = academy.PeoplePerEnsign <= 0 ? 0 : (int)Math.Min(free, academy.Population / academy.PeoplePerEnsign);
             if (!_academyRecruits.TryGetValue(row.ComponentId, out int recruits))
                 recruits = max >= 1 ? 1 : 0;
-            if (recruits > max)
-                recruits = max;
-            if (recruits < 0)
-                recruits = 0;
-
-            if (!_academyOfficer.TryGetValue(row.ComponentId, out int selected))
-                selected = -1;
-            var ready = new List<CommanderSnapshot>();
-            if (galaxy != null)
-            {
-                foreach (var officer in galaxy.Commanders)
-                {
-                    if (officer.Kind != CommanderKind.Navy)
-                        continue;
-                    if (CommandCourseRefusal(officer, row.MeanCap, enrolled) != null)
-                        continue;
-                    ready.Add(officer);
-                }
-            }
-            if (selected >= 0 && ready.All(officer => officer.Id != selected))
-                selected = -1;
-
-            ImGui.SeparatorText("Officer training");
-            if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("A class of recruits graduates as ensigns; a command course raises one officer's cap.\nPick recruits or an officer, then press Run class / Run command course.");
-            if (max == 0)
-                ImGui.BeginDisabled();
-            if (DotSlider.SliderInt("Recruits###recruits-" + row.ComponentId, ref recruits, 0, Math.Max(max, 0)) && recruits > 0)
-                selected = -1;
-            if (max == 0)
-            {
-                ImGui.EndDisabled();
-                if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                {
-                    string why = free <= 0
-                        ? "This academy has no free seats."
-                        : "The colony has " + Stringify.Quantity(academy.Population) + " people. A recruit needs " + Stringify.Quantity(academy.PeoplePerEnsign) + ".";
-                    PlainText.Tooltip(why);
-                }
-            }
-
-            long need = (long)recruits * academy.PeoplePerEnsign;
-            PlainText.Colored(Styles.DescriptiveColor,
-                "Uses " + Stringify.Quantity(academy.PeoplePerEnsign) + " people per recruit. This run needs " + Stringify.Quantity(need) + ".");
-
-            if (ready.Count == 0)
-                ImGui.TextColored(Styles.DescriptiveColor, "No officers are ready for a command course.");
-            foreach (var officer in ready)
-            {
-                bool isSelected = selected == officer.Id;
-                string label = OfficerLine(officer) + ". " + CommandCourseLabel(officer, row.MeanCap)
-                    + "###officer-" + row.ComponentId + "-" + officer.Id;
-                if (ImGui.Selectable(label, isSelected))
-                {
-                    if (isSelected)
-                        selected = -1;
-                    else
-                    {
-                        selected = officer.Id;
-                        recruits = 0;
-                    }
-                }
-            }
-
-            bool command = selected >= 0 && recruits == 0;
-            // Always shown as an ordinary auto-sized button (not full width, so it no longer reads as a header);
-            // disabled with the reason inline and on hover when it can't run (item 10).
-            string? runRefusal = CrewActions.RunCourseRefusal(free, recruits, command, row.FundsReason, academy.Population, academy.PeoplePerEnsign);
-            string caption = command ? "Run command course" : "Run class (" + recruits.ToString("N0") + " recruits)";
-            string runTip = command
-                ? "Start a command course for the picked officer."
-                : "Enrol " + recruits.ToString("N0") + " recruits. They graduate as ensigns in " + row.TrainingPeriodMonths + " months.";
-            if (CrewBars.GatedButton(caption + "###run-" + row.ComponentId, runRefusal, runTip))
-            {
-                if (command)
-                    _uiState.GameClient?.SubmitCommandAsync(
-                        new AcademyCommandCourseCommand(colonyId, row.ComponentId, selected));
-                else
-                    _uiState.GameClient?.SubmitCommandAsync(
-                        new TrainAcademyClassCommand(colonyId, row.ComponentId, recruits));
-            }
-            if (runRefusal != null)
-                CrewBars.Warning(runRefusal);
-
-            ImGui.Spacing();
-            ImGui.SeparatorText("Crew training");
-            DisplayCrewCourse(colonyId, row, academy.Population);
-
+            recruits = Math.Clamp(recruits, 0, max);
+            float runW = Kit.Measure("Run class", Kit.BodyPx).X + 26;
+            float y = Kit.SettingHead("Officer class", $"{row.SeatsInUse} / {row.ClassSize} seats",
+                $"{row.TrainingPeriodMonths} months · {academy.PeoplePerEnsign:N0} people a recruit", 80 + 8 + runW);
+            if (Kit.NumberBox("##recruits", ref recruits, 80))
+                recruits = Math.Clamp(recruits, 0, max);
+            Kit.Tip($"Recruits, up to {max:N0}.");
             _academyRecruits[row.ComponentId] = recruits;
-            _academyOfficer[row.ComponentId] = selected;
-        }
-
-        /// <summary>
-        /// The crew (ratings) course of one academy: a seats row in the Power tab look, the running crew cohorts
-        /// with Cancel (the shared cancel command takes any cohort), then a trainee count (free crew seats by default)
-        /// and Train crew, which sends TrainAcademyCrewCommand. Both are disabled with the reason when no course fits.
-        /// </summary>
-        private void DisplayCrewCourse(int colonyId, NavalAcademyClassView row, long population)
-        {
-            PowerBars.Rows("##crewCourse-" + row.ComponentId, new[] { CrewBars.CourseRow(row) }, 56f);
-
-            foreach (var cohort in row.Cohorts)
+            ImGui.SameLine(0, 8);
+            ImGui.SetCursorPosY(y);
+            string? classRefusal = CrewActions.RunCourseRefusal(free, recruits, false, row.FundsReason, academy.Population, academy.PeoplePerEnsign);
+            if (Kit.Button("Run class", Kit.Tone.Primary, height: Kit.ControlH, enabled: classRefusal == null))
+                _uiState.GameClient?.SubmitCommandAsync(new TrainAcademyClassCommand(colonyId, row.ComponentId, recruits));
+            Kit.Tip(classRefusal ?? $"They graduate as ensigns with experience cap {row.MeanCap}.");
+            var galaxy = _uiState.GameClient?.Galaxy;
+            foreach (var cohort in row.Cohorts.Where(c => c.Course != AcademyCourseKind.Crew))
             {
-                if (cohort.Course != AcademyCourseKind.Crew)
-                    continue;
-                // Button first so the buttons line up whatever the counts and dates.
-                if (ImGui.SmallButton("Cancel###cancel-crew-" + row.ComponentId + "-" + cohort.CohortId))
-                    _uiState.GameClient?.SubmitCommandAsync(
-                        new CancelAcademyCourseCommand(colonyId, row.ComponentId, cohort.CohortId));
-                if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip("Stop this course. The trainees go back to the colony.");
-                ImGui.SameLine();
-                ImGui.TextUnformatted(cohort.Count.ToString("N0") + " crew in training, graduating " + DateDisplay.FormatDate(cohort.Graduation) + " into the pool.");
+                string what = cohort.Course == AcademyCourseKind.Class
+                    ? $"{cohort.Count:N0} recruit{(cohort.Count == 1 ? "" : "s")}"
+                    : "Command course: " + (galaxy?.Commanders.FirstOrDefault(o => o.Id == cohort.OfficerId) is { } person ? OfficerLine(person) : "an officer");
+                CohortRow(colonyId, row, cohort, what);
             }
 
-            if (row.FundsReason.Length > 0)
-                CrewBars.Warning(row.FundsReason);
-            else if (row.CrewCourseReason.Length > 0)
-                CrewBars.Warning(row.CrewCourseReason);
-
-            string? refusal = CrewActions.TrainRefusal(row, population);
-            int max = refusal == null ? CrewActions.TrainMax(row, population) : 0;
-            if (max <= 0)
-                refusal ??= "This academy has no free crew seats.";
-            int count = CrewActions.ClampTrain(_academyCrewCount.TryGetValue(row.ComponentId, out int kept) ? kept : null, max);
-
-            if (refusal != null)
-                ImGui.BeginDisabled();
-            ImGui.SetNextItemWidth(Math.Min(110f, ImGui.GetContentRegionAvail().X * 0.35f));
-            if (ImGui.InputInt("###train-crew-count-" + row.ComponentId, ref count, 1, 10) && refusal == null)
+            // Command courses: one button per officer who can take one.
+            var ready = galaxy?.Commanders.Where(o => o.Kind == CommanderKind.Navy && CommandCourseRefusal(o, row.MeanCap, enrolled) == null).ToList()
+                        ?? new List<CommanderSnapshot>();
+            if (ready.Count > 0)
             {
-                count = CrewActions.ClampTrain(count, max);
-                _academyCrewCount[row.ComponentId] = count;
+                Kit.Rule(6);
+                Kit.Label("COMMAND COURSE", Kit.Faint, Kit.SmallPx);
+                string? commandRefusal = CrewActions.RunCourseRefusal(free, 0, true, row.FundsReason, academy.Population, academy.PeoplePerEnsign);
+                float startW = Kit.Measure("Start", Kit.BodyPx).X + 26;
+                foreach (var officer in ready)
+                {
+                    ImGui.PushID(officer.Id);
+                    float oy = Kit.SettingHead("", OfficerLine(officer), CommandCourseLabel(officer, row.MeanCap), startW, Kit.BodyPx);
+                    ImGui.SetCursorPosY(oy);
+                    if (Kit.Button("Start", Kit.Tone.Secondary, height: Kit.ControlH, enabled: commandRefusal == null))
+                        _uiState.GameClient?.SubmitCommandAsync(new AcademyCommandCourseCommand(colonyId, row.ComponentId, officer.Id));
+                    Kit.Tip(commandRefusal ?? "");
+                    ImGui.PopID();
+                }
             }
-            if (refusal != null)
-                ImGui.EndDisabled();
-            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                PlainText.Tooltip(refusal ?? "Trainees, 1 to " + max.ToString("N0") + ". One colonist per seat.");
-            ImGui.SameLine();
-            string tip = "Enrol " + count.ToString("N0") + " colonists. They graduate into the crew pool in "
-                + row.CrewCourseLengthMonths.ToString("N0") + " months.";
-            if (CrewBars.GatedButton("Train crew###train-crew-" + row.ComponentId, refusal, tip))
+
+            // Crew course.
+            Kit.Rule(6);
+            string? trainRefusal = CrewActions.TrainRefusal(row, academy.Population);
+            int trainMax = trainRefusal == null ? CrewActions.TrainMax(row, academy.Population) : 0;
+            if (trainMax <= 0)
+                trainRefusal ??= "This academy has no free crew seats.";
+            int trainees = CrewActions.ClampTrain(_academyCrewCount.TryGetValue(row.ComponentId, out int kept) ? kept : null, trainMax);
+            float trainW = Kit.Measure("Train crew", Kit.BodyPx).X + 26;
+            string next = row.NextCrewGraduation is { } date ? $" · next {DateDisplay.FormatDate(date)}" : "";
+            y = Kit.SettingHead("Crew course", $"{row.CrewSeatsInUse:N0} / {row.CrewSeats:N0} seats", $"{row.CrewCourseLengthMonths} months{next}", 100 + 8 + trainW);
+            if (Kit.NumberBox("##trainees", ref trainees, 100) && trainRefusal == null)
+                _academyCrewCount[row.ComponentId] = CrewActions.ClampTrain(trainees, trainMax);
+            Kit.Tip(trainRefusal ?? $"Trainees, up to {trainMax:N0}.");
+            ImGui.SameLine(0, 8);
+            ImGui.SetCursorPosY(y);
+            if (Kit.Button("Train crew", Kit.Tone.Primary, height: Kit.ControlH, enabled: trainRefusal == null))
             {
-                _uiState.GameClient?.SubmitCommandAsync(new TrainAcademyCrewCommand(colonyId, row.ComponentId, count));
+                _uiState.GameClient?.SubmitCommandAsync(new TrainAcademyCrewCommand(colonyId, row.ComponentId, trainees));
                 _academyCrewCount.Remove(row.ComponentId);
             }
-            // The funds / course reasons are already shown above; any other refusal goes inline too.
-            if (refusal != null && row.FundsReason.Length == 0 && row.CrewCourseReason.Length == 0)
-                CrewBars.Warning(refusal);
+            Kit.Tip(trainRefusal ?? "They graduate into the crew pool.");
+            foreach (var cohort in row.Cohorts.Where(c => c.Course == AcademyCourseKind.Crew))
+                CohortRow(colonyId, row, cohort, $"{cohort.Count:N0} crew");
+
+            ImGui.PopID();
+            Kit.EndCard();
+        }
+
+        /// <summary>A course under way: who, when they graduate, and Cancel.</summary>
+        private void CohortRow(int colonyId, NavalAcademyClassView row, AcademyCohortView cohort, string what)
+        {
+            ImGui.PushID("cohort-" + cohort.CohortId);
+            float cancelW = Kit.Measure("Cancel", Kit.SmallPx + 1).X + 26;
+            float y = ImGui.GetCursorPosY();
+            ImGui.SetCursorPosY(y + 5);
+            Kit.SmallFit($"{what} · graduates {DateDisplay.FormatDate(cohort.Graduation)}", ImGui.GetContentRegionAvail().X - cancelW - 10, Kit.Muted);
+            Kit.RightAlign(cancelW);
+            ImGui.SetCursorPosY(y);
+            if (Kit.Button("Cancel", Kit.Tone.Ghost, width: cancelW, height: 24, px: Kit.SmallPx + 1))
+                _uiState.GameClient?.SubmitCommandAsync(new CancelAcademyCourseCommand(colonyId, row.ComponentId, cohort.CohortId));
+            Kit.Tip("The trainees go back to the colony.");
+            ImGui.PopID();
+        }
+
+        /// <summary>Candidates here, then other factions' candidates, each with Hire as admin and Hire as lab tech.</summary>
+        private void CandidatesCard(int colonyId, RecruitmentView view)
+        {
+            var candidates = view.Candidates.Select(c => (ColonyId: colonyId, Candidate: c))
+                .Concat(view.FactionCandidates.Where(c => c.Foreign).Select(c => (c.ColonyId, Candidate: c))).ToList();
+            if (candidates.Count == 0)
+                return;
+            if (!Kit.BeginCard("crew-candidates", Kit.Accent, padding: 14))
+            {
+                Kit.EndCard();
+                return;
+            }
+            Kit.CardHead("Candidates", Kit.Glyph.Gear, right: $"{candidates.Count}");
+            float adminW = Kit.Measure("Hire as admin", Kit.BodyPx).X + 26, labW = Kit.Measure("Hire as lab tech", Kit.BodyPx).X + 26;
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                var (hireAt, candidate) = candidates[i];
+                ImGui.PushID(candidate.Id);
+                if (i > 0)
+                    Kit.Rule(6);
+                PortraitRenderer.For(_uiState).DrawCandidate(candidate, 40);
+                ImGui.SameLine(0, 10);
+                string note = $"{candidate.LabCategory}, up to {candidate.MaxLabs} labs · {CandidateWageText(candidate)}"
+                              + (candidate.Foreign ? $" · {candidate.HomeFaction}, fee {candidate.Fee:N0} cr" : "");
+                float y = Kit.SettingHead("", $"{candidate.Name}, {candidate.Age}", note, adminW + 8 + labW, Kit.BodyPx);
+                bool blocked = candidate.HireRefusal.Length > 0;
+                ImGui.SetCursorPosY(y);
+                if (Kit.Button("Hire as admin", Kit.Tone.Secondary, height: Kit.ControlH, enabled: !blocked))
+                    _uiState.GameClient?.SubmitCommandAsync(new HireCandidateCommand(hireAt, candidate.Id, HireRole.Administrator));
+                Kit.Tip(candidate.HireRefusal);
+                ImGui.SameLine(0, 8);
+                ImGui.SetCursorPosY(y);
+                if (Kit.Button("Hire as lab tech", Kit.Tone.Secondary, height: Kit.ControlH, enabled: !blocked))
+                    _uiState.GameClient?.SubmitCommandAsync(new HireCandidateCommand(hireAt, candidate.Id, HireRole.LabTechnician));
+                Kit.Tip(candidate.HireRefusal);
+                ImGui.PopID();
+            }
+            Kit.EndCard();
         }
 
         private static string OfficerLine(CommanderSnapshot officer)
@@ -397,10 +253,10 @@ namespace Pulsar4X.Client
         private static string CommandCourseLabel(CommanderSnapshot officer, int mean)
         {
             if (officer.ExperienceCap < mean)
-                return "Raise the experience cap to " + mean + ".";
+                return "Raise cap to " + mean;
             if (officer.Rank < 4)
-                return "Promote to rank 4.";
-            return "Promote to rank 6.";
+                return "Promote to rank 4";
+            return "Promote to rank 6";
         }
     }
 }
