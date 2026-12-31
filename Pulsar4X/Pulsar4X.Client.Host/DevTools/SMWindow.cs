@@ -579,8 +579,9 @@ namespace Pulsar4X.Client
                 _previewIcon.SetParametersFromKeplerElements(elements, position);
                 map.UIWidgets[PreviewWidgetKey] = _previewIcon;
             }
-            catch (Exception ex) when (ex is ArgumentException or KeyNotFoundException)
+            catch (Exception)
             {
+                // No orbit to show (a position outside the body's sphere of influence throws a plain Exception in OrbitDB.FromVector).
                 ClearOrbitPreview();
             }
         }
@@ -613,7 +614,7 @@ namespace Pulsar4X.Client
             if (!_game.GlobalManager.TryGetGlobalEntityById(referenceId, out var body)
                 || !body.TryGetDataBlob<PositionDB>(out var bodyPosition) || !body.TryGetDataBlob<MassVolumeDB>(out var bodyMass))
                 return;
-            var relative = _uiState.Camera.MouseWorldCoordinate_m() - bodyPosition.AbsolutePosition;
+            var relative = _uiState.Camera.WorldCoordinate_m(e.Button.X, e.Button.Y) - bodyPosition.AbsolutePosition;
             relative = new Orbital.Vector3(relative.X, relative.Y, 0);
             double r = relative.Length();
             if (r <= bodyMass.RadiusInM)
@@ -621,10 +622,17 @@ namespace Pulsar4X.Client
             double speed = Math.Sqrt(Orbital.GeneralMath.StandardGravitationalParameter(bodyMass.MassDry) / r);
             _position_km = new System.Numerics.Vector3((float)(relative.X / 1000), (float)(relative.Y / 1000), 0);
             _velocity_ms = new System.Numerics.Vector3((float)(-relative.Y / r * speed), (float)(relative.X / r * speed), 0);
+            string note = r > body.GetSOI_m() ? $"That spot is outside {body.GetDefaultName()}'s sphere of influence: no orbit round it there." : "";
             if (_picking == "spawn")
+            {
                 _spawnKind = SpawnPlacementKind.PositionVelocity;
+                _spawnResult = note;
+            }
             else
+            {
                 _editKind = SpawnPlacementKind.PositionVelocity;
+                _editResult = note;
+            }
             _picking = null;
             // A ship icon under the click may have been selected: that does not change the ship being edited.
             _lastPrimaryId = _uiState.PrimaryEntity?.Id ?? -1;

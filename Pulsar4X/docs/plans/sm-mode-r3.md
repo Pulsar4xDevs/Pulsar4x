@@ -1,6 +1,6 @@
 # SM mode R3: spawn and edit ships anywhere (item 61 round 3)
 
-Status: in progress (1 Jan 2027). Builds on `SpaceMasterShips` (engine) and the Spawn Ship / Edit Ship tabs of `SMWindow`.
+Status: built (1 Jan 2027). Builds on `SpaceMasterShips` (engine) and the Spawn Ship / Edit Ship tabs of `SMWindow`. Tests: `SpaceMasterShipsTests` (engine), `SmWindowTests` (both tabs drawn headless, with screenshots), `SmOrbitPreviewTests` (orbit preview widget and click-to-place).
 
 ## What already existed
 
@@ -48,3 +48,7 @@ Spawn tab: a searchable list (name, source, owner filters) on the left, a previe
 5. Click-to-place sets a circular prograde orbit through the clicked point. Default: yes; the typed velocity field can still be changed after.
 6. Should "Repair all" also restore destroyed (removed) components? Default: no; that needs a refit.
 7. New captain: rank 6 navy officer like scenario ships. Default: yes.
+8. A map click outside the chosen body's sphere of influence: should the pick switch to the body whose sphere holds the spot? Default: no; the placement stays round the chosen body, the preview shows nothing and the engine refuses the spawn ("Entity not in target SOI"), with a note in the tab.
+9. Spawn list filters: by source (Stock, Faction, Saved) and "held by owner". A role filter would need every design built first (stock and saved rows are built only when picked). Default: role shown in the preview only.
+10. Changing a ship's owner keeps its captain, who belongs to the old faction (this was so before R3). Default: left as it is; the Edit tab can remove or replace the captain.
+11. Preview builds an SM copy when the row is picked (as the spawn would), so each pick of a stock or saved design adds component designs to the space master's faction. Default: accepted, as `DesignAtTech` already did.
