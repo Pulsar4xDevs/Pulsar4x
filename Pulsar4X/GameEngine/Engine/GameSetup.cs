@@ -164,7 +164,7 @@ public static class GameSetup
         var included = data.Systems.Where(kvp => data.LoadedSystems.Contains(kvp.Value.ModNamespace)).Select(kvp => kvp.Key).ToList();
         return new NewGameOptions(
             start.Species, start.Colony, start.System, start.Body ?? "", included,
-            start.MaxSystems.Value, masterSeed, start.StartingFunds.Value, start.EleStart.Value,
+            start.MaxSystems.Value, start.MasterSeed ?? masterSeed, start.StartingFunds.Value, start.EleStart.Value,
             start.FactionName ?? "", start.FactionAbbreviation ?? "",
             ThemeId: string.IsNullOrEmpty(start.Theme) ? null : start.Theme,
             GitHash: gitHash);

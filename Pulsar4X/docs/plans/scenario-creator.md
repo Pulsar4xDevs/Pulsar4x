@@ -88,8 +88,10 @@ Jon, 6 Dec 2026: "this is something we want to make easyer tweakable in the scen
 
 ## Open questions for Jon
 
-None blocking. Two questions for later:
-- Should a scenario be able to pin the master seed? That needs a `ScenarioStart` field, which is an engine change, so it stays out of this plan.
-- `SpeciesFactory.CreateSpeciesHuman` hard-codes gravity as 1.0 / 0.1 / 1.9 (g), while `species.json` uses m/s² (9.8 / 0.1 / 18.62). The creator uses the blueprint path, so this does not block it.
+None blocking. The two questions held for later were settled by defaults on 2027-01-01 (Ada), both easy to change:
+- **Pinned master seed (default: optional field).** `ScenarioStart.MasterSeed` is an optional engine field. The creator's START section has "Pin the game seed" with a seed box (it starts from the randomise seed). When set, it is saved as `DefaultStart.MasterSeed`, merged along the scenario chain like the other fields, and a new game of that scenario uses it: New game shows it greyed with "This scenario pins its game seed.", and `NewGameRequests.FromDefaultStart` and `GameSetup.OptionsFromDefaultStart` use it over the seed they are given. The start score uses the pinned seed too when there is one. Unset, nothing changes.
+- **Gravity units (default: m/s² stored, g shown).** The race is saved in m/s², as `species.json` stores it. The creator shows and edits gravity in g (1 g = 9.80665 m/s²), and its out-of-bounds message gives the limits in g. `SpeciesFactory.CreateSpeciesHuman` still hard-codes 1.0 / 0.1 / 1.9 (g) for its own callers; no scenario start uses it, so it is left alone.
+
+Brought up to DevBranch 829a29855 on 2027-01-01: slices 1-5, the item 22 designs and the item 23 start score were already in DevBranch. A dev autotest (`--dev-autotest <folder> --dev-autotest-scenario-creator`) opens the creator, randomises, saves and plays, and takes screenshots. Slice 6 (multiplayer and lobby) is still later.
 
 Blockers needing engine changes: none.

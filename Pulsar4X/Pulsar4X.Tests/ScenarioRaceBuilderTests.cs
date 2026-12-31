@@ -104,7 +104,7 @@ public class ScenarioRaceBuilderTests
     {
         var race = Human();
         race.GravityMaximum = 30.5;
-        Assert.That(RaceDraftRules.Validate(race, Gases, null), Has.Some.Contains("between 0 and 30"));
+        Assert.That(RaceDraftRules.Validate(race, Gases, null), Has.Some.Contains("between 0 and 3.06 g"));
 
         race = Human();
         race.PressureMinimum = -0.1;

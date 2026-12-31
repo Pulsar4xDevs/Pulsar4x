@@ -50,7 +50,7 @@ public static class NewGameRequests
             BodyId: start.BodyId ?? "",
             EnabledSystems: catalog.IncludedSystemIds.ToList(),
             MaxSystems: start.MaxSystems.Value,
-            MasterSeed: masterSeed,
+            MasterSeed: start.MasterSeed ?? masterSeed,
             StartingFunds: start.StartingFunds.Value,
             EleStart: start.EleStart.Value,
             SMPassword: "",

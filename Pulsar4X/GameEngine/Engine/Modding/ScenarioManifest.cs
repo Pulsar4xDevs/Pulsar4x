@@ -88,6 +88,13 @@ namespace Pulsar4X.Modding
             /// <summary>Stage-1 larvae seeded beside the nest's queen. Null: none.</summary>
             public int? ThrumbroodLarvae { get; set; }
 
+            /// <summary>
+            /// An optional pinned master seed. When set, a new game of this scenario starts with this game seed
+            /// (New game shows it and keeps it), so the scenario always makes the same galaxy. Null: the seed
+            /// chosen on New game is used.
+            /// </summary>
+            public int? MasterSeed { get; set; }
+
             /// <summary>Merges starts in order, base first. A later start overwrites a field
             /// only when it sets one: non-null, and for strings non-empty. Null when every
             /// start is null.</summary>
@@ -142,6 +149,8 @@ namespace Pulsar4X.Modding
                         merged.ThrumbroodJumps = start.ThrumbroodJumps;
                     if (start.ThrumbroodLarvae != null)
                         merged.ThrumbroodLarvae = start.ThrumbroodLarvae;
+                    if (start.MasterSeed != null)
+                        merged.MasterSeed = start.MasterSeed;
                 }
 
                 return merged;

@@ -93,6 +93,35 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
         LoadDraft(folderName);
     }
 
+    /// <summary>Dev autotest only: the draft being edited.</summary>
+    internal ScenarioDraft? AutotestDraft => _draft;
+
+    /// <summary>Dev autotest only: a scroll position (0 top, 1 bottom) applied on the next frame; null leaves scrolling alone.</summary>
+    internal float? AutotestScroll { get; set; }
+
+    /// <summary>Dev autotest only: types the scenario name and description, as the text boxes would.</summary>
+    internal void AutotestSetName(string name, string description)
+    {
+        _name = name;
+        _description = description;
+    }
+
+    /// <summary>Dev autotest only: the same as pressing Randomise all.</summary>
+    internal void AutotestRandomiseAll()
+    {
+        if (_draft == null)
+            return;
+        Randomise(_draft, () => ScenarioRandomiser.RandomiseAll(_draft, _baseRace, _catalog, _portraits?.PackIds ?? Array.Empty<string>()));
+        _rolls.Clear();
+    }
+
+    /// <summary>Dev autotest only: the same as pressing Save and play.</summary>
+    internal void AutotestSaveAndPlay()
+    {
+        if (_draft != null)
+            Save(_draft, OpenNewGameOn);
+    }
+
     internal override void Display()
     {
         if (!IsActive) return;
@@ -103,6 +132,11 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
         ImGui.SetNextWindowPos((viewport - openSize) / 2f, ImGuiCond.Appearing);
         using (var w = Window.Scope("Scenario Creator", ref IsActive, _flags | ImGuiWindowFlags.NoCollapse))
         {
+            if (AutotestScroll is float scroll)
+            {
+                ImGui.SetScrollY(scroll * ImGui.GetScrollMaxY());
+                AutotestScroll = null;
+            }
             if (w.Visible)
                 DisplayContent();
         }
@@ -684,12 +718,14 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
                 Randomise(_draft!, () => ScenarioRandomiser.RandomiseGas(_draft!, catalog, NextRoll(ScenarioRandomPart.Gas)));
         }
 
-        double min = race.GravityMinimum, ideal = race.GravityIdeal, max = race.GravityMaximum;
-        if (RangeDrags("Gravity", "m/s²", 0.05f, ref min, ref ideal, ref max, RaceDraftRules.GravityLower, RaceDraftRules.GravityUpper))
+        // Gravity is kept in m/s² (as species.json stores it) and shown in g.
+        const double g = RaceDraftRules.StandardGravity;
+        double min = race.GravityMinimum / g, ideal = race.GravityIdeal / g, max = race.GravityMaximum / g;
+        if (RangeDrags("Gravity", "g", 0.005f, ref min, ref ideal, ref max, RaceDraftRules.GravityLower / g, RaceDraftRules.GravityUpper / g))
         {
-            race.GravityMinimum = min;
-            race.GravityIdeal = ideal;
-            race.GravityMaximum = max;
+            race.GravityMinimum = Math.Clamp(min * g, RaceDraftRules.GravityLower, RaceDraftRules.GravityUpper);
+            race.GravityIdeal = Math.Clamp(ideal * g, RaceDraftRules.GravityLower, RaceDraftRules.GravityUpper);
+            race.GravityMaximum = Math.Clamp(max * g, RaceDraftRules.GravityLower, RaceDraftRules.GravityUpper);
         }
 
         min = race.PressureMinimum; ideal = race.PressureIdeal; max = race.PressureMaximum;
@@ -870,6 +906,19 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
         bool eleStart = draft.EleStart;
         if (ImGui.Checkbox("End-of-life start", ref eleStart))
             draft.EleStart = eleStart;
+
+        bool pinned = draft.PinnedMasterSeed != null;
+        if (ImGui.Checkbox("Pin the game seed", ref pinned))
+            draft.PinnedMasterSeed = pinned ? draft.RandomSeed : null;
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("When pinned, a new game of this scenario always starts with this game seed, so it always makes the same galaxy. New game shows the seed and keeps it.");
+        if (draft.PinnedMasterSeed is int pinnedSeed)
+        {
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(160);
+            if (ImGui.InputInt("##pinned-game-seed", ref pinnedSeed))
+                draft.PinnedMasterSeed = pinnedSeed;
+        }
     }
 
     private static bool OptionCombo(string label, IReadOnlyList<CatalogOption> options, ref string selectedId)

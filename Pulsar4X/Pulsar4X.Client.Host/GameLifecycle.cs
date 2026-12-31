@@ -188,7 +188,8 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider, IColony
                 start.MaxSystems,
                 start.EleStart,
                 start.FactionName,
-                start.FactionAbbreviation);
+                start.FactionAbbreviation,
+                start.MasterSeed);
         }
 
         return new NewGameCatalog(

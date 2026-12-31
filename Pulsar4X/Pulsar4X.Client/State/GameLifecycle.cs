@@ -144,7 +144,8 @@ public sealed record CatalogDefaultStart(
     int? MaxSystems = null,
     bool? EleStart = null,
     string? FactionName = null,
-    string? FactionAbbreviation = null);
+    string? FactionAbbreviation = null,
+    int? MasterSeed = null);
 
 /// <summary>A mod-defined star system; <see cref="StartingBodies"/> are its bodies a new game can
 /// start on (empty when the system can be included but not started in).</summary>

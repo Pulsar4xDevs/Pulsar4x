@@ -23,6 +23,9 @@ public static class RaceDraftRules
     public const int NameBytes = 32;
 
     /// <summary>m/s².</summary>
+    /// <summary>Standard gravity, m/s² per g. Gravity is stored in m/s² and shown in g.</summary>
+    public const double StandardGravity = 9.80665;
+
     public const double GravityLower = 0;
     public const double GravityUpper = 30;
 
@@ -53,7 +56,7 @@ public static class RaceDraftRules
         if (portraitPackIds != null && !portraitPackIds.Contains(race.PortraitPack ?? ""))
             problems.Add($"The portrait pack '{race.PortraitPack}' is not loaded.");
 
-        CheckRange(problems, "Gravity", "m/s²", race.GravityMinimum, race.GravityIdeal, race.GravityMaximum, GravityLower, GravityUpper);
+        CheckRange(problems, "Gravity", "g", race.GravityMinimum / StandardGravity, race.GravityIdeal / StandardGravity, race.GravityMaximum / StandardGravity, Math.Round(GravityLower / StandardGravity, 2), Math.Round(GravityUpper / StandardGravity, 2));
         CheckRange(problems, "Pressure", "atm", race.PressureMinimum, race.PressureIdeal, race.PressureMaximum, PressureLower, PressureUpper);
         CheckRange(problems, "Temperature", "°C", race.TemperatureMinimum, race.TemperatureIdeal, race.TemperatureMaximum, TemperatureLower, TemperatureUpper);
 

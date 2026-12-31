@@ -32,6 +32,12 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
     bool _scenarioListFailed;
     // Selected once after the next scenario list reload (see RefreshScenarios).
     string? _pendingSelectId;
+
+    /// <summary>Dev autotest only: scroll the scenario list to the selected scenario on the next frame.</summary>
+    internal bool AutotestScrollToSelected { get; set; }
+
+    /// <summary>Dev autotest only: the selected scenario id and the game seed shown.</summary>
+    internal string AutotestSelection => (_selectedScenarioId ?? "") + " seed " + _masterSeed;
     NewGameCatalog? _catalog;
 
     // Scenario id and enabled mod paths the current _catalog was loaded for. Reloaded when either
@@ -292,6 +298,9 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
         var start = catalog.DefaultStart;
         _corporationNameBuffer = Utils.BytesFromString(start?.FactionName ?? "", NAME_BUFFER_SIZE);
         _corporationAbbreviationBuffer = Utils.BytesFromString(start?.FactionAbbreviation ?? "", SHORTNAME_BUFFER_SIZE);
+        // A scenario that pins its game seed starts with it; the seed box is locked while it is selected.
+        if (start?.MasterSeed is int pinnedSeed)
+            _masterSeed = pinnedSeed;
     }
 
     private void DisplayPage()
@@ -313,6 +322,11 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
                 ImGui.BeginDisabled();
 
             string label = scenario.IsUser ? scenario.Name + " (yours)" : scenario.Name;
+            if (AutotestScrollToSelected && scenario.Id == _selectedScenarioId)
+            {
+                ImGui.SetScrollHereY(0.3f);
+                AutotestScrollToSelected = false;
+            }
             if (ImGui.Selectable(label + "###" + scenario.Id, scenario.Id == _selectedScenarioId))
                 SelectScenario(scenario);
 
@@ -410,10 +424,19 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
 
         ImGui.NewLine();
         DisplayHelpers.Header("GAME OPTIONS");
+        int? scenarioSeed = _catalog?.DefaultStart?.MasterSeed;
+        if (scenarioSeed is int lockedSeed)
+            _masterSeed = lockedSeed;
+        ImGui.BeginDisabled(scenarioSeed != null);
         ImGui.InputInt("Game Seed", ref _masterSeed);
         ImGui.SameLine();
         if (ImGui.Button("Reroll"))
             _masterSeed = RandomNumberGenerator.GetInt32(999999999);
+        ImGui.EndDisabled();
+        if (scenarioSeed != null)
+        {
+            ImGui.TextDisabled("This scenario pins its game seed.");
+        }
 
         DisplayGalaxyOptions();
 

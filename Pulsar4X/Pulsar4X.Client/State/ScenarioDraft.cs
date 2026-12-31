@@ -39,8 +39,11 @@ public sealed class ScenarioDraft
     public string FactionName { get; set; } = "";
     public string FactionAbbreviation { get; set; } = "";
 
-    /// <summary>Drives the creator's randomise buttons only; the game's master seed stays on New game.</summary>
+    /// <summary>Drives the creator's randomise buttons only; it is not the game's master seed.</summary>
     public int RandomSeed { get; set; }
+
+    /// <summary>Optional pinned game seed (DefaultStart.MasterSeed). Null: the player picks the seed on New game.</summary>
+    public int? PinnedMasterSeed { get; set; }
 
     public RaceDraft Race { get; set; } = new ();
 

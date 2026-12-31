@@ -86,6 +86,7 @@ public sealed class UserScenarioStore : IScenarioStore
             draft.EleStart = start.EleStart ?? false;
             draft.FactionName = start.FactionName ?? "";
             draft.FactionAbbreviation = start.FactionAbbreviation ?? "";
+            draft.PinnedMasterSeed = start.MasterSeed;
             if (!string.IsNullOrEmpty(start.Species) && store.Species.TryGetValue(start.Species, out var species))
                 draft.Race = RaceFrom(species);
         }
@@ -192,6 +193,7 @@ public sealed class UserScenarioStore : IScenarioStore
                 EleStart = draft.EleStart,
                 FactionName = NullIfEmpty(draft.FactionName),
                 FactionAbbreviation = NullIfEmpty(draft.FactionAbbreviation),
+                MasterSeed = draft.PinnedMasterSeed,
             },
         };
 
@@ -251,6 +253,7 @@ public sealed class UserScenarioStore : IScenarioStore
             EleStart = start.EleStart ?? false,
             FactionName = start.FactionName ?? "",
             FactionAbbreviation = start.FactionAbbreviation ?? "",
+            PinnedMasterSeed = start.MasterSeed,
             RandomSeed = creator.RandomSeed,
             Race = RaceFrom(species),
             Designs = creator.Designs ?? new ScenarioDesignsDraft(),
@@ -279,7 +282,7 @@ public sealed class UserScenarioStore : IScenarioStore
 
             var modStore = GameSetup.LoadModStore(modManifestPaths, _availableModPaths(), null, manifestPath);
             var catalog = GameLifecycle.BuildCatalog(modStore);
-            var request = NewGameRequests.FromDefaultStart(catalog, modManifestPaths, draft.FactionName, draft.FactionAbbreviation, ScoreSeed, manifestPath);
+            var request = NewGameRequests.FromDefaultStart(catalog, modManifestPaths, draft.FactionName, draft.FactionAbbreviation, draft.PinnedMasterSeed ?? ScoreSeed, manifestPath);
             // The scenario creator calls this off the UI thread; the lock keeps it apart from a real new game or load.
             FactionAppraisal.Result appraisal;
             lock (GameLifecycle.EngineBuildLock)
