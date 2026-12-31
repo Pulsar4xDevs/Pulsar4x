@@ -184,7 +184,7 @@ public class ThrumbroodSlice2Tests
     {
         double Gain(bool far)
         {
-            var s = Build();
+            var s = Build(settings: new ThrumbroodSettings { BroodSacReserve_kgPerKg = 1e9 }); // her sac does not cap the reserve here
             var queen = ThrumbroodFactory.SeedQueen(s.Brood, far ? Rock(s, 3 * AU, iron: 0) : s.Body);
             double kW = ThrumbroodProcessor.SolarKW(queen);
             ThrumbroodProcessor.Step(s.System, s.Day(10));

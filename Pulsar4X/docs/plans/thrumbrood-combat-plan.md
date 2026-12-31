@@ -321,6 +321,7 @@ All placeholders, all in `ThrumbroodSettings` (per faction; the two pairs marked
 | `SpawnInterval_days` | `30` | core |
 | `SpawnMassCost_kg` | `400` | core |
 | `ReserveKgPerKWh` | `0.05` | core |
+| `BroodSacReserve_kgPerKg` | `1` | item 18 (1 Jan 2027) |
 | `MaxPerSystem` | `30` | core |
 | `NewQueenGrowth_days` | `365` | core |
 | `Density_kgm3` | `1_000` | core |

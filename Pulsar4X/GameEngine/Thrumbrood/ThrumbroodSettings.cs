@@ -64,6 +64,12 @@ public class ThrumbroodSettings
     /// </summary>
     public double ReserveKgPerKWh = 0.05;
 
+    /// <summary>
+    /// The brood sac holds the queen's spawn reserve: at most this many kg of reserve per kg of living brood sac (item 18 stretch,
+    /// 1 Jan 2027). Food and solar intake beyond it are lost, and a queen whose brood sac is shot off cannot spawn until it grows back.
+    /// </summary>
+    public double BroodSacReserve_kgPerKg = 1;
+
     /// <summary>Most Thrumbrood of one faction in one system, the queen included.</summary>
     public int MaxPerSystem = 30;
 

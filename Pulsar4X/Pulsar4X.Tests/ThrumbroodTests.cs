@@ -235,7 +235,7 @@ public class ThrumbroodTests
     [Test]
     public void TheQueen_SpawnsAfterTheInterval_AndNotBefore()
     {
-        var s = Build();
+        var s = Build(settings: new ThrumbroodSettings { BroodSacReserve_kgPerKg = 1e9 }); // her sac does not cap the reserve here
         var queen = ThrumbroodFactory.SeedQueen(s.Brood, s.Body);
         Assert.That(Db(queen).IsQueen, Is.True);
 
@@ -432,6 +432,41 @@ public class ThrumbroodTests
         Assert.That(Db(heir).Stage, Is.EqualTo(s.Settings.StageCount), "full size");
         Assert.That(heir.HasDataBlob<JumpDriveAbilityDB>(), Is.False);
         Assert.That(Db(queenThere).IsQueen, Is.True);
+    }
+
+    // ----- the brood sac holds the reserve (item 18 stretch, 1 Jan 2027) -----
+
+    [Test]
+    public void TheQueensBroodSac_HoldsHerReserve_AndTheRestIsLost()
+    {
+        var s = Build(settings: new ThrumbroodSettings { ReserveKgPerKWh = 0 });
+        var queen = ThrumbroodFactory.SeedQueen(s.Brood, s.Body);
+        double cap = ThrumbroodGrowth.ReserveCap_kg(Db(queen), s.Settings);
+        double sac = Db(queen).Organs.Single(o => o.Id == ThrumbroodGrowth.BroodSac).Mass_kg;
+        Assert.That(cap, Is.EqualTo(sac * s.Settings.BroodSacReserve_kgPerKg).Within(1e-9));
+        Assert.That(cap, Is.GreaterThan(s.Settings.SpawnMassCost_kg), "a full-size queen's sac holds more than one larva");
+
+        ThrumbroodGrowth.Grow(queen, 3 * cap);
+
+        Assert.That(Db(queen).SpawnReserve_kg, Is.EqualTo(cap).Within(1e-9));
+    }
+
+    [Test]
+    public void AQueenWhoseBroodSacIsShotOff_CannotSpawn()
+    {
+        var s = Build(settings: new ThrumbroodSettings { SpawnInterval_days = 1, ReserveKgPerKWh = 0 });
+        var queen = ThrumbroodFactory.SeedQueen(s.Brood, s.Body);
+        ThrumbroodGrowth.Grow(queen, 10 * s.Settings.SpawnMassCost_kg);
+        Assume.That(Db(queen).SpawnReserve_kg, Is.GreaterThanOrEqualTo(s.Settings.SpawnMassCost_kg));
+        var sac = Db(queen).Organs.Single(o => o.Id == ThrumbroodGrowth.BroodSac);
+        queen.RemoveComponent(ThrumbroodOrgans.ComponentOf(queen, sac)!);
+
+        ThrumbroodProcessor.Step(s.System, s.Day(2));
+
+        Assume.That(queen.IsValid, Is.True);
+        Assert.That(sac.Lost, Is.True);
+        Assert.That(Db(queen).SpawnReserve_kg, Is.Zero, "the reserve spilled with the sac");
+        Assert.That(s.Creatures, Has.Count.EqualTo(1), "no larva without a brood sac");
     }
 
     // ----- the clock and save/load -----

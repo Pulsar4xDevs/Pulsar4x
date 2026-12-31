@@ -96,7 +96,7 @@ public class ThrumbroodProcessor : IFullRateHotloopProcessor
             ThrumbroodBody.Step(creature, db, settings);
         }
         if (db.IsQueen)
-            db.SpawnReserve_kg += SolarKW(creature) * 24 * days * settings.ReserveKgPerKWh;
+            ThrumbroodGrowth.AddToReserve(db, SolarKW(creature) * 24 * days * settings.ReserveKgPerKWh, settings);
         Eat(creature, days, settings);
         ThrumbroodWeapons.GrowSpines(creature, db, settings, days);
     }

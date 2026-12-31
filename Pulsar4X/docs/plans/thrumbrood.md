@@ -20,7 +20,7 @@ This section is the current state. Everything below it is the history of slices 
 | 8 | `spine-launcher` | kinetic gun throwing chitin spines grown from stored biomass |
 | 9 | `solar-fins` | a second solar panel |
 | 10 | `heat-vents` | point defence |
-| 11 | `brood-sac` | **marker only** (combat Q8) |
+| 11 | `brood-sac` | a marker part; since this run's stretch slice it holds the queen's spawn reserve (`BroodSacReserve_kgPerKg`) |
 | 12 | `resonance-crown` | beam weapon drawing power |
 | (any ≥ 6 / ≥ 5) | `jump-organ` / `reactor-organ` | grown at a later trigger once the faction has eaten one (combat slice D) |
 
@@ -204,12 +204,12 @@ Numbers worked out from the defaults in `ThrumbroodSettings`. All of them are se
 6. **Retry time.** `MoveRetry_days` = 5. Default as stated.
 7. **Rivals across the system.** A rival candidate is now followed beyond `HuntRange_km`, so rivals round different planets close on each other (with the intercept, which may overshoot, as the combat plan notes). Default: yes.
 8. **A queen crowned on the move** waits until the move is over before she spawns. Default: yes. (The alternative is to cancel her move at crowning, which would leave her drifting on a half-flown transfer.)
-9. **The queen's reserve is not capped.** While the system is at `MaxPerSystem` her reserve keeps growing, so after losses she can spawn one larva a pass (every `SpawnInterval_days` = 30) for a long time. Default: no cap.
-10. **Spawn rate in the nest.** The start nest is round an asteroid, often 2–3 AU out, where solar gives about a ninth of its 1 AU power. A 100 kg skin there gives about 2 kg of reserve a day. A seeded queen's skin and fins are far bigger (they share her 160 t of growth), so her real rate has not been measured. It may be the 30-day interval, not the reserve, that limits her. Default: unchanged. We should measure it in play before we tune `ReserveKgPerKWh` or `SpawnInterval_days`.
+9. **The queen's reserve was not capped**, so it grew for ever while the system was at `MaxPerSystem`. Since the stretch slice the brood sac holds it: at most `BroodSacReserve_kgPerKg` = 1 kg per kg of living sac (about 5 t on a seeded queen, a dozen larvae). The rest is lost, and a queen whose sac is shot off cannot spawn until it regrows (healing, slice F). Default: built so. This replaces combat Q8's "the brood sac stays a marker".
+10. **Spawn rate.** Measured: a seeded, full-size queen at Earth's distance takes in about 5.8 t of reserve a day (her skin and fins share her 160 t of growth). The reserve is therefore never the limit; `SpawnInterval_days` = 30 is. At 2–3 AU (the start nest is round an asteroid) it is a ninth or less, still far above 400 kg a larva. The "solar is weaker out there" knob only bites on small queens. Default: unchanged. Do we want the reserve to matter, for example `ReserveKgPerKWh` lowered about 100-fold?
 11. **New-queen fallback.** `NewQueenGrowth_days` = 365 ("about a year or more"). Default: unchanged.
 12. **Yields.** Rock 0.2, wreck 0.6, sibling 0.8, and a wreck eats at 1 t a day per 100 kg of mandibles against 50 kg of rock. `TheDefaults_GrowSlowlyOnRock_AndFasterOnShipsAndSiblings` (FastCheck) keeps that order. Default: unchanged.
 13. **Harvesting.** Jump and reactor harvesting are already built (combat slice D) although the backlog says they wait on item 19. Default: left as it is, not extended. Do we keep it, or switch it off until item 19 is settled?
-14. **Brood sac** is still a marker (combat Q8). Default: unchanged in this run.
+14. **Brood sac** (stretch slice): no longer a marker; it holds the queen's reserve (question 9). It still does nothing for a creature that is not a queen. Default: as built. Should it also do something before crowning, for example let a candidate store food brought to her?
 
 ## Open questions for Jon
 

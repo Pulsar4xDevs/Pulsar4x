@@ -65,7 +65,7 @@ public static class ThrumbroodGrowth
         var settings = factionDB.Settings;
         if (db.IsQueen)
         {
-            db.SpawnReserve_kg += kg;
+            AddToReserve(db, kg, settings);
             return;
         }
 
@@ -112,6 +112,25 @@ public static class ThrumbroodGrowth
         if (faction.CanGrowReactor && stage >= settings.ReactorOrganMinStage && db.Organs.All(o => o.Id != ReactorOrgan))
             db.Organs.Add(new ThrumbroodOrgan(ReactorOrgan, settings.NewOrganMass_kg));
         return true;
+    }
+
+    /// <summary>The organ that holds a queen's spawn reserve.</summary>
+    public const string BroodSac = "brood-sac";
+
+    /// <summary>
+    /// The most spawn reserve (kg) the creature can hold: its living brood sac's mass × <see cref="ThrumbroodSettings.BroodSacReserve_kgPerKg"/>.
+    /// 0 with no living brood sac.
+    /// </summary>
+    public static double ReserveCap_kg(ThrumbroodDB db, ThrumbroodSettings settings)
+        => db.Organs.Where(o => !o.Lost && o.Id == BroodSac).Sum(o => o.Mass_kg) * settings.BroodSacReserve_kgPerKg;
+
+    /// <summary>
+    /// Adds <paramref name="kg"/> to a queen's spawn reserve, up to what her brood sac holds; the rest is lost. A reserve above what
+    /// the sac holds now (the sac was hurt or lost) spills down to it.
+    /// </summary>
+    internal static void AddToReserve(ThrumbroodDB db, double kg, ThrumbroodSettings settings)
+    {
+        db.SpawnReserve_kg = Math.Min(ReserveCap_kg(db, settings), db.SpawnReserve_kg + Math.Max(0, kg));
     }
 
     /// <summary>The organs grown from what the creatures ate (slice D).</summary>
