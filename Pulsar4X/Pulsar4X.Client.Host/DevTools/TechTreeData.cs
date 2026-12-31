@@ -31,7 +31,8 @@ public static class TechTreeData
                 categoryName,
                 tech.CostFormula ?? "",
                 tech.MaxLevel,
-                Flatten(tech.Unlocks)));
+                Flatten(tech.Unlocks),
+                tech.Themes ?? new List<string>()));
         }
 
         var unlockables = new List<TechTreeUnlockable>();

@@ -20,6 +20,7 @@ public sealed class TechTreeVisualizerWindow : UniquePulsarGuiWindow<TechTreeVis
     bool _rpGraph = true;
     string _source = "";
     string? _selectedId;
+    string? _selectedTheme;
     string? _pendingCentreId;
     Vector2 _pan;
     float _zoom = 1f;
@@ -139,6 +140,28 @@ public sealed class TechTreeVisualizerWindow : UniquePulsarGuiWindow<TechTreeVis
         ImGui.SameLine();
         if (ImGui.Button("Next") || (changed && FirstSearchMatch() != null))
             JumpToSearch(changed);
+        if (_graph != null)
+        {
+            ImGui.SameLine();
+            ImGui.TextUnformatted("Theme");
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(220);
+            var themeCounts = _graph.ThemeCounts();
+            string preview = _selectedTheme == null
+                ? "All themes"
+                : $"{_selectedTheme} ({themeCounts.FirstOrDefault(t => t.Theme == _selectedTheme).Count})";
+            if (ImGui.BeginCombo("##tech-tree-theme", preview))
+            {
+                if (ImGui.Selectable("All themes", _selectedTheme == null))
+                    _selectedTheme = null;
+                foreach (var (theme, count) in themeCounts)
+                {
+                    if (ImGui.Selectable($"{theme} ({count})", _selectedTheme == theme))
+                        _selectedTheme = theme;
+                }
+                ImGui.EndCombo();
+            }
+        }
     }
 
     void Reload()
@@ -358,6 +381,11 @@ public sealed class TechTreeVisualizerWindow : UniquePulsarGuiWindow<TechTreeVis
         {
             ImGui.Separator();
             ImGui.TextUnformatted(node.Description);
+        }
+
+        if (node.Themes.Count > 0)
+        {
+            ImGui.TextUnformatted("Themes: " + string.Join(", ", node.Themes));
         }
 
         ImGui.Separator();
