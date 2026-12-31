@@ -1123,9 +1123,7 @@ namespace Pulsar4X.Client.Rendering
             var (minX, maxX, half) = Extent(model);
             // Beside the station, square to the map's X, clear of its hull by a ship's half-width.
             double offset = station.HullLengthM / 2 + half * 2.5 + 20;
-            var forward = new Vector3(1, 0, 0);
-            var side = new Vector3(0, 1, 0);
-            var up = new Vector3(0, 0, 1);
+            var (forward, side, up) = ShipBuildScene.StationBasis(station.DrawnHeading);
             var atM = stationAt + side * offset;
             (Vector2 Screen, double Ppm) Of(Vector3 m)
             {

@@ -194,4 +194,49 @@ public class ShipBuildSceneTests
         Shot("item62-live-station-build.png", stationId, stationAt, 3);
         screen.Map = null;
     }
+
+    [TestCase(0.0)]
+    [TestCase(45.0)]
+    [TestCase(90.0)]
+    [TestCase(180.0)]
+    [TestCase(270.0)]
+    public void StationGantryBasis_RotatesWithStationHeading(double deg)
+    {
+        double rad = deg * Math.PI / 180.0;
+        var (forward, side, up) = ShipBuildScene.StationBasis(rad);
+
+        Assert.That(forward.X, Is.EqualTo(Math.Cos(rad)).Within(1e-9));
+        Assert.That(forward.Y, Is.EqualTo(Math.Sin(rad)).Within(1e-9));
+        Assert.That(forward.Z, Is.EqualTo(0).Within(1e-9));
+
+        Assert.That(side.X, Is.EqualTo(-Math.Sin(rad)).Within(1e-9));
+        Assert.That(side.Y, Is.EqualTo(Math.Cos(rad)).Within(1e-9));
+        Assert.That(side.Z, Is.EqualTo(0).Within(1e-9));
+
+        Assert.That(up, Is.EqualTo(new Vector3(0, 0, 1)));
+        // Orthonormal: forward . side == 0
+        Assert.That(forward.X * side.X + forward.Y * side.Y, Is.EqualTo(0).Within(1e-9));
+    }
+
+    [Test]
+    public void StationGantryBasis_FollowsTurnInProgress_AndFallsBackToDefaultHeading()
+    {
+        // Default heading when null or non-finite -> +X / +Y / +Z
+        foreach (double? missing in new double?[] { null, double.NaN, double.PositiveInfinity })
+        {
+            var (f, s, u) = ShipBuildScene.StationBasis(missing);
+            Assert.That(f, Is.EqualTo(new Vector3(1, 0, 0)));
+            Assert.That(s, Is.EqualTo(new Vector3(0, 1, 0)));
+            Assert.That(u, Is.EqualTo(new Vector3(0, 0, 1)));
+        }
+
+        // Turn in progress via ShipAttitude: basis matches intermediate smoothed heading
+        var attitude = new ShipAttitude();
+        attitude.Update(0.0, 0.0);
+        double mid = attitude.Update(Math.PI / 2, 0.5)!.Value; // partway from 0° toward 90°
+        Assert.That(mid, Is.GreaterThan(0.05).And.LessThan(Math.PI / 2 - 0.05));
+        var (mf, ms, _) = ShipBuildScene.StationBasis(mid);
+        Assert.That(Math.Atan2(mf.Y, mf.X), Is.EqualTo(mid).Within(1e-9));
+        Assert.That(mf.X * ms.X + mf.Y * ms.Y, Is.EqualTo(0).Within(1e-9));
+    }
 }
