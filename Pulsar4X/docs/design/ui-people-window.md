@@ -34,12 +34,31 @@ pages, state in words with the fix beside it, the kit. `Interface/Windows/People
   skills, bonuses), and the list beside it when wide (above it when narrow).
 - **Workforce page**: a chip per colony (yellow when short of staff, food or water); tiles Staffed, Civilians (and
   wages), Food, Water ("Self-supplied" when the world provides it); a red callout with what a shortage costs and Open
-  Stock & Logistics; satisfaction; then the colony's jobs, wages, consumption, tiers and facilities (the existing
-  workforce display, in a card).
-- **Crew & training page**: a chip per colony; tiles Crew pool, Naval academy (seats in use), Candidates; then the
-  existing crew pool, recruitment, academy and crew market display, in a card.
+  Stock & Logistics. Then cards, no explanatory text in any of them (detail is in the hovers). The two the player changes
+  things in come first, with a blue edge and a gear:
+  - **Your settings**: Wages, the month's total large with the day's wage each under it, and − 100% + and Standard; Employed /
+    needed, both large (and "you want N" when a target is set), with a number box, Apply and Match the facilities.
+  - **Staff from other blocs** (only when another faction has a colony on the same body): per bloc, hired and available,
+    a count, Hire, End and Relocate, greyed with the reason on hover.
+  - **Food, water and goods**: the shortage state, satisfaction and its target as a bar (its parts in the hover), each good
+    with use a day, in store, how long it lasts and a status pill (a monthly good is Supplied while any is in store), then
+    Status Effects as pills.
+  - **Jobs**: filled of needed, then each staffing tier, first served on top, as a bar; the whole line's hover lists its
+    facilities and the staff each needs.
+  - **Migration**: waiting to leave, taking in, open jobs, the pull, and a line per route.
+- **Crew & training page**: a chip per colony, then cards, all of them settings (blue edge and gear), no tiles and no
+  explanatory text (reasons in the hovers):
+  - **Crew pool**: trained crew large, by species under it, with a count, Discharge and Discharge all.
+  - **Naval academy** (one per academy, or an empty box saying to build one): Officer class as seats in use of seats with
+    the months and people a recruit, a recruit count and Run class; Command course, only when an officer can take one, a
+    row per officer with what it does and Start; Crew course as seats with the months and next graduation, a count and
+    Train crew. Courses under way are a line each with Cancel.
+  - **Candidates** (only when there are any): portrait, name and age, lab, wage and any fee, Hire as admin and Hire as lab tech.
+  - **Crew market**: Selling (Not listed, or how many for sale and the fee and your share) with a Listed switch, then Keep
+    back, Ask and Update (lit only on a change); Buy, only when another colony on the world offers crew, a row per offer
+    with a count and Buy.
 
-Not rebuilt yet: the insides of the workforce and crew displays (`ColonyWorkforceDisplay`, `ColonyStaffingDisplay`) keep
-their own tables and widgets, only restyled frames.
+The Workforce cards are drawn by `Displays/ColonyWorkforceDisplay.cs`, the Crew & training cards by `ColonyStaffingDisplay.cs` and
+`ColonyCrewMarketDisplay.cs` (both rebuilt 2026-12-31), with the kit's settings rows (`Kit.CardHead`, `SettingHead`, `NumberBox`, `Row`).
 
 Autotest (`--dev-autotest-ui-frame`): 16 leadership, 16b roster, 16c workforce, 25 crew.

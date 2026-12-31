@@ -1180,6 +1180,82 @@ public static class Kit
             ImGui.SameLine(0, gap);
     }
 
+    // ---- Settings rows ------------------------------------------------------------------------------------------------
+
+    /// <summary>Height of a control in a settings row, so a row of them lines up.</summary>
+    public const float ControlH = 30f;
+
+    /// <summary>A card's title, with a glyph before it on a card of settings, and a short figure against the right edge.</summary>
+    public static void CardHead(string title, Glyph? glyph = null, string right = "", Vector4? rightColour = null)
+    {
+        var p = ImGui.GetCursorScreenPos();
+        float w = ImGui.GetContentRegionAvail().X;
+        float x = 0;
+        if (glyph is { } g)
+        {
+            DrawGlyph(ImGui.GetWindowDrawList(), g, p + new Vector2(8, 9), 14, U32(Accent));
+            x = 24;
+        }
+        float rw = right.Length > 0 ? Measure(right, SmallPx + 1).X : 0;
+        TextFit(p + new Vector2(x, 0), title, w - x - rw - 12, Text, BodyPx + 1);
+        if (right.Length > 0)
+            TextAt(p + new Vector2(w - rw, 2), right, rightColour ?? Muted, SmallPx + 1);
+        ImGui.Dummy(new Vector2(w, BodyPx + 4));
+    }
+
+    /// <summary>
+    /// A setting's name and how it stands now, with the cursor left where its controls go: beside it against the right edge,
+    /// or on the next line when the card is too narrow for both. Returns the controls' top, for each control after a SameLine.
+    /// </summary>
+    public static float SettingHead(string label, string value, string note, float controlsW, float valuePx = HeroPx)
+    {
+        float avail = ImGui.GetContentRegionAvail().X;
+        bool beside = avail - controlsW >= 200;
+        float width = beside ? avail - controlsW - 16 : avail;
+        ImGui.BeginGroup();
+        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(10, 2));
+        if (label.Length > 0)
+            Label(label.ToUpperInvariant(), Faint, SmallPx);
+        Label(Fit(value, width, valuePx), Text, valuePx);
+        if (note.Length > 0)
+            SmallFit(note, width, Muted);
+        ImGui.PopStyleVar();
+        ImGui.EndGroup();
+        if (!beside)
+            return ImGui.GetCursorPosY();
+        float height = ImGui.GetItemRectSize().Y;
+        RightAlign(controlsW);
+        float y = ImGui.GetCursorPosY() + MathF.Max(0, (height - ControlH) * 0.5f);
+        ImGui.SetCursorPosY(y);
+        return y;
+    }
+
+    /// <summary>A number box drawn like the kit's controls. Returns true when it changed.</summary>
+    public static bool NumberBox(string id, ref int value, float width)
+    {
+        ImGui.PushStyleColor(ImGuiCol.FrameBg, Sunken);
+        ImGui.PushStyleColor(ImGuiCol.Border, Line);
+        ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(10, (ControlH - ImGui.GetTextLineHeight()) * 0.5f));
+        ImGui.PushStyleVar(ImGuiStyleVar.FrameRounding, 8f);
+        ImGui.PushStyleVar(ImGuiStyleVar.FrameBorderSize, 1f);
+        ImGui.SetNextItemWidth(width);
+        bool changed = ImGui.InputInt(id, ref value, 0, 0);
+        ImGui.PopStyleVar(3);
+        ImGui.PopStyleColor(2);
+        return changed;
+    }
+
+    /// <summary>A name on the left and a figure against the right edge, on one line.</summary>
+    public static void Row(string left, string right, Vector4 leftColour, Vector4 rightColour, float px = BodyPx)
+    {
+        var p = ImGui.GetCursorScreenPos();
+        float w = ImGui.GetContentRegionAvail().X;
+        float rw = Measure(right, px).X;
+        TextFit(p, left, w - rw - 12, leftColour, px);
+        TextAt(p + new Vector2(w - rw, 0), right, rightColour, px);
+        ImGui.Dummy(new Vector2(w, px + 2));
+    }
+
     /// <summary>Puts the next item against the right edge of the content area, given its width.</summary>
     public static void RightAlign(float width)
     {

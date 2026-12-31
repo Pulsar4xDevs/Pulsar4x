@@ -2,24 +2,27 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Numerics;
+using System.Linq;
 using ImGuiNET;
 using Pulsar4X.Api;
+using Pulsar4X.Client.Interface.Widgets;
 
 namespace Pulsar4X.Client
 {
     /// <summary>
-    /// Colony Workforce tab (multi-faction phases 5–6): required / employed / commuters / civilians / target,
-    /// staffing by tier and facility, and same-body bloc contracts. Formatters and action reasons are pure for tests.
+    /// The People window's Workforce page under its tiles (docs/design/ui-people-window.md): what the player sets (wage level,
+    /// staff wanted, contracts with blocs on the same body) in cards with a blue edge, then the jobs by tier, food, water and goods,
+    /// and migration. Drawn with <see cref="Kit"/>. Formatters and action reasons are pure for tests.
     /// </summary>
     public static class ColonyWorkforceDisplay
     {
         /// <summary>Signing fee to turn one commuter into a resident, cr (engine: RelocateCommutersCommand).</summary>
         public const decimal RelocateFee = 100m;
 
+        /// <summary>What the player has typed and not applied yet. A null target shows the colony's own.</summary>
         sealed class Draft
         {
-            public int ColonyId;
-            public int Target;
+            public int? Target;
             public readonly Dictionary<int, int> Counts = new();
         }
 
@@ -166,17 +169,15 @@ namespace Pulsar4X.Client
         public static string FactorText(double factor)
             => factor.ToString("0.##", CultureInfo.InvariantCulture) + "×";
 
-        /// <summary>"-" before the first monthly draw; "Met" or "Short" after; food and water stay Supplied/Short.</summary>
+        /// <summary>A monthly good is supplied while any is in store (or none is wanted); food and water by today's draw.</summary>
+        static bool Supplied(NeedGoodRow good) => good.MonthlyMet ? good.Stock > 0 || good.PerDay <= 0 : !good.Short;
+
+        /// <summary>"Supplied" or "Short"; a bonus-only good that is short says "Short (no penalty)".</summary>
         public static string StatusText(NeedGoodRow good)
-        {
-            if (good.MonthlyMet)
-                return good.Met is bool met ? (met ? "Met" : good.BonusOnly ? "Short (no penalty)" : "Short") : "-";
-            return good.Short ? "Short" : "Supplied";
-        }
+            => Supplied(good) ? "Supplied" : good.BonusOnly ? "Short (no penalty)" : "Short";
 
         /// <summary>Drawn in the warning colour. A bonus-only good is never a warning.</summary>
-        public static bool StatusIsShort(NeedGoodRow good)
-            => good.MonthlyMet ? good.Met == false && !good.BonusOnly : good.Short;
+        public static bool StatusIsShort(NeedGoodRow good) => !Supplied(good) && !good.BonusOnly;
 
         public static string FormatSatisfactionDelta(double delta)
             => delta.ToString("+0.#;-0.#;0", CultureInfo.InvariantCulture);
@@ -184,179 +185,278 @@ namespace Pulsar4X.Client
         public static string SatisfactionPartLine(SatisfactionPartView part)
             => part.Label + "  " + FormatSatisfactionDelta(part.Delta);
 
-        public static void Display(int colonyId, WorkforceView view, GlobalUIState uiState, ColonyNeedsView? needs = null, DateTime? now = null,
-            MigrationView? migration = null)
+        public static void Display(int colonyId, WorkforceView view, GlobalUIState uiState, ColonyNeedsView? needs = null,
+            DateTime? now = null, MigrationView? migration = null)
         {
-            if (!_drafts.TryGetValue(colonyId, out var draft) || draft.ColonyId != colonyId)
+            if (!_drafts.TryGetValue(colonyId, out var draft))
             {
-                draft = new Draft { ColonyId = colonyId, Target = (int)Math.Clamp(view.Target, 0, int.MaxValue) };
+                draft = new Draft();
                 _drafts[colonyId] = draft;
             }
+            SettingsCard(colonyId, view, draft, uiState);
+            if (view.Contracts.Count > 0)
+                ContractsCard(colonyId, view, draft, uiState);
+            if (needs != null)
+                NeedsCard(needs, now, migration == null);
+            JobsCard(view);
+            if (migration != null)
+                MigrationCard(migration);
+        }
 
-            if (ImGui.BeginTable("##workforce-summary", 2, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.RowBg))
+        /// <summary>The wage level and the staff wanted: the two things set for the colony itself.</summary>
+        static void SettingsCard(int colonyId, WorkforceView view, Draft draft, GlobalUIState uiState)
+        {
+            if (!Kit.BeginCard("wf-settings", Kit.Accent, padding: 14))
             {
-                SummaryRow("Required", view.Required.ToString("N0"), "Staff the enabled installations need (CrewReq × count).");
-                SummaryRow("Employed", view.Employed.ToString("N0"), "Own residents at work.");
-                SummaryRow("Commuters", view.Commuters.ToString("N0"), "Contract staff from blocs on this body. They stay bloc residents.");
-                SummaryRow("Civilians", view.Civilians.ToString("N0"), "Residents not at work. The academy, recruitment and NPC crews draw only from these.");
-                ImGui.TableNextRow();
-                ImGui.TableNextColumn();
-                PlainText.Colored(Styles.DescriptiveColor, view.TargetSet ? "Target (set)" : "Target");
-                ImGui.TableNextColumn();
-                ImGui.SetNextItemWidth(120f);
-                ImGui.InputInt("##staff-target", ref draft.Target);
-                if (draft.Target < 0)
-                    draft.Target = 0;
-                ImGui.SameLine();
-                if (ImGui.Button("Apply"))
-                    uiState.GameClient?.SubmitCommandAsync(new SetStaffTargetCommand(colonyId, draft.Target));
-                if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip("Wanted headcount (own staff plus commuters). Lay-offs apply at once; hiring ramps daily.");
-                ImGui.SameLine();
-                if (!view.TargetSet)
-                    ImGui.BeginDisabled();
-                if (ImGui.Button("Reset"))
-                {
-                    uiState.GameClient?.SubmitCommandAsync(new SetStaffTargetCommand(colonyId, null));
-                    draft.Target = (int)Math.Clamp(view.Required, 0, int.MaxValue);
-                }
-                if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip("Reset the target to Required.");
-                if (!view.TargetSet)
-                    ImGui.EndDisabled();
-                ImGui.EndTable();
+                Kit.EndCard();
+                return;
             }
+            Kit.CardHead("Your settings", Kit.Glyph.Gear);
 
             if (view.BaseStaffWagePerDay > 0 || view.StaffWagesPerMonth > 0)
             {
-                ImGui.TextUnformatted("Staff wages " + Stringify.Money(view.StaffWagesPerMonth, 2, CultureInfo.CurrentCulture)
-                    + " a month (" + Stringify.Money(view.StaffWagePerDay, 2, CultureInfo.CurrentCulture) + " a day each).");
-                string exactWages = Stringify.MoneyExactTip(view.StaffWagesPerMonth, 2, CultureInfo.CurrentCulture);
-                if (exactWages.Length > 0 && ImGui.IsItemHovered())
-                    PlainText.Tooltip(exactWages + " a month");
-                DrawWageLevel(colonyId, view, uiState);
+                string standardLabel = "Standard##wage-standard";
+                float controlsW = Kit.ControlH + 4 + 76 + 4 + Kit.ControlH + 8 + Kit.Measure("Standard", Kit.BodyPx).X + 26;
+                float y = Kit.SettingHead("Wages", $"{Stringify.Money(view.StaffWagesPerMonth, 0, CultureInfo.CurrentCulture)} a month",
+                    $"{Stringify.Money(view.StaffWagePerDay, 2, CultureInfo.CurrentCulture)} a day each", controlsW);
+                if (Kit.Button("##wage-down", Kit.Tone.Secondary, Kit.Glyph.Minus, Kit.ControlH, Kit.ControlH, view.WageLevel > MinWageLevel))
+                    uiState.GameClient?.SubmitCommandAsync(new SetColonyWageLevelCommand(colonyId, StepWageLevel(view.WageLevel, -1)));
+                Kit.Tip("Lower the wage level by 10%.");
+                ImGui.SameLine(0, 4);
+                ImGui.SetCursorPosY(y);
+                var p = ImGui.GetCursorScreenPos();
+                var box = new Vector2(76, Kit.ControlH);
+                var dl = ImGui.GetWindowDrawList();
+                dl.AddRectFilled(p, p + box, Kit.U32(Kit.Sunken), 8f);
+                dl.AddRect(p, p + box, Kit.U32(Kit.Line), 8f);
+                string level = $"{view.WageLevel * 100:0}%";
+                Kit.TextAt(p + (box - Kit.Measure(level, Kit.TitlePx + 3)) * 0.5f, level, view.WageLevel == 1.0 ? Kit.Text : Kit.Accent, Kit.TitlePx + 3);
+                ImGui.Dummy(box);
+                Kit.Tip(WageLevelTip);
+                ImGui.SameLine(0, 4);
+                ImGui.SetCursorPosY(y);
+                if (Kit.Button("##wage-up", Kit.Tone.Secondary, Kit.Glyph.Plus, Kit.ControlH, Kit.ControlH, view.WageLevel < MaxWageLevel))
+                    uiState.GameClient?.SubmitCommandAsync(new SetColonyWageLevelCommand(colonyId, StepWageLevel(view.WageLevel, 1)));
+                Kit.Tip("Raise the wage level by 10%.");
+                ImGui.SameLine(0, 8);
+                ImGui.SetCursorPosY(y);
+                if (Kit.Button(standardLabel, Kit.Tone.Secondary, height: Kit.ControlH, enabled: view.WageLevel != 1.0))
+                    uiState.GameClient?.SubmitCommandAsync(new SetColonyWageLevelCommand(colonyId, 1.0));
+                Kit.Tip("Back to the standard wage (100%).");
+                Kit.Rule(6);
             }
 
-            if (needs != null)
-                DrawConsumption(needs, now);
-
-            if (migration != null)
+            long target = view.Target;
+            int shown = draft.Target ?? (int)Math.Clamp(target, 0, int.MaxValue);
+            bool edited = draft.Target is int typed && typed != target;
+            float applyW = Kit.Measure("Apply", Kit.BodyPx).X + 26;
+            float resetW = Kit.Measure("Match the facilities", Kit.BodyPx).X + 26;
+            float staffY = Kit.SettingHead("Employed / needed", $"{view.Employed + view.Commuters:N0} / {view.Required:N0}", view.TargetSet ? $"you want {target:N0}" : "", 110 + 8 + applyW + (view.TargetSet ? 8 + resetW : 0));
+            if (Kit.NumberBox("##staff-target", ref shown, 110))
+                draft.Target = Math.Max(0, shown);
+            Kit.Tip("Staff you want, own and commuters together.");
+            ImGui.SameLine(0, 8);
+            ImGui.SetCursorPosY(staffY);
+            if (Kit.Button("Apply##staff-apply", Kit.Tone.Primary, height: Kit.ControlH, enabled: edited))
             {
-                ImGui.Spacing();
-                MigrationDisplay.Display(migration);
+                uiState.GameClient?.SubmitCommandAsync(new SetStaffTargetCommand(colonyId, draft.Target));
+                draft.Target = null;
             }
-
-            ImGui.Spacing();
-            ImGui.TextUnformatted("Tiers");
-            if (ImGui.BeginTable("##workforce-tiers", 4, Styles.TableFlags | ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingStretchProp))
+            Kit.Tip("Lay-offs happen at once; hiring fills a little each day.");
+            if (view.TargetSet)
             {
-                ImGui.TableSetupColumn("Tier");
-                ImGui.TableSetupColumn("Rank", ImGuiTableColumnFlags.WidthFixed, 50);
-                ImGui.TableSetupColumn("Required");
-                ImGui.TableSetupColumn("Staffed");
-                ImGui.TableHeadersRow();
-                foreach (var tier in view.Tiers)
+                ImGui.SameLine(0, 8);
+                ImGui.SetCursorPosY(staffY);
+                if (Kit.Button("Match the facilities##staff-reset", Kit.Tone.Ghost, height: Kit.ControlH))
                 {
-                    ImGui.TableNextRow();
-                    ImGui.TableNextColumn();
-                    ImGui.TextUnformatted(tier.Tier);
-                    ImGui.TableNextColumn();
-                    ImGui.TextUnformatted(tier.TierRank.ToString(CultureInfo.InvariantCulture));
-                    ImGui.TableNextColumn();
-                    ImGui.TextUnformatted(tier.Required.ToString("N0"));
-                    ImGui.TableNextColumn();
-                    ImGui.TextUnformatted(StaffedPercent(tier.Staffed));
+                    uiState.GameClient?.SubmitCommandAsync(new SetStaffTargetCommand(colonyId, null));
+                    draft.Target = null;
                 }
-                ImGui.EndTable();
-                if (view.Tiers.Count == 0)
-                    ImGui.TextDisabled("No tiers.");
+                Kit.Tip("Want what the facilities need, and follow it as they change.");
             }
+            Kit.EndCard();
+        }
 
-            ImGui.Spacing();
-            ImGui.TextUnformatted("Facilities");
-            if (ImGui.BeginTable("##workforce-facilities", 5, Styles.TableFlags | ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.ScrollY,
-                    new Vector2(0, Math.Min(220f, ImGui.GetContentRegionAvail().Y * 0.4f))))
+        /// <summary>Jobs by staffing tier, first served on top, each with its facilities under it.</summary>
+        static void JobsCard(WorkforceView view)
+        {
+            if (!Kit.BeginCard("wf-jobs", padding: 14))
             {
-                ImGui.TableSetupColumn("Facility");
-                ImGui.TableSetupColumn("Count", ImGuiTableColumnFlags.WidthFixed, 50);
-                ImGui.TableSetupColumn("Tier");
-                ImGui.TableSetupColumn("Required");
-                ImGui.TableSetupColumn("Staffed");
-                ImGui.TableHeadersRow();
-                foreach (var facility in view.Facilities)
-                {
-                    ImGui.TableNextRow();
-                    ImGui.TableNextColumn();
-                    ImGui.TextUnformatted(facility.Name);
-                    ImGui.TableNextColumn();
-                    ImGui.TextUnformatted(facility.Count.ToString("N0"));
-                    ImGui.TableNextColumn();
-                    ImGui.TextUnformatted(facility.Tier);
-                    ImGui.TableNextColumn();
-                    ImGui.TextUnformatted(facility.Required.ToString("N0"));
-                    ImGui.TableNextColumn();
-                    ImGui.TextUnformatted(StaffedPercent(facility.Staffed));
-                }
-                ImGui.EndTable();
-                if (view.Facilities.Count == 0)
-                    ImGui.TextDisabled("No facilities.");
+                Kit.EndCard();
+                return;
             }
+            long staffed = view.Employed + view.Commuters;
+            Kit.CardHead("Jobs", right: view.Required > 0 ? $"{Math.Min(staffed, view.Required):N0} of {view.Required:N0} filled" : "none",
+                rightColour: staffed < view.Required ? Kit.Warning : Kit.Muted);
+            var tiers = view.Tiers.Where(t => t.Required > 0).OrderBy(t => t.TierRank).ToList();
+            if (tiers.Count == 0)
+                Kit.Small("Nothing here needs staff.", Kit.Faint);
+            foreach (var tier in tiers)
+            {
+                var colour = StaffColour(tier.Staffed);
+                ImGui.BeginGroup();
+                Kit.Row(tier.Tier, $"{tier.Required:N0} jobs · {StaffedPercent(tier.Staffed)}", Kit.Text, tier.Staffed >= 0.999 ? Kit.Muted : colour);
+                ImGui.SetCursorPosY(ImGui.GetCursorPosY() - 6);
+                Kit.Bar((float)tier.Staffed, colour, -1, 5);
+                ImGui.EndGroup();
+                if (Kit.BeginBarTip(tier.Tier, $"{tier.Required:N0} jobs", colour, about: $"{StaffedPercent(tier.Staffed)} staffed"))
+                {
+                    foreach (var f in view.Facilities.Where(f => f.TierRank == tier.TierRank))
+                        Kit.TipRow(f.Count > 1 ? $"{f.Name} ×{f.Count}" : f.Name, $"{f.Required:N0}", Kit.Muted, Kit.Text);
+                    Kit.EndBarTip("", "");
+                }
+            }
+            Kit.EndCard();
+        }
 
-            ImGui.Spacing();
-            ImGui.TextUnformatted("Contracts");
+        /// <summary>Commuters hired from other factions' colonies on the same body, with Hire, End and Relocate.</summary>
+        static void ContractsCard(int colonyId, WorkforceView view, Draft draft, GlobalUIState uiState)
+        {
+            if (!Kit.BeginCard("wf-contracts", Kit.Accent, padding: 14))
+            {
+                Kit.EndCard();
+                return;
+            }
+            Kit.CardHead("Staff from other blocs", Kit.Glyph.Gear);
             decimal funds = 0;
             var faction = uiState.GameClient?.Galaxy.Faction;
             if (faction != null)
                 funds = faction.Funds - faction.AccruedThisMonth;
-
-            if (ImGui.BeginTable("##workforce-contracts", 7, Styles.TableFlags | ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingStretchProp))
+            string relocate = RelocateButtonLabel();
+            float controlsW = 90 + 8 + (Kit.Measure("Hire", Kit.BodyPx).X + 26) + 8 + (Kit.Measure("End", Kit.BodyPx).X + 26) + 8
+                              + (Kit.Measure(relocate, Kit.BodyPx).X + 26);
+            foreach (var row in view.Contracts)
             {
-                ImGui.TableSetupColumn("Bloc");
-                ImGui.TableSetupColumn("Contracted");
-                ImGui.TableSetupColumn("Labour pool");
-                ImGui.TableSetupColumn("Count", ImGuiTableColumnFlags.WidthFixed, 90);
-                ImGui.TableSetupColumn("Contract", ImGuiTableColumnFlags.WidthFixed, 80);
-                ImGui.TableSetupColumn("End", ImGuiTableColumnFlags.WidthFixed, 60);
-                ImGui.TableSetupColumn("Relocate", ImGuiTableColumnFlags.WidthFixed, 160);
-                ImGui.TableHeadersRow();
-                foreach (var row in view.Contracts)
+                ImGui.PushID(row.ColonyId);
+                if (row != view.Contracts[0])
+                    Kit.Rule(6);
+                if (!draft.Counts.TryGetValue(row.ColonyId, out int count))
+                    count = 1;
+                float rowY = Kit.SettingHead("", row.FactionName, $"{row.Contracted:N0} hired · {row.LabourPool:N0} available", controlsW, Kit.BodyPx);
+                if (Kit.NumberBox("##count", ref count, 90))
+                    draft.Counts[row.ColonyId] = Math.Max(1, count);
+                count = Math.Max(1, count);
+                ImGui.SameLine(0, 8);
+                ImGui.SetCursorPosY(rowY);
+                string? hire = ContractReason(view, row, count);
+                if (Kit.Button("Hire", Kit.Tone.Primary, height: Kit.ControlH, enabled: hire == null))
+                    uiState.GameClient?.SubmitCommandAsync(new ContractStaffCommand(colonyId, row.ColonyId, count));
+                Kit.Tip(hire ?? "");
+                ImGui.SameLine(0, 8);
+                ImGui.SetCursorPosY(rowY);
+                string? end = EndReason(row, count);
+                if (Kit.Button("End", Kit.Tone.Secondary, height: Kit.ControlH, enabled: end == null))
+                    uiState.GameClient?.SubmitCommandAsync(new ContractStaffCommand(colonyId, row.ColonyId, -Math.Min(count, row.Contracted)));
+                Kit.Tip(end ?? "");
+                ImGui.SameLine(0, 8);
+                ImGui.SetCursorPosY(rowY);
+                string? move = RelocateReason(row, count, funds);
+                if (Kit.Button(relocate, Kit.Tone.Secondary, height: Kit.ControlH, enabled: move == null))
+                    uiState.GameClient?.SubmitCommandAsync(new RelocateCommutersCommand(colonyId, row.ColonyId, Math.Min(count, row.Contracted)));
+                Kit.Tip(move ?? "Make them your residents.");
+                ImGui.PopID();
+            }
+            Kit.EndCard();
+        }
+
+        /// <summary>Satisfaction, each good with what is used, kept and how long it lasts, and what they do to the colony.</summary>
+        static void NeedsCard(ColonyNeedsView needs, DateTime? now, bool withPull)
+        {
+            if (!Kit.BeginCard("wf-needs", padding: 14))
+            {
+                Kit.EndCard();
+                return;
+            }
+            bool shorting = needs.ShortageState != "Supplied" && needs.ShortageDay != null;
+            Kit.CardHead("Food, water and goods", right: ShortageText(needs, now), rightColour: shorting ? Kit.Danger : Kit.Success);
+
+            var satisfaction = needs.Satisfaction < 20 ? Kit.Danger : needs.Satisfaction < 50 ? Kit.Warning : Kit.Success;
+            Kit.Row("Satisfaction", $"{needs.Satisfaction:0} · target {needs.SatisfactionTarget:0}", Kit.Text, Kit.Text);
+            ImGui.SetCursorPosY(ImGui.GetCursorPosY() - 6);
+            Kit.Bar((float)(needs.Satisfaction / 100), satisfaction, -1, 5);
+            if (Kit.BeginBarTip("Satisfaction", SatisfactionText(needs), satisfaction))
+            {
+                foreach (var part in needs.SatisfactionParts)
+                    Kit.TipRow(part.Label, FormatSatisfactionDelta(part.Delta), Kit.Muted, part.Delta < 0 ? Kit.Danger : part.Delta > 0 ? Kit.Success : Kit.Text);
+                Kit.EndBarTip("", "");
+            }
+
+            ImGui.Dummy(new Vector2(0, 2));
+            ImGui.PushStyleVar(ImGuiStyleVar.CellPadding, new Vector2(6, 3));
+            if (ImGui.BeginTable("##wf-goods", 5, ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.NoBordersInBody))
+            {
+                ImGui.TableSetupColumn("Good", ImGuiTableColumnFlags.None, 0.32f);
+                ImGui.TableSetupColumn("Use", ImGuiTableColumnFlags.None, 0.17f);
+                ImGui.TableSetupColumn("Stock", ImGuiTableColumnFlags.None, 0.17f);
+                ImGui.TableSetupColumn("Lasts", ImGuiTableColumnFlags.None, 0.16f);
+                ImGui.TableSetupColumn("Status", ImGuiTableColumnFlags.None, 0.18f);
+                ImGui.TableNextRow();
+                foreach (string head in new[] { "GOOD", "USE A DAY", "IN STORE", "LASTS", "STATUS" })
                 {
-                    if (!draft.Counts.TryGetValue(row.ColonyId, out int count))
-                        count = 1;
-                    ImGui.PushID(row.ColonyId);
+                    ImGui.TableNextColumn();
+                    Kit.Label(head, Kit.Faint, Kit.SmallPx);
+                }
+                foreach (var good in Goods(needs))
+                {
                     ImGui.TableNextRow();
                     ImGui.TableNextColumn();
-                    ImGui.TextUnformatted(row.FactionName);
+                    Kit.Label(good.Name, Kit.Text);
+                    Kit.Tip(good.Name == "Water" ? RateText(good) + "\n" + WaterPerPersonText(needs.WaterPerPersonToday) : RateText(good));
                     ImGui.TableNextColumn();
-                    ImGui.TextUnformatted(row.Contracted.ToString("N0"));
+                    Kit.Label(good.PerDay.ToString(good.PerDay >= 100 ? "N0" : "0.##", CultureInfo.CurrentCulture), Kit.Muted);
                     ImGui.TableNextColumn();
-                    ImGui.TextUnformatted(row.LabourPool.ToString("N0"));
+                    Kit.Label(FormatStock(good.Stock), Kit.Muted);
                     ImGui.TableNextColumn();
-                    ImGui.SetNextItemWidth(80f);
-                    ImGui.InputInt("##count", ref count);
-                    if (count < 1)
-                        count = 1;
-                    draft.Counts[row.ColonyId] = count;
-
+                    Kit.Label(good.DaysOfStock is double d ? $"{d:0} days" : "—", good.DaysOfStock is < 30 ? Kit.Warning : Kit.Muted);
                     ImGui.TableNextColumn();
-                    ActionButton("Contract", ContractReason(view, row, count), () =>
-                        uiState.GameClient?.SubmitCommandAsync(new ContractStaffCommand(colonyId, row.ColonyId, count)));
-
-                    ImGui.TableNextColumn();
-                    ActionButton("End", EndReason(row, count), () =>
-                        uiState.GameClient?.SubmitCommandAsync(new ContractStaffCommand(
-                            colonyId, row.ColonyId, -Math.Min(count, row.Contracted))));
-
-                    ImGui.TableNextColumn();
-                    ActionButton(RelocateButtonLabel(), RelocateReason(row, count, funds), () =>
-                        uiState.GameClient?.SubmitCommandAsync(new RelocateCommutersCommand(
-                            colonyId, row.ColonyId, Math.Min(count, row.Contracted))));
-                    ImGui.PopID();
+                    string status = StatusText(good);
+                    Kit.Pill(status, StatusIsShort(good) ? Kit.Danger : status == "Supplied" ? Kit.Success : Kit.Faint);
                 }
                 ImGui.EndTable();
-                if (view.Contracts.Count == 0)
-                    ImGui.TextDisabled("No other factions on this body.");
             }
+            ImGui.PopStyleVar();
+
+            if (needs.DeathsTotal > 0 || needs.LeftTotal > 0)
+                Kit.Small($"{needs.LeftTotal:N0} left · {needs.DeathsTotal:N0} died", Kit.Danger);
+            if (needs.WormsHere)
+                Kit.Small("Worms: " + WormText(needs), needs.WormHarvestFactorToday < 1 ? Kit.Danger : Kit.Muted);
+
+            Kit.Eyebrow("Status Effects");
+            Effect("Growth", needs.GrowthFactor, false, $"Population growth. Goods give {FactorText(needs.GoodsGrowthFactor)} of it.");
+            Effect("Output", needs.OutputFactor, false, "Industry, mining and research.");
+            Effect("Shortage deaths", needs.MedicalFactor, true, "Halved while medical supplies are met.");
+            if (withPull)
+                Effect("Migration pull", needs.LuxuryMigrationPull, false, "Luxuries and the wage level.");
+            if (needs.SpiceKnown && needs.SpiceMet == true)
+            {
+                string spice = $"Spice {FormatSatisfactionDelta(needs.SpiceBonus)} satisfaction";
+                Kit.SameLineIfFits(Kit.Measure(spice, Kit.SmallPx).X + 16);
+                Kit.Pill(spice, Kit.Success);
+            }
+            Kit.EndCard();
+        }
+
+        /// <summary>Who waits to leave, who is coming, and the ships on those routes.</summary>
+        static void MigrationCard(MigrationView migration)
+        {
+            if (!Kit.BeginCard("wf-migration", padding: 14))
+            {
+                Kit.EndCard();
+                return;
+            }
+            Kit.CardHead("Migration", right: $"pull {FactorText(migration.Pull)}", rightColour: migration.Pull > 1 ? Kit.Success : migration.Pull < 1 ? Kit.Warning : Kit.Muted);
+            ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(10, 4));
+            Kit.Row("Waiting to leave", $"{migration.Waiting:N0}", Kit.Muted, Kit.Text);
+            Kit.Tip("Waiting for a ship with Passenger Quarters.");
+            Kit.Row("Taking in", $"{migration.Accepting:N0}", Kit.Muted, Kit.Text);
+            Kit.Row("Open jobs", $"{migration.OpenJobs:N0}", Kit.Muted, Kit.Text);
+            foreach (var route in migration.Routes)
+            {
+                Kit.Row($"To {route.DestinationName}", $"{route.Pushed + route.Voluntary:N0} · {route.Ships} ship{(route.Ships == 1 ? "" : "s")}", Kit.Muted, Kit.Text);
+                Kit.Tip(MigrationLabels.RouteLine(route));
+            }
+            ImGui.PopStyleVar();
+            Kit.EndCard();
         }
 
         /// <summary>The wage level tooltip: the trade-off either way.</summary>
@@ -377,170 +477,19 @@ namespace Pulsar4X.Client
         /// <summary>Mirrors the engine's range (Workforce.MinWageLevel / MaxWageLevel / WageLevelStep).</summary>
         public const double MinWageLevel = 0.0, MaxWageLevel = 3.0, WageLevelStep = 0.1;
 
-        static void DrawWageLevel(int colonyId, WorkforceView view, GlobalUIState uiState)
+        /// <summary>A multiplier as a pill on a wrapping row: green when it helps, amber when it hurts.</summary>
+        static void Effect(string name, double factor, bool lowerIsBetter, string tip)
         {
-            bool atMin = view.WageLevel <= MinWageLevel;
-            if (atMin)
-                ImGui.BeginDisabled();
-            if (ImGui.Button("-##wage-level"))
-                uiState.GameClient?.SubmitCommandAsync(new SetColonyWageLevelCommand(colonyId, StepWageLevel(view.WageLevel, -1)));
-            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                PlainText.Tooltip("Lower the wage level by 10%.");
-            if (atMin)
-                ImGui.EndDisabled();
-            ImGui.SameLine();
-            ImGui.TextUnformatted(WageLevelText(view, CultureInfo.CurrentCulture));
-            if (ImGui.IsItemHovered())
-                PlainText.Tooltip(WageLevelTip);
-            ImGui.SameLine();
-            bool atMax = view.WageLevel >= MaxWageLevel;
-            if (atMax)
-                ImGui.BeginDisabled();
-            if (ImGui.Button("+##wage-level"))
-                uiState.GameClient?.SubmitCommandAsync(new SetColonyWageLevelCommand(colonyId, StepWageLevel(view.WageLevel, 1)));
-            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                PlainText.Tooltip("Raise the wage level by 10%.");
-            if (atMax)
-                ImGui.EndDisabled();
-            ImGui.SameLine();
-            bool standard = view.WageLevel == 1.0;
-            if (standard)
-                ImGui.BeginDisabled();
-            if (ImGui.Button("Standard##wage-level"))
-                uiState.GameClient?.SubmitCommandAsync(new SetColonyWageLevelCommand(colonyId, 1.0));
-            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                PlainText.Tooltip("Back to the standard wage (100%).");
-            if (standard)
-                ImGui.EndDisabled();
+            string text = $"{name} {FactorText(factor)}";
+            float width = Kit.Measure(text, Kit.SmallPx).X + 16;
+            if (name != "Growth")
+                Kit.SameLineIfFits(width);
+            bool better = lowerIsBetter ? factor < 1 : factor > 1;
+            bool worse = lowerIsBetter ? factor > 1 : factor < 1;
+            Kit.Pill(text, better ? Kit.Success : worse ? Kit.Warning : Kit.Muted);
+            Kit.Tip(tip);
         }
 
-        static void DrawConsumption(ColonyNeedsView needs, DateTime? now)
-        {
-            ImGui.Spacing();
-            ImGui.TextUnformatted("Consumption");
-            if (ImGui.BeginTable("##workforce-needs", 6, Styles.TableFlags | ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingStretchProp))
-            {
-                ImGui.TableSetupColumn("Good");
-                ImGui.TableSetupColumn("Rate");
-                ImGui.TableSetupColumn("Use");
-                ImGui.TableSetupColumn("Stock");
-                ImGui.TableSetupColumn("Days of stock");
-                ImGui.TableSetupColumn("Status");
-                ImGui.TableHeadersRow();
-                foreach (var good in Goods(needs))
-                {
-                    ImGui.TableNextRow();
-                    ImGui.TableNextColumn();
-                    ImGui.TextUnformatted(good.Name);
-                    ImGui.TableNextColumn();
-                    ImGui.TextUnformatted(RateText(good));
-                    ImGui.TableNextColumn();
-                    ImGui.TextUnformatted(FormatPerDay(good.PerDay));
-                    ImGui.TableNextColumn();
-                    ImGui.TextUnformatted(FormatStock(good.Stock));
-                    ImGui.TableNextColumn();
-                    ImGui.TextUnformatted(FormatDaysOfStock(good.DaysOfStock));
-                    ImGui.TableNextColumn();
-                    bool shortStatus = StatusIsShort(good);
-                    if (shortStatus)
-                        ImGui.PushStyleColor(ImGuiCol.Text, Styles.BadColor);
-                    ImGui.TextUnformatted(StatusText(good));
-                    if (shortStatus)
-                        ImGui.PopStyleColor();
-                }
-                ImGui.EndTable();
-            }
-            ImGui.TextUnformatted(WaterPerPersonText(needs.WaterPerPersonToday));
-            if (ImGui.IsItemHovered())
-                PlainText.Tooltip("Last month's average: " + needs.WaterPerPersonMonth.ToString("0.#", CultureInfo.InvariantCulture)
-                    + " kg a day.\nUnder 1 kg people die of thirst; under 4 the colony is short; under 10 they ration (and leave if another need goes unmet);"
-                    + "\nabove 10 they use the water buildings' spare output, up to 200 kg, for a satisfaction bonus.");
-
-            if (ImGui.BeginTable("##workforce-needs-summary", 2, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.RowBg))
-            {
-                bool shorting = needs.ShortageState != "Supplied" && needs.ShortageDay != null;
-                ImGui.TableNextRow();
-                ImGui.TableNextColumn();
-                ImGui.TextColored(Styles.DescriptiveColor, "Shortage");
-                ImGui.TableNextColumn();
-                if (shorting)
-                    ImGui.PushStyleColor(ImGuiCol.Text, Styles.BadColor);
-                ImGui.TextUnformatted(ShortageText(needs, now));
-                if (shorting)
-                    ImGui.PopStyleColor();
-                SummaryRow("Deaths", needs.DeathsTotal.ToString("N0"), "Deaths from shortage since the clock started.");
-                SummaryRow("Leavers", needs.LeftTotal.ToString("N0"), "People who left because of the shortage.");
-                SatisfactionRow(needs);
-                SummaryRow("Growth", FactorText(needs.GrowthFactor), "Population growth multiplier. 0 while short. Includes the goods growth factor.");
-                SummaryRow("Output", FactorText(needs.OutputFactor), "Industry, mining and research multiplier.");
-                SummaryRow("Medical", FactorText(needs.MedicalFactor), "Shortage-death multiplier: 0.5 while medical supplies are met, else 1.");
-                SummaryRow("Goods growth", FactorText(needs.GoodsGrowthFactor), "Population growth from goods alone (already part of Growth).");
-                SummaryRow("Migration pull", FactorText(needs.LuxuryMigrationPull), "Migration destination rank multiplier: 1.2 while luxuries are met, times the wage level pull (0.5 at 0%, 1 at 100%, 1.5 at 200%).");
-                if (needs.SpiceKnown)
-                    SummaryRow("Spice bonus", SpiceBonusText(needs), "Satisfaction target bonus while last month's spice was met. No penalty when it is short.");
-                if (needs.WormsHere)
-                    WormRow(needs);
-                ImGui.EndTable();
-            }
-        }
-
-        static void SatisfactionRow(ColonyNeedsView needs)
-        {
-            ImGui.TableNextRow();
-            ImGui.TableNextColumn();
-            ImGui.TextColored(Styles.DescriptiveColor, "Satisfaction");
-            ImGui.TableNextColumn();
-            ImGui.TextUnformatted(SatisfactionText(needs));
-            if (!ImGui.IsItemHovered())
-                return;
-            ImGui.BeginTooltip();
-            ImGui.TextUnformatted("Current satisfaction and the target it moves toward (20% every 30 days).");
-            foreach (var part in needs.SatisfactionParts)
-                ImGui.TextUnformatted(SatisfactionPartLine(part));
-            ImGui.EndTooltip();
-        }
-
-        static void WormRow(ColonyNeedsView needs)
-        {
-            bool struck = needs.WormHarvestFactorToday < 1;
-            ImGui.TableNextRow();
-            ImGui.TableNextColumn();
-            ImGui.TextColored(Styles.DescriptiveColor, "Worms");
-            ImGui.TableNextColumn();
-            if (struck)
-                ImGui.PushStyleColor(ImGuiCol.Text, Styles.BadColor);
-            ImGui.TextUnformatted(WormText(needs));
-            if (struck)
-                ImGui.PopStyleColor();
-            if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("Worms now and then cost the spice harvesters part of a day's harvest. Other mines are safe.");
-        }
-
-        static void SummaryRow(string name, string value, string tip)
-        {
-            ImGui.TableNextRow();
-            ImGui.TableNextColumn();
-            PlainText.Colored(Styles.DescriptiveColor, name);
-            ImGui.TableNextColumn();
-            ImGui.TextUnformatted(value);
-            if (ImGui.IsItemHovered())
-            {
-                ImGui.BeginTooltip();
-                ImGui.TextUnformatted(tip);
-                ImGui.EndTooltip();
-            }
-        }
-
-        static void ActionButton(string label, string? reason, Action submit)
-        {
-            if (reason != null)
-                ImGui.BeginDisabled();
-            if (ImGui.Button(label))
-                submit();
-            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled) && reason != null)
-                PlainText.Tooltip(reason);
-            if (reason != null)
-                ImGui.EndDisabled();
-        }
+        static Vector4 StaffColour(double staffed) => staffed >= 0.999 ? Kit.Success : staffed >= 0.5 ? Kit.Warning : Kit.Danger;
     }
 }

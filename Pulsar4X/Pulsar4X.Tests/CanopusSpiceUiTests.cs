@@ -155,7 +155,7 @@ public class CanopusSpiceUiTests
         Assert.That(met.SpicePerDay, Is.EqualTo(need / 30).Within(1e-9));
         var row = ColonyWorkforceDisplay.Goods(met).Last();
         Assert.That(row.Name, Is.EqualTo("Spice"));
-        Assert.That(ColonyWorkforceDisplay.StatusText(row), Is.EqualTo("Met"));
+        Assert.That(ColonyWorkforceDisplay.StatusText(row), Is.EqualTo("Supplied"));
         Assert.That(ColonyWorkforceDisplay.SpiceBonusText(met), Is.EqualTo("+3 satisfaction"));
         Assert.That(met.SatisfactionParts.Select(ColonyWorkforceDisplay.SatisfactionPartLine), Does.Contain("Spice  +3"));
 
@@ -185,6 +185,6 @@ public class CanopusSpiceUiTests
         Assert.That(ColonyWorkforceDisplay.StatusText(row), Is.EqualTo("Short (no penalty)"));
         Assert.That(ColonyWorkforceDisplay.StatusIsShort(row), Is.False);
         Assert.That(ColonyWorkforceDisplay.SpiceBonusText(needs), Is.EqualTo("None (no penalty)"));
-        Assert.That(ColonyWorkforceDisplay.StatusText(row with { Met = null }), Is.EqualTo("-"));
+        Assert.That(ColonyWorkforceDisplay.StatusText(row with { Stock = 5 }), Is.EqualTo("Supplied"));
     }
 }
