@@ -265,7 +265,12 @@ namespace Pulsar4X.Colonies.Layout
             return heading < 0 ? heading + Math.PI : heading;
         }
 
-        /// <summary>The cells that share area with a colony-frame polygon, in cell order.</summary>
+        /// <summary>
+        /// The cells that share area with a colony-frame polygon, in cell order. The list is this thread's scratch, filled anew by each call: use it
+        /// before calling again, and do not keep it.
+        /// </summary>
+        [ThreadStatic] static List<int>? _cellsUnder;
+
         public List<int> CellsUnder(IReadOnlyList<Vec2> polygon)
         {
             double minX = double.PositiveInfinity, minY = double.PositiveInfinity, maxX = double.NegativeInfinity, maxY = double.NegativeInfinity;
@@ -274,7 +279,8 @@ namespace Pulsar4X.Colonies.Layout
                 var t = ToTerrain(p);
                 (minX, minY, maxX, maxY) = (Math.Min(minX, t.X), Math.Min(minY, t.Y), Math.Max(maxX, t.X), Math.Max(maxY, t.Y));
             }
-            var cells = new List<int>();
+            var cells = _cellsUnder ??= new List<int>();
+            cells.Clear();
             int c0 = Math.Max(0, (int)Math.Floor(minX / CellM)), c1 = Math.Min(Columns - 1, (int)Math.Floor(maxX / CellM));
             int r0 = Math.Max(0, (int)Math.Floor(minY / CellM)), r1 = Math.Min(Rows - 1, (int)Math.Floor(maxY / CellM));
             for (int r = r0; r <= r1; r++)

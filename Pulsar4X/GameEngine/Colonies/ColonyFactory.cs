@@ -265,8 +265,8 @@ namespace Pulsar4X.Colonies
             // Multi-faction phase 5: staff start at min(population, required).
             Workforce.Ensure(colonyEntity);
             ColonyNeeds.Ensure(colonyEntity);
-            // Its saved layout: reserved at founding, for every faction.
-            Pulsar4X.Colonies.Layout.ColonyLayouts.Ensure(colonyEntity);
+            // Its saved layout: a player's colony at founding, another faction's on first use.
+            Pulsar4X.Colonies.Layout.ColonyLayouts.Found(colonyEntity);
             // Every market office has a (possibly empty) policy: the player's starts empty (warehouse phase 2, E3).
             if (colonyEntity.HasDataBlob<LogiBaseDB>() && !colonyEntity.HasDataBlob<ColonyMarketPolicyDB>())
                 colonyEntity.SetDataBlob(new ColonyMarketPolicyDB());
@@ -628,8 +628,8 @@ namespace Pulsar4X.Colonies
             SensorProfileTools.SetColonyEmissions(colonyEntity);
             Workforce.Ensure(colonyEntity);
             ColonyNeeds.Ensure(colonyEntity);
-            // Its saved layout: reserved at founding, for every faction.
-            Pulsar4X.Colonies.Layout.ColonyLayouts.Ensure(colonyEntity);
+            // Its saved layout: a player's colony at founding, another faction's on first use.
+            Pulsar4X.Colonies.Layout.ColonyLayouts.Found(colonyEntity);
 
             return colonyEntity;
         }

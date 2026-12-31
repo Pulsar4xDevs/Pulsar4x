@@ -204,7 +204,7 @@ namespace Pulsar4X.Colonies.Layout
         {
             var (minX, maxX, maxY) = Extents(variant);
             double middle = (minX + maxX) / 2;
-            var cells = terrain.CellsUnder(ToColony(t, mirrored, middle, -TownCoreM * 1.5 - 50, 4 * TownCoreM, TownCoreM * 3).Corners());
+            var cells = terrain.CellsUnder(ToColony(t, mirrored, middle, -TownCoreM * 1.5 - 50, 4 * TownCoreM, TownCoreM * 3).Corners()).ToList();
             if (cells.Count == 0)
                 return 150;
             double unfit = cells.Count(c => terrain.Water[c] != TerrainWater.None || terrain.SteepnessAt(c) > 0.12) / (double)cells.Count;

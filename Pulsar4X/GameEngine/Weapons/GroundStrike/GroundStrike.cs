@@ -562,6 +562,8 @@ public static class GroundStrike
         if (onInstallations.Count > 0)
         {
             var struck = onInstallations.Select(i => i.SlotId!).Distinct(StringComparer.Ordinal).OrderBy(s => s, StringComparer.Ordinal).ToList();
+            // The strike's aftermath stands on the saved layout, made now if the colony has none yet.
+            Pulsar4X.Colonies.Layout.ColonyLayouts.Ensure(colony);
             var site = ColonyStrikeSite.Build(colony, struck);
             var events = onInstallations.Select(i => site.Aim(i.Hit, i.SlotId!, i.LateralM)).ToList();
             string? engineId = events.Sum(e => e.IncomingEnergyJ) > MaxEngineEnergyJ ? SimpleDamageEngine.EngineId : null;

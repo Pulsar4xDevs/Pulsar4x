@@ -177,7 +177,8 @@ public static class FacilityUpgrade
             || !industry.ProductionLines.TryGetValue(lineId, out var oldLine))
             return false;
 
-        // The new design must still fit the old one's plot (checked when it was queued, and again now).
+        // The new design must still fit the old one's plot (checked when it was queued, and again now), on the layout made now if the colony has none yet.
+        ColonyLayouts.Ensure(colony);
         if (LayoutRefusal(colony, lineId, job.Design) != null)
             return false;
 

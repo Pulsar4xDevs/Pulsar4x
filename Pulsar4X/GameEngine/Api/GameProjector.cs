@@ -2459,9 +2459,9 @@ namespace Pulsar4X.Engine.Api
         {
             var cache = ColonyLayoutCaches.GetValue(ci, _ => new ColonyLayoutCache());
             string signature = Pulsar4X.Colonies.Layout.ColonyLayoutViews.Signature(ci);
-            // The saved layout, read only: a view never attaches, makes or changes it (one founding left pending is not shown yet). Its revision
+            // The saved layout, made now if the colony has none yet (another faction's, first viewed). Its revision
             // is part of the cache key.
-            var saved = Pulsar4X.Colonies.Layout.ColonyLayouts.Saved(entity);
+            var saved = Pulsar4X.Colonies.Layout.ColonyLayouts.Ensure(entity);
             if (saved != null)
                 signature += "|layout revision " + saved.LayoutRevision;
             lock (cache)
@@ -2498,7 +2498,7 @@ namespace Pulsar4X.Engine.Api
                 return null;
             // The ground goes by hundredths of a degree, and uses the colony's saved 12x8 km layout terrain when it has one.
             // Grading for a complex changes it.
-            var layout = Pulsar4X.Colonies.Layout.ColonyLayouts.Saved(entity);
+            var layout = Pulsar4X.Colonies.Layout.ColonyLayouts.Ensure(entity);
             string key = $"{surface.Params}|{Math.Round(lat * 100)}|{Math.Round(lon * 100)}|{(layout != null ? "saved " + layout.Terrain.Graded.Count : "site")}";
             lock (ColonyGrounds)
             {

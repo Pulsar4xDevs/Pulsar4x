@@ -163,6 +163,8 @@ public static class ColonyAssaults
         int attacker = army.FactionOwnerID, defender = colony.FactionOwnerID;
         string FactionName(int id) => game.Factions[id].Need<NameDB>().DefaultName;
 
+        // The siege is fought on the colony's saved layout, made now if the colony has none yet.
+        Pulsar4X.Colonies.Layout.ColonyLayouts.Ensure(colony);
         // A building of the data that lies in ruins is fought over again until it is repaired.
         string structureId = colony.TryGetDataBlob<ColonyRuinsDB>(out var ruins) && game.StartingGameData.GroundStructures.ContainsKey(ruins.StructureId) ? ruins.StructureId
             : InteriorMaps.HasLayout(colony) ? InteriorMaps.ColonyLayoutId : StructureOf(colony).UniqueID;

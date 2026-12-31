@@ -40,9 +40,21 @@ namespace Pulsar4X.Colonies.Layout
         }
 
         /// <summary>
-        /// The colony's saved layout, made when it is founded (<see cref="ColonyFactory"/>), the same way for every faction: the terrain, the founding
-        /// complexes, the roads, and a plot for every installation there is. Made now for a colony that has none. Null for an orbital station or a
-        /// non-colony.
+        /// Founding a surface colony (<see cref="ColonyFactory"/>): a player's colony gets its saved layout at once, at founding or game start. Another
+        /// faction's gets none yet: nobody sees it at the start, so it is made by <see cref="Ensure"/> the first time something uses it (a siege or
+        /// assault, a ground strike, an impact, an upgrade, or a view of it), in that one step. Installations added or removed before then are
+        /// placed when it is made.
+        /// </summary>
+        public static void Found(Entity colony)
+        {
+            if (colony.Manager is { } manager && manager.Game.IsHumanFaction(colony.FactionOwnerID))
+                Ensure(colony);
+        }
+
+        /// <summary>
+        /// The colony's saved layout, made when it is founded (<see cref="ColonyFactory"/>) for a player's colony, or on first use for another faction's:
+        /// the terrain, the founding complexes, the roads, and a plot for every installation there is. Made now for a colony that has none. Null for
+        /// an orbital station or a non-colony.
         /// </summary>
         public static ColonyLayoutDB? Ensure(Entity colony)
         {

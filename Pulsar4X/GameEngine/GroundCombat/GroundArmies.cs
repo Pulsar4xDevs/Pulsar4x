@@ -496,7 +496,7 @@ public static class GroundArmies
             (firstDeg, secondDeg) = side == 0 ? (pursuerDeg + 180, pursuerDeg) : (pursuerDeg, pursuerDeg + 180);
         }
         // At a colony with a saved layout it is fought on the colony's own ground, buildings and roads; a landing or a pursuit keeps its own field.
-        var colony = lands != null || caught != null ? null : body.Manager.GetAllEntitiesWithDataBlob<Pulsar4X.Colonies.Layout.ColonyLayoutDB>()
+        var colony = lands != null || caught != null ? null : body.Manager.GetAllEntitiesWithDataBlob<ColonyInfoDB>().Where(c => !Pulsar4X.Ships.Stations.IsStation(c))
             .Where(c => c.IsValid && c.TryGetDataBlob<ColonyInfoDB>(out var info) && info.PlanetEntity == body)
             .Select(c => (Colony: c, Km: SiteOf(c) is { } place ? LandRoutes.DistanceKm(site, place, radius) : double.PositiveInfinity))
             .Where(c => c.Km <= rules.ColonyReachKm).OrderBy(c => c.Km).ThenBy(c => c.Colony.Id).Select(c => c.Colony).FirstOrDefault();

@@ -187,7 +187,18 @@ namespace Pulsar4X.Colonies.Layout
 
         /// <summary>Whether an axis-aligned square (a cell of the ground) shares area with a polygon.</summary>
         public static bool SquareHitsPolygon(double minX, double minY, double size, IReadOnlyList<Vec2> polygon)
-            => PolygonsOverlap(new[] { new Vec2(minX, minY), new Vec2(minX + size, minY), new Vec2(minX + size, minY + size), new Vec2(minX, minY + size) }, polygon);
+        {
+            // The same test as PolygonsOverlap on the square's corners, without making an array for each cell.
+            var square = SquareCorners;
+            square[0] = new Vec2(minX, minY);
+            square[1] = new Vec2(minX + size, minY);
+            square[2] = new Vec2(minX + size, minY + size);
+            square[3] = new Vec2(minX, minY + size);
+            return PolygonsOverlap(square, polygon);
+        }
+
+        [ThreadStatic] static Vec2[]? _squareCorners;
+        static Vec2[] SquareCorners => _squareCorners ??= new Vec2[4];
 
         static bool OnEdge(IReadOnlyList<Vec2> polygon, Vec2 p)
         {

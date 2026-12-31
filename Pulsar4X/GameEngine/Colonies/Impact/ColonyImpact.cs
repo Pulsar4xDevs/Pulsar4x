@@ -351,7 +351,8 @@ public static class ColonyImpact
         var game = colony.Manager.Game;
         var data = game.StartingGameData;
         colony.TryGetDataBlob<CargoStorageDB>(out var cargo);
-        // The cells stand on their saved footprints; the side cut stays the schematic line of the facilities.
+        // The cells stand on their saved footprints, the layout made now if the colony has none yet; the side cut stays the schematic line of the facilities.
+        Pulsar4X.Colonies.Layout.ColonyLayouts.Ensure(colony);
         var site = ColonySite3DBuilder.Build(colony);
         var layout = site.Layout;
         var patch = ColonySurfacePatch.Of(colony);
