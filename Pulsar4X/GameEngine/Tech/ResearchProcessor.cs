@@ -16,7 +16,7 @@ namespace Pulsar4X.Technology
     /// <summary>
     /// See also the Installation Processors for DoResearch
     /// </summary>
-    public class ResearchProcessor : IHotloopProcessor
+    public class ResearchProcessor : IFullRateHotloopProcessor
     {
         public TimeSpan RunFrequency => TimeSpan.FromDays(1);
 

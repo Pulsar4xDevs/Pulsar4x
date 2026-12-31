@@ -378,7 +378,7 @@ namespace Pulsar4X.Colonies
     /// Once a day, the colony administrator's storage warnings (<see cref="ColonyStorageWarning"/>). Keyed on the storage
     /// (ColonyInfoDB already keys the population processor); ships and other holders are passed over.
     /// </summary>
-    public class ColonyStorageWarningProcessor : IHotloopProcessor
+    public class ColonyStorageWarningProcessor : IFullRateHotloopProcessor
     {
         public TimeSpan RunFrequency => TimeSpan.FromDays(1);
         public TimeSpan FirstRunOffset => TimeSpan.FromHours(0.6);

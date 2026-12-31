@@ -24,7 +24,7 @@ namespace Pulsar4X.Thrumbrood;
 /// Thrumbrood but no queen grows a new one (<see cref="ThrumbroodQueens"/>). Then each creature's mode for the day (<see cref="ThrumbroodAI"/>). The processor is found by
 /// <see cref="ProcessorManager"/>'s reflection scan and does nothing in a game with no Thrumbrood.
 /// </summary>
-public class ThrumbroodProcessor : IHotloopProcessor
+public class ThrumbroodProcessor : IFullRateHotloopProcessor
 {
     public TimeSpan RunFrequency => ThrumbroodSettings.ProcessorRunFrequency;
 

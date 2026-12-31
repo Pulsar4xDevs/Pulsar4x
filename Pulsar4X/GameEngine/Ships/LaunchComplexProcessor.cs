@@ -17,7 +17,7 @@ using Pulsar4X.Api;
 
 namespace Pulsar4X.Ships
 {
-    public class LaunchComplexProcessor : IHotloopProcessor
+    public class LaunchComplexProcessor : IFullRateHotloopProcessor
     {
         public TimeSpan RunFrequency => TimeSpan.FromDays(1);
         public TimeSpan FirstRunOffset => TimeSpan.FromHours(4);

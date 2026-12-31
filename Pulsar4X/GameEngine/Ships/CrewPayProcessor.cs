@@ -11,7 +11,7 @@ namespace Pulsar4X.Ships;
 /// (<see cref="FactionSpending.SettleMonth"/>). Keyed on ShipCrewDB only so the hotloop schedules it;
 /// it pays for the whole faction (ships and pools) and the payday guard keeps it to one day's accrual a day.
 /// </summary>
-public class CrewPayProcessor : IHotloopProcessor
+public class CrewPayProcessor : IFullRateHotloopProcessor
 {
     public TimeSpan RunFrequency => TimeSpan.FromDays(1);
 

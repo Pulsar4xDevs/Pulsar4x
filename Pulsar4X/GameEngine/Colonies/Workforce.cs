@@ -360,7 +360,7 @@ namespace Pulsar4X.Colonies
 
     /// <summary>Multi-faction phase 5: the daily workforce pass (hire ramp, contract checks, shares) for every colony, then the
     /// migration refresh (<see cref="Pulsar4X.Logistics.MigrationBook"/>).</summary>
-    public class WorkforceProcessor : IHotloopProcessor
+    public class WorkforceProcessor : IFullRateHotloopProcessor
     {
         public TimeSpan RunFrequency => TimeSpan.FromDays(1);
         /// <summary>Before industry, mining and research use the shares.</summary>

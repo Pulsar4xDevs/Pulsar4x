@@ -11,7 +11,7 @@ using Pulsar4X.People;
 
 namespace Pulsar4X.JumpPoints;
 
-public class JPSurveyProcessor : IHotloopProcessor
+public class JPSurveyProcessor : IFullRateHotloopProcessor
 {
     public TimeSpan RunFrequency { get; } = TimeSpan.FromHours(1);
     public TimeSpan FirstRunOffset { get; } = TimeSpan.FromHours(1);

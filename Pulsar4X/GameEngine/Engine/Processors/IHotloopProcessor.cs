@@ -50,10 +50,11 @@ namespace Pulsar4X.Interfaces
     /// <summary>
     /// A hotloop processor that runs at its own <see cref="IHotloopProcessor.RunFrequency"/> whatever the system's
     /// activity state: the Background <see cref="Pulsar4X.Engine.ManagerSubPulse.FrequencyMultiplier"/> (10x) is not
-    /// applied to it. For the one-second combat passes (Newtonian movement, missile guidance and fuzes, ships in combat
-    /// moving along their orbit, weapons firing), whose maths assumes one-second steps: at ten seconds a missile's fuze
-    /// checked a straight line across ten seconds of terminal steering, and missiles flew past their targets. They sleep
-    /// while nothing of their datablob type is set, so a quiet Background system costs nothing extra.
+    /// applied to it. Used by combat passes (weapons, planetary defences, Newtonian movement, missile guidance, combat
+    /// orbits) and fixed-step daily/hourly economy, colony, survey and progression passes whose work is one
+    /// <see cref="IHotloopProcessor.RunFrequency"/> per pass (so unfocused systems keep the same economic and combat
+    /// rate as the focused system). Time-based analytical/polling passes (orbits, sensors, warp, cargo transfers with
+    /// PaidUpTo) still take the Background multiplier. Processors sleep while nothing of their datablob type is set.
     /// </summary>
     public interface IFullRateHotloopProcessor : IHotloopProcessor
     {

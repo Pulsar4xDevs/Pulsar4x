@@ -846,7 +846,7 @@ namespace Pulsar4X.Colonies
     }
 
     /// <summary>Daily food and water (multi-faction phase 7a). Keyed on the needs record.</summary>
-    public class ColonyNeedsProcessor : IHotloopProcessor
+    public class ColonyNeedsProcessor : IFullRateHotloopProcessor
     {
         public TimeSpan RunFrequency => TimeSpan.FromDays(1);
         public TimeSpan FirstRunOffset => TimeSpan.FromHours(0.25);
