@@ -1,4 +1,5 @@
 using System;
+using Pulsar4X.Orbital;
 using System.Collections.Generic;
 using Pulsar4X.Api;
 
@@ -139,5 +140,17 @@ namespace Pulsar4X.Client.Rendering
             s_launches.Clear();
             s_seen.Clear();
         }
+    
+        /// <summary>
+        /// Orthonormal gantry basis in the XY map plane for an orbital station at <paramref name="headingRad"/>
+        /// (matching <see cref="Icons.ShipIcon"/>'s drawn nose heading; defaults to 0 rad / +X when absent).
+        /// </summary>
+        public static (Vector3 Forward, Vector3 Side, Vector3 Up) StationBasis(double? headingRad)
+        {
+            double h = headingRad is { } v && double.IsFinite(v) ? v : 0;
+            double c = Math.Cos(h), s = Math.Sin(h);
+            return (new Vector3(c, s, 0), new Vector3(-s, c, 0), new Vector3(0, 0, 1));
+        }
     }
+
 }

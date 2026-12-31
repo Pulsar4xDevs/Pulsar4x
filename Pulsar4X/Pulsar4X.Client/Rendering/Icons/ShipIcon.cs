@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using Pulsar4X.Api;
@@ -99,6 +99,8 @@ namespace Pulsar4X.Client
         (byte r, byte g, byte b) _tint;
         Func<double?>? _headingSource;
         double _lastHeading = Math.PI / 2;
+        /// <summary>The nose heading this icon drew with on its last update (radians; matches <see cref="ShipAttitude"/>).</summary>
+        internal double DrawnHeading => _lastHeading;
         double _blend;
         Shape[]? _outlineShapes;
 
