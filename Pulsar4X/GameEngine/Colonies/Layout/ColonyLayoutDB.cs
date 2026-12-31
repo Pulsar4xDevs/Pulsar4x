@@ -65,12 +65,19 @@ namespace Pulsar4X.Colonies.Layout
         public bool Founding { get; set; }
         /// <summary>The spaceport's launch pads, each with its stored downrange heading (away from the runway).</summary>
         public List<ColonyLaunchPad> LaunchPads { get; set; } = new();
+        /// <summary>
+        /// Whether its members are packed together in rows from its gate as they are built (every complex not reserved at founding), rather
+        /// than each standing in a fixed envelope of the blueprint. Its plots are then made as members come, each its footprint.
+        /// </summary>
+        public bool Packed { get; set; }
+        /// <summary>For a packed complex, the lanes after the first (the blueprint's way), as distances out from its anchor edge, metres.</summary>
+        public List<double> Lanes { get; set; } = new();
 
         public ColonyComplex Clone() => new()
         {
             Id = Id, DefinitionId = DefinitionId, Transform = Transform, Mirrored = Mirrored, Variant = Variant,
             ReservedBoundary = new List<Vec2>(ReservedBoundary), GrowthCorridor = GrowthCorridor, Founding = Founding,
-            LaunchPads = new List<ColonyLaunchPad>(LaunchPads),
+            LaunchPads = new List<ColonyLaunchPad>(LaunchPads), Packed = Packed, Lanes = new List<double>(Lanes),
         };
     }
 

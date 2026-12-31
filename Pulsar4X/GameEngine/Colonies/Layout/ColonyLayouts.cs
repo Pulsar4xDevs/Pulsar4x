@@ -79,6 +79,8 @@ namespace Pulsar4X.Colonies.Layout
             if (colony.Manager?.Game?.StartingGameData is { } data)
                 ColonyComplexes.ReserveAtFounding(layout, data);
             ColonyPlacement.RerouteRegionalRoads(layout);
+            foreach (var complex in layout.Complexes.Where(c => c.Founding))
+                ColonyPlacement.ConnectComplex(layout, complex);
             if (existing == null)
                 colony.SetDataBlob(layout);
             if (colony.TryGetDataBlob<ComponentInstancesDB>(out var instances))
@@ -138,8 +140,21 @@ namespace Pulsar4X.Colonies.Layout
                 plot = ColonyComplexes.Claim(layout, data, instance.UniqueID, design.UniqueID, design.TemplateID ?? "", kind, footprint, built, out reason);
                 if (layout.Complexes.Count != complexes)
                     ColonyPlacement.RerouteRegionalRoads(layout);
-                if (plot != null || reason != null)
-                    return plot;
+                if (plot != null)
+                {
+                    // Every member is on the road network: its complex through its gate, itself through its lane or a drive. A further complex
+                    // that cannot be joined to the network is given up, and its member stands alone.
+                    var complex = layout.Complexes.First(c => c.Id == plot.ComplexId);
+                    if (ColonyPlacement.ConnectComplex(layout, complex) || complex.Founding)
+                    {
+                        ColonyPlacement.ConnectPlot(layout, plot);
+                        return plot;
+                    }
+                    ColonyComplexes.Remove(layout, instance.UniqueID);
+                    plot = null;
+                }
+                else if (reason != null)
+                    return null;
             }
             long seed = (colony.Manager?.Game?.Settings?.MasterSeed ?? 0) * 1_000_003L + colony.Id;
             return ColonyPlacement.PlaceStandalone(layout, instance.UniqueID, design.UniqueID, kind, footprint, built, seed, out reason);

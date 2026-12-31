@@ -330,7 +330,10 @@ public class ColonyComplexTests
             Assert.That(layout.Complexes.Single(c => c.Id == plot!.ComplexId).DefinitionId, Is.EqualTo(complex), template);
             Assert.That(plot!.Footprint!.Value.Corners().All(c => plot.Envelope.Expanded(1e-6).Contains(c)), template);
         }
-        Assert.That(layout.Complexes.Select(c => c.DefinitionId).OrderBy(d => d), Is.EqualTo(Stock.OrderBy(d => d)), "one of each, nothing rearranged");
+        // Every kind is reserved. Members pack together from a complex's gate (follow-up C), so a long one that no longer fits beside them,
+        // such as the warehouse beside a fuel farm, takes a second complex of its kind; nothing already placed is rearranged.
+        Assert.That(layout.Complexes.Select(c => c.DefinitionId).Distinct().OrderBy(d => d), Is.EqualTo(Stock.OrderBy(d => d)), "one of each kind at least");
+        Assert.That(layout.Complexes.Where(c => !c.Founding).All(c => c.Packed), "further complexes pack their members");
 
         // No two plots, and no plot and another complex's reserved ground, overlap.
         foreach (var plot in layout.Plots)

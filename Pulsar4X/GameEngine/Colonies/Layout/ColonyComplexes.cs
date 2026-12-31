@@ -33,6 +33,22 @@ namespace Pulsar4X.Colonies.Layout
         public const int EdgeSteps = 4;
         public const double EdgeStepM = 250;
 
+        /// <summary>Ring step of the sites tried for a further complex round the town's middle, metres.</summary>
+        public const double TownStepM = 100;
+
+        /// <summary>Ground kept round a complex's reserved boundary, clear of other plots and roads, metres: room for its gate road.</summary>
+        public const double BoundaryGapM = 20;
+
+        /// <summary>
+        /// The middle the town grows round: <see cref="TownCoreM"/> further behind the founding spaceport complex than the colony's site, so the
+        /// complex stands at the town's edge with the town on its far side. The colony's site without a founding complex.
+        /// </summary>
+        public static Vec2 TownCentre(ColonyLayoutDB layout)
+        {
+            var port = layout.Complexes.FirstOrDefault(c => c.Founding);
+            return port == null ? new Vec2(0, 0) : port.Transform.OriginM - Outward(port.Transform) * (2 * TownCoreM);
+        }
+
         // ----- mod validation -----
 
         /// <summary>Every problem with the complexes of a store: a template id or kind matched by two members, or an envelope smaller than its declared maximum.</summary>
@@ -129,10 +145,13 @@ namespace Pulsar4X.Colonies.Layout
                 double outer = port.ReservedBoundary.Concat(port.GrowthCorridor?.Corners() ?? Array.Empty<Vec2>()).Max(Out);
                 limits = new List<(Vec2 Outward, double Limit)?> { (u, Out(port.Transform.OriginM) - EdgeGapM), (u, outer) };
             }
+            var occupancy = new ColonyPlacement.Occupancy(layout);
             foreach (var limit in limits)
                 foreach (var variant in VariantsOf(bp))
                 {
-                    var best = BestSite(layout, variant, bp.AllowMirror, limit);
+                    // The founding complex at the colony's edge; any other as near the town's middle as it fits, among the town.
+                    var best = bp.ReservedAtFounding ? BestSite(layout, variant, bp.AllowMirror, limit, occupancy)
+                        : BestTownSite(layout, variant, bp.AllowMirror, limit, occupancy);
                     if (best == null)
                         continue;
                     reason = null;
@@ -144,7 +163,57 @@ namespace Pulsar4X.Colonies.Layout
 
         readonly record struct Site(ColonyTransform Transform, bool Mirrored, double Score);
 
-        static Site? BestSite(ColonyLayoutDB layout, FacilityComplexBlueprint.VariantBlueprint variant, bool allowMirror, (Vec2 Outward, double Limit)? behind)
+        /// <summary>
+        /// A further complex among the town: on rings round the town's middle (<see cref="TownCentre"/>), nearest first, its outward side facing
+        /// away from the middle so its anchor edge and gate face the town. On the first ring where any site is clear, the one needing least
+        /// earthworks; ties go to the first tried.
+        /// </summary>
+        static Site? BestTownSite(ColonyLayoutDB layout, FacilityComplexBlueprint.VariantBlueprint variant, bool allowMirror, (Vec2 Outward, double Limit)? behind,
+            ColonyPlacement.Occupancy occupancy)
+        {
+            var centre = TownCentre(layout);
+            var area = layout.Terrain.BuildableArea;
+            double reach = new[] { new Vec2(area.MinX, area.MinY), new Vec2(area.MinX, area.MaxY), new Vec2(area.MaxX, area.MinY), new Vec2(area.MaxX, area.MaxY) }
+                .Max(c => (c - centre).Length);
+            for (double radius = TownStepM; radius <= reach; radius += TownStepM)
+            {
+                Site? best = null;
+                int around = (int)Math.Ceiling(2 * Math.PI * radius / TownStepM);
+                for (int k = 0; k < around; k++)
+                {
+                    double outward = 2 * Math.PI * k / around;
+                    var at = centre + new Vec2(Math.Cos(outward), Math.Sin(outward)) * radius;
+                    if (at.X < area.MinX || at.X > area.MaxX || at.Y < area.MinY || at.Y > area.MaxY)
+                        continue;
+                    foreach (bool mirrored in allowMirror ? new[] { false, true } : new[] { false })
+                    {
+                        var transform = new ColonyTransform(at, outward - Math.PI / 2);
+                        if (!Clear(layout, variant, transform, mirrored, behind, occupancy, out double runwaySpread, out int graded))
+                            continue;
+                        double score = graded * 10 + runwaySpread * 1000;
+                        if (best == null || score < best.Value.Score - 1e-9)
+                            best = new Site(transform, mirrored, score);
+                    }
+                }
+                if (best != null)
+                    return best;
+            }
+            return null;
+        }
+
+        /// <summary>Along the complex: the least and most x, and how far out from its anchor edge it reaches, of its members and runway.</summary>
+        static (double MinX, double MaxX, double MaxY) Extents(FacilityComplexBlueprint.VariantBlueprint variant)
+        {
+            double minX = double.PositiveInfinity, maxX = double.NegativeInfinity, maxY = 0;
+            foreach (var e in variant.Members.SelectMany(m => m.Envelopes))
+                (minX, maxX, maxY) = (Math.Min(minX, e.X - e.Length / 2), Math.Max(maxX, e.X + e.Length / 2), Math.Max(maxY, e.Y + e.Width / 2));
+            if (variant.Runway is { } rw)
+                (minX, maxX, maxY) = (Math.Min(minX, rw.X - rw.MaxLength / 2), Math.Max(maxX, rw.X + rw.MaxLength / 2), Math.Max(maxY, rw.Y + rw.MaxWidth / 2));
+            return (minX, maxX, maxY);
+        }
+
+        static Site? BestSite(ColonyLayoutDB layout, FacilityComplexBlueprint.VariantBlueprint variant, bool allowMirror, (Vec2 Outward, double Limit)? behind,
+            ColonyPlacement.Occupancy occupancy)
         {
             Site? best = null;
             // At the edge past the town core first; only if nothing fits there, a step further out each time; last, on a site too small for
@@ -168,7 +237,7 @@ namespace Pulsar4X.Colonies.Layout
                     foreach (bool mirrored in allowMirror ? new[] { false, true } : new[] { false })
                     {
                         var transform = new ColonyTransform(dir * edge, outward - Math.PI / 2);
-                        if (!Clear(layout, variant, transform, mirrored, behind, out double runwaySpread, out int graded))
+                        if (!Clear(layout, variant, transform, mirrored, behind, occupancy, out double runwaySpread, out int graded))
                             continue;
                         // Ground that needs no earthworks first, then the flattest runway, then nearer the middle; ties go to the first tried.
                         double score = graded * 10 + runwaySpread * 1000 + edge / 1000;
@@ -190,57 +259,56 @@ namespace Pulsar4X.Colonies.Layout
             => check.Fits || check.Problem == FootprintProblem.TooSteep && check.SpreadSlope <= ColonyTerrain.EarthworksSlopeLimit + 1e-9;
 
         static bool Clear(ColonyLayoutDB layout, FacilityComplexBlueprint.VariantBlueprint variant, ColonyTransform t, bool mirrored, (Vec2 Outward, double Limit)? behind,
-            out double runwaySpread, out int graded)
+            ColonyPlacement.Occupancy occupancy, out double runwaySpread, out int graded)
         {
             runwaySpread = 0;
-            var terrain = layout.Terrain;
-            var shapes = new List<Vec2[]>();
             graded = 0;
-            if (behind is { } keep)
+            var terrain = layout.Terrain;
+            // The whole reserved boundary, as Commit makes it, with room round it for its gate, and its growth corridor where that is on the map.
+            var (minX, maxX, maxY) = Extents(variant);
+            var boundary = ToColony(t, mirrored, (minX + maxX) / 2, maxY / 2, maxX - minX, maxY);
+            // No further along the spaceport complex's outward side than the limit.
+            if (behind is { } keep && boundary.Corners().Any(p => p.X * keep.Outward.X + p.Y * keep.Outward.Y > keep.Limit))
+                return false;
+            var shapes = new List<Vec2[]> { boundary.Expanded(BoundaryGapM).Corners() };
+            if (variant.GrowthDepth > 0)
             {
-                // The whole reserved boundary, as Commit makes it, no further along the spaceport complex's outward side than the limit.
-                double minX = double.PositiveInfinity, maxX = double.NegativeInfinity, maxY = 0;
-                foreach (var e in variant.Members.SelectMany(m => m.Envelopes))
-                    (minX, maxX, maxY) = (Math.Min(minX, e.X - e.Length / 2), Math.Max(maxX, e.X + e.Length / 2), Math.Max(maxY, e.Y + e.Width / 2));
-                if (variant.Runway is { } rw)
-                    (minX, maxX, maxY) = (Math.Min(minX, rw.X - rw.MaxLength / 2), Math.Max(maxX, rw.X + rw.MaxLength / 2), Math.Max(maxY, rw.Y + rw.MaxWidth / 2));
-                var boundary = ToColony(t, mirrored, (minX + maxX) / 2, maxY / 2, maxX - minX, maxY);
-                if (boundary.Corners().Any(p => p.X * keep.Outward.X + p.Y * keep.Outward.Y > keep.Limit))
-                    return false;
+                var corridor = ToColony(t, mirrored, (minX + maxX) / 2, maxY + variant.GrowthDepth / 2, maxX - minX, variant.GrowthDepth);
+                if (terrain.Check(corridor, 1e9).Problem != FootprintProblem.OffMap)
+                    shapes.Add(corridor.Corners());
             }
+            List<Vec2[]>? zones = null;
+            if (variant.Runway is { } runwayBp)
+            {
+                zones = Approaches(t, mirrored, runwayBp);
+                // An approach zone is open ground: it may cross water, but not leave the map or cross another plot.
+                var area = terrain.BuildableArea;
+                if (zones.Any(zone => zone.Any(p => p.X < area.MinX || p.X > area.MaxX || p.Y < area.MinY || p.Y > area.MaxY)))
+                    return false;
+                shapes.AddRange(zones);
+            }
+            // Nothing planned or built there, and no road through it: the geometry first, as it is cheap.
+            foreach (var shape in shapes)
+                if (!occupancy.Free(shape) || occupancy.Crossed(shape))
+                    return false;
             foreach (var member in variant.Members)
                 foreach (var e in member.Envelopes)
                 {
-                    var rect = ToColony(t, mirrored, e.X, e.Y, e.Length, e.Width);
-                    var fit = terrain.Check(rect, member.SlopeLimit);
+                    var fit = terrain.Check(ToColony(t, mirrored, e.X, e.Y, e.Length, e.Width), member.SlopeLimit);
                     if (!Workable(fit))
                         return false;
                     if (!fit.Fits)
                         graded++;
-                    shapes.Add(rect.Corners());
                 }
             if (variant.Runway is { } r)
             {
-                var runway = ToColony(t, mirrored, r.X, r.Y, r.MaxLength, r.MaxWidth);
-                var check = terrain.Check(runway, r.SlopeLimit);
+                var check = terrain.Check(ToColony(t, mirrored, r.X, r.Y, r.MaxLength, r.MaxWidth), r.SlopeLimit);
                 if (!Workable(check))
                     return false;
                 if (!check.Fits)
                     graded++;
                 runwaySpread = check.SpreadSlope;
-                shapes.Add(runway.Corners());
-                foreach (var zone in Approaches(t, mirrored, r))
-                {
-                    // An approach zone is open ground: it may cross water, but not leave the map or cross another plot.
-                    var area = terrain.BuildableArea;
-                    if (zone.Any(p => p.X < area.MinX || p.X > area.MaxX || p.Y < area.MinY || p.Y > area.MaxY))
-                        return false;
-                    shapes.Add(zone);
-                }
             }
-            foreach (var shape in shapes)
-                if (Blocked(layout, shape, null))
-                    return false;
             return true;
         }
 
@@ -301,25 +369,24 @@ namespace Pulsar4X.Colonies.Layout
         {
             layout.AllocationCounter++;
             string id = $"complex-{layout.AllocationCounter}";
-            var complex = new ColonyComplex { Id = id, DefinitionId = bp.UniqueID, Transform = t, Mirrored = mirrored, Variant = variant.Name };
-            double minX = double.PositiveInfinity, maxX = double.NegativeInfinity, maxY = 0;
-            void Extent(double x, double length, double y, double width)
-                => (minX, maxX, maxY) = (Math.Min(minX, x - length / 2), Math.Max(maxX, x + length / 2), Math.Max(maxY, y + width / 2));
+            // Only the founding complex has its members' envelopes laid out at once; any other packs its members together as they come (Pack).
+            var complex = new ColonyComplex { Id = id, DefinitionId = bp.UniqueID, Transform = t, Mirrored = mirrored, Variant = variant.Name, Packed = !bp.ReservedAtFounding };
+            var (minX, maxX, maxY) = Extents(variant);
 
             int n = 0;
-            foreach (var member in variant.Members)
-                foreach (var e in member.Envelopes)
-                {
-                    var envelope = ToColony(t, mirrored, e.X, e.Y, e.Length, e.Width);
-                    layout.Plots.Add(new ColonyPlot
+            if (!complex.Packed)
+                foreach (var member in variant.Members)
+                    foreach (var e in member.Envelopes)
                     {
-                        Id = $"{id}-plot-{n++}", Status = PlotStatus.Reserved, Role = member.Role, ComplexId = id, Envelope = envelope,
-                    });
-                    // Too steep as it is, but within the earthworks limit (BestSite): its pad is graded flat now, in the saved heights.
-                    if (layout.Terrain.Check(envelope, member.SlopeLimit).Problem == FootprintProblem.TooSteep)
-                        layout.Terrain.Grade(envelope);
-                    Extent(e.X, e.Length, e.Y, e.Width);
-                }
+                        var envelope = ToColony(t, mirrored, e.X, e.Y, e.Length, e.Width);
+                        layout.Plots.Add(new ColonyPlot
+                        {
+                            Id = $"{id}-plot-{n++}", Status = PlotStatus.Reserved, Role = member.Role, ComplexId = id, Envelope = envelope,
+                        });
+                        // Too steep as it is, but within the earthworks limit (BestSite): its pad is graded flat now, in the saved heights.
+                        if (layout.Terrain.Check(envelope, member.SlopeLimit).Problem == FootprintProblem.TooSteep)
+                            layout.Terrain.Grade(envelope);
+                    }
             if (variant.Runway is { } r)
             {
                 var runway = ToColony(t, mirrored, r.X, r.Y, r.MaxLength, r.MaxWidth);
@@ -327,7 +394,6 @@ namespace Pulsar4X.Colonies.Layout
                 // Likewise the runway.
                 if (layout.Terrain.Check(runway, r.SlopeLimit).Problem == FootprintProblem.TooSteep)
                     layout.Terrain.Grade(runway);
-                Extent(r.X, r.MaxLength, r.Y, r.MaxWidth);
                 int z = 0;
                 foreach (var zone in Approaches(t, mirrored, r))
                     layout.ClearanceZones.Add(new ColonyClearanceZone { Id = $"{id}-approach-{z++}", Kind = ClearanceKind.Approach, ComplexId = id, Polygon = zone.ToList() });
@@ -340,7 +406,8 @@ namespace Pulsar4X.Colonies.Layout
                 }
             }
             int w = 0;
-            foreach (var way in variant.Ways)
+            // A packed complex lays its first way as lanes from its gate, only as far as its members reach (Pack).
+            foreach (var way in complex.Packed ? new List<FacilityComplexBlueprint.WayBlueprint>() : variant.Ways)
                 layout.Roads.Add(new ColonyLayoutRoad
                 {
                     Id = $"{id}-way-{w++}", Kind = way.Kind == "Taxiway" ? LayoutRoadKind.Taxiway : LayoutRoadKind.Service, WidthM = way.Width,
@@ -418,6 +485,12 @@ namespace Pulsar4X.Colonies.Layout
                 var member = MemberFor(variant, templateId, kind);
                 if (member == null)
                     continue;
+                if (complex.Packed)
+                {
+                    if (Pack(layout, complex, variant, member, footprint) is { } packed)
+                        return packed;
+                    continue;
+                }
                 foreach (var plot in layout.Plots.Where(p => p.ComplexId == complex.Id && p.Role == member.Role))
                     if (plot.Status is PlotStatus.Reserved or PlotStatus.Freed && plot.InstallationId == null
                         && Fits(footprint, plot.Envelope.Length, plot.Envelope.Width))
@@ -425,6 +498,115 @@ namespace Pulsar4X.Colonies.Layout
             }
             return null;
         }
+
+        /// <summary>
+        /// A plot in a packed complex (<see cref="ColonyComplex.Packed"/>): a freed one of the role that holds the footprint, else a new one as
+        /// near its gate as it fits. Members stand in rows along lanes parallel to the anchor edge, each door on its lane: the first lane is the
+        /// blueprint's way, a later one is opened just beyond the row before it, and a spine at the gate joins the lanes. A member keeps
+        /// <see cref="ColonyPlacement.LotGapM"/> from every other and from the spine, inside the reserved boundary, on ground it fits (with
+        /// earthworks up to <see cref="ColonyTerrain.EarthworksSlopeLimit"/>). The lanes reach only as far as the members. Null when there is no room.
+        /// </summary>
+        static ColonyPlot? Pack(ColonyLayoutDB layout, ColonyComplex complex, FacilityComplexBlueprint.VariantBlueprint variant,
+            FacilityComplexBlueprint.MemberBlueprint member, FacilityFootprint footprint)
+        {
+            foreach (var free in layout.Plots.Where(p => p.ComplexId == complex.Id && p.Role == member.Role && p.InstallationId == null && p.Status is PlotStatus.Reserved or PlotStatus.Freed))
+                if (Fits(footprint, free.Envelope.Length, free.Envelope.Width))
+                    return free;
+            var t = complex.Transform;
+            bool mirrored = complex.Mirrored;
+            var (minX, maxX, maxY) = Extents(variant);
+            var way = variant.Ways.FirstOrDefault();
+            // Members stand against the spine's edge, as the blueprint's envelopes leave only the way's width between them at the middle.
+            double half = (way?.Width ?? ColonyPlacement.LocalRoadWidthM) / 2, gap = ColonyPlacement.LotGapM, spine = half;
+            var lanes = new List<double> { way?.FromY ?? half }.Concat(complex.Lanes).ToList();
+            // What stands in the complex already, in its own frame: x along it, y out from its anchor edge.
+            var along = new Vec2(Math.Cos(t.HeadingRad), Math.Sin(t.HeadingRad));
+            var outward = Outward(t);
+            var boxes = layout.Plots.Where(p => p.ComplexId == complex.Id).Select(p =>
+            {
+                var d = p.Envelope.Centre - t.OriginM;
+                double x = Dot(d, along) * (mirrored ? -1 : 1), y = Dot(d, outward);
+                return (X0: x - p.Envelope.Length / 2, X1: x + p.Envelope.Length / 2, Y0: y - p.Envelope.Width / 2, Y1: y + p.Envelope.Width / 2);
+            }).ToList();
+            double length = footprint.LengthM, width = footprint.WidthM;
+            (int Row, double X, double Y, double Score, bool Grade)? best = null;
+            for (int row = 0; row <= lanes.Count; row++)
+            {
+                double laneY;
+                if (row < lanes.Count)
+                    laneY = lanes[row];
+                else
+                {
+                    // A new lane just beyond the last row, once that row has members.
+                    double inner = lanes[row - 1] + half + gap;
+                    var last = boxes.Where(b => Math.Abs(b.Y0 - inner) < 1e-6).ToList();
+                    // Nor past a member that stands across the middle, where the spine would run.
+                    if (last.Count == 0 || boxes.Any(b => b.X0 < spine - 1e-9 && b.X1 > -spine + 1e-9))
+                        break;
+                    laneY = last.Max(b => b.Y1) + gap + half;
+                }
+                double y0 = laneY + half + gap, y1 = y0 + width;
+                if (y1 > maxY + 1e-9 || row + 1 < lanes.Count && y1 > lanes[row + 1] - half - gap + 1e-9)
+                    continue;
+                var xs = new List<double> { spine + length / 2, -(spine + length / 2) };
+                foreach (var b in boxes.Where(b => Math.Abs(b.Y0 - y0) < 1e-6))
+                    xs.AddRange(new[] { b.X1 + gap + length / 2, b.X0 - gap - length / 2 });
+                // Where the blueprint puts it: a member as long as half the complex stands across the middle, as its envelope does, but only on
+                // a row with no lane beyond it, since the spine to further lanes would run through it.
+                bool across = row >= lanes.Count - 1;
+                bool Middle(double x) => Math.Abs(x) < spine + length / 2 - 1e-9;
+                if (across)
+                    xs.AddRange(member.Envelopes.Select(e => e.X).Where(Middle));
+                foreach (double x in xs.OrderBy(x => Middle(x) ? 1 : 0).ThenBy(Math.Abs).ThenBy(x => x))
+                {
+                    if (x - length / 2 < minX - 1e-9 || x + length / 2 > maxX + 1e-9 || !across && Middle(x))
+                        continue;
+                    if (boxes.Any(b => x - length / 2 < b.X1 + gap - 1e-9 && x + length / 2 > b.X0 - gap + 1e-9 && y0 < b.Y1 + gap - 1e-9 && y1 > b.Y0 - gap + 1e-9))
+                        continue;
+                    var fit = layout.Terrain.Check(ToColony(t, mirrored, x, (y0 + y1) / 2, length, width), member.SlopeLimit);
+                    if (!Workable(fit))
+                        continue;
+                    // Nearest the gate, on the first row that has room there; each row's nearest place is the first that fits.
+                    double score = new Vec2(x, (y0 + y1) / 2).Length;
+                    if (best == null || score < best.Value.Score - 1e-9)
+                        best = (row, x, laneY, score, !fit.Fits);
+                    break;
+                }
+            }
+            if (best is not { } at)
+                return null;
+            if (at.Row == lanes.Count)
+                complex.Lanes.Add(at.Y);
+            double centreY = at.Y + half + gap + width / 2;
+            var rect = ToColony(t, mirrored, at.X, centreY, length, width);
+            if (at.Grade)
+                layout.Terrain.Grade(rect);
+            layout.AllocationCounter++;
+            var plot = new ColonyPlot { Id = $"{complex.Id}-plot-a{layout.AllocationCounter}", Status = PlotStatus.Reserved, Role = member.Role, ComplexId = complex.Id, Envelope = rect };
+            layout.Plots.Add(plot);
+            // Its lane, from the spine to past its far end, on its side of the spine; and the spine out to the last lane.
+            string laneId = $"{complex.Id}-way-lane{at.Row}{(at.X > 0 ? "a" : "b")}";
+            double reach = Math.Max(Math.Abs(at.X) + length / 2, layout.Roads.FirstOrDefault(r => r.Id == laneId) is { } lane ? Dot(lane.Points[^1] - lane.Points[0], along * (mirrored ? -1 : 1)) * Math.Sign(at.X) : 0);
+            layout.Roads.RemoveAll(r => r.Id == laneId);
+            layout.Roads.Add(new ColonyLayoutRoad
+            {
+                Id = laneId, Kind = LayoutRoadKind.Service, WidthM = 2 * half,
+                Points = new List<Vec2> { Point(t, mirrored, 0, at.Y), Point(t, mirrored, Math.Sign(at.X) * reach, at.Y) },
+            });
+            if (complex.Lanes.Count > 0)
+            {
+                layout.Roads.RemoveAll(r => r.Id == $"{complex.Id}-way-spine");
+                layout.Roads.Add(new ColonyLayoutRoad
+                {
+                    Id = $"{complex.Id}-way-spine", Kind = LayoutRoadKind.Service, WidthM = 2 * half,
+                    Points = new List<Vec2> { Point(t, mirrored, 0, lanes[0]), Point(t, mirrored, 0, complex.Lanes[^1]) },
+                });
+            }
+            layout.LayoutRevision++;
+            return plot;
+        }
+
+        static double Dot(Vec2 a, Vec2 b) => a.X * b.X + a.Y * b.Y;
 
         /// <summary>The footprint inside its envelope, against the envelope's anchor edge (the one toward the colony).</summary>
         static RotatedRect Anchored(ColonyLayoutDB layout, ColonyPlot plot, FacilityFootprint footprint)
@@ -545,6 +727,9 @@ namespace Pulsar4X.Colonies.Layout
             if (footprint.LengthM > e.Length + 1e-9)
                 return $"The upgrade is {footprint.LengthM:0} m long; its plot holds {e.Length:0} m along the complex, and only grows outward." + another;
             var complex = layout.Complexes.First(c => c.Id == plot.ComplexId);
+            // A packed complex keeps no room round a member: its neighbours and lanes stand right beside it.
+            if (complex.Packed)
+                return $"The upgrade ({footprint.LengthM:0} x {footprint.WidthM:0} m) does not fit its {e.Length:0} x {e.Width:0} m plot among its neighbours." + another;
             if (complex.GrowthCorridor is not { } corridor)
                 return "The upgrade does not fit its plot, and the complex has no growth corridor (the map's edge)." + another;
             double grow = footprint.WidthM - e.Width;

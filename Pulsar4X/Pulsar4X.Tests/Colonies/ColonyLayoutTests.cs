@@ -405,6 +405,81 @@ public class ColonyLayoutTests
                 Assert.That(plot.Envelope.Corners().Max(Out), Is.LessThanOrEqualTo(anchor + 1e-6), $"{plot.Role} plot is on the town side");
     }
 
+    /// <summary>
+    /// Item 64 round 3, follow-up C: on flat ground and on the colony's own generated ground, every built plot has a road at its side, and
+    /// that road is joined to the network (a regional road, or the one network where there is none). A further complex's members stand
+    /// together from its gate, each within a lane and two gaps of another, not spread over its reserved ground. No road runs through a
+    /// built plot or a runway except the ways of its own complex.
+    /// </summary>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void EveryBuiltPlot_IsReachedByTheRoadNetwork_AndAComplexsMembersStandTogether(bool generated)
+    {
+        var layout = new ColonyLayoutDB(generated ? ColonyTerrain.For(_colony)! : ColonyTerrain.Flat());
+        Assert.That(ColonyComplexes.ReserveAtFounding(layout, _game.StartingGameData), Is.Null);
+        ColonyPlacement.RerouteRegionalRoads(layout);
+        foreach (var complex in layout.Complexes.Where(c => c.Founding))
+            ColonyPlacement.ConnectComplex(layout, complex);
+        var all = Instances.ComponentsByDesign.SelectMany(kv => kv.Value).ToList();
+        foreach (var instance in all.Concat(all).Take(80))
+            ColonyLayouts.Place(_colony, layout, new ComponentInstance(instance.Design), true, out _);
+        var built = layout.Plots.Where(p => p.Status == PlotStatus.Built && p.Footprint != null).ToList();
+        Assert.That(built.Count, Is.GreaterThan(30), "most facilities are placed");
+
+        // The roads that meet, end to side; a complex's own ways meet through its apron.
+        var roads = layout.Roads.Where(r => r.Kind != LayoutRoadKind.Taxiway).ToList();
+        static double ToSegment(Pulsar4X.Ships.Layout.Vec2 p, Pulsar4X.Ships.Layout.Vec2 a, Pulsar4X.Ships.Layout.Vec2 b)
+        {
+            var ab = b - a;
+            double l2 = ab.X * ab.X + ab.Y * ab.Y, t = l2 < 1e-12 ? 0 : Math.Clamp(((p - a).X * ab.X + (p - a).Y * ab.Y) / l2, 0, 1);
+            return (a + ab * t - p).Length;
+        }
+        bool EndOn(ColonyLayoutRoad r, ColonyLayoutRoad s)
+            => new[] { r.Points[0], r.Points[^1] }.Any(e => Enumerable.Range(1, s.Points.Count - 1).Any(i => ToSegment(e, s.Points[i - 1], s.Points[i]) <= (r.WidthM + s.WidthM) / 2 + 2));
+        var group = Enumerable.Range(0, roads.Count).ToArray();
+        int Find(int i) => group[i] == i ? i : group[i] = Find(group[i]);
+        for (int i = 0; i < roads.Count; i++)
+            for (int j = 0; j < roads.Count; j++)
+                if (i != j && (EndOn(roads[i], roads[j]) || roads[i].Id.Split("-way-")[0] is var c && c != roads[i].Id && roads[j].Id.StartsWith(c + "-way-")))
+                    group[Find(i)] = Find(j);
+        bool hasRegional = roads.Any(r => r.Kind == LayoutRoadKind.Regional);
+        var networked = Enumerable.Range(0, roads.Count).Where(i => hasRegional ? roads.Where((r, k) => r.Kind == LayoutRoadKind.Regional && Find(k) == Find(i)).Any() : true).Select(Find).ToHashSet();
+        if (!hasRegional)
+            Assert.That(networked, Has.Count.EqualTo(1), "one network where there is no regional road");
+        foreach (var plot in built)
+        {
+            var f = plot.Footprint!.Value;
+            var at = Enumerable.Range(0, roads.Count).Where(i => Enumerable.Range(1, roads[i].Points.Count - 1)
+                .Any(k => ColonyGeometry.SegmentHitsPolygon(roads[i].Points[k - 1], roads[i].Points[k], f.Expanded(ColonyPlacement.LotGapM + roads[i].WidthM / 2 + 1.5).Corners()))).ToList();
+            Assert.That(ColonyPlacement.Reached(layout, f), $"{plot.Id} ({plot.Role}) has a road at its side");
+            Assert.That(at.Any(i => networked.Contains(Find(i))), $"{plot.Id} ({plot.Role}): its road is joined to the network");
+        }
+
+        // A further complex's members stand together.
+        foreach (var complex in layout.Complexes.Where(c => c.Packed))
+        {
+            var members = built.Where(p => p.ComplexId == complex.Id).Select(p => p.Footprint!.Value).ToList();
+            if (members.Count < 2)
+                continue;
+            // A gap each side of a lane: the lane is the blueprint's way, 10 m wide; across the spine, a lane's width again.
+            double near = ColonyPlacement.LotGapM * 2 + 20;
+            var reached = new HashSet<int> { 0 };
+            while (Enumerable.Range(0, members.Count).Where(i => !reached.Contains(i) && reached.Any(j => members[i].Expanded(near / 2).Overlaps(members[j].Expanded(near / 2)))).ToList() is { Count: > 0 } next)
+                reached.UnionWith(next);
+            Assert.That(reached, Has.Count.EqualTo(members.Count), $"{complex.DefinitionId}: its {members.Count} members stand together: {string.Join("; ", members)}");
+        }
+
+        // No road through a built plot or a runway, but its own complex's ways.
+        foreach (var plot in layout.Plots.Where(p => p.Footprint != null && p.Status == PlotStatus.Built || p.Role == ColonyComplexes.RunwayRole))
+        {
+            var rect = plot.Footprint ?? plot.Envelope;
+            var inner = rect with { Length = rect.Length - 1, Width = rect.Width - 1 };
+            foreach (var road in layout.Roads.Where(r => plot.ComplexId == null || !r.Id.StartsWith(plot.ComplexId + "-way-")))
+                for (int i = 1; i < road.Points.Count; i++)
+                    Assert.That(ColonyGeometry.SegmentHitsPolygon(road.Points[i - 1], road.Points[i], inner.Corners()), Is.False, $"{road.Id} through {plot.Id} ({plot.Role})");
+        }
+    }
+
     [Test]
     public void Designer_ShowsAFacilityAtItsGroundArea()
     {
