@@ -113,9 +113,19 @@ public partial class HullSectionTests
         {
             bool outside = HullParts.IsSection(design) || HullParts.IsThruster(design) || ShipDesignLayout.CategoryOf(design) is Pulsar4X.Ships.Layout.CoreCategory.Solar or Pulsar4X.Ships.Layout.CoreCategory.Weapons;
             bool inside = ShipDesignLayout.CategoryOf(design) is Pulsar4X.Ships.Layout.CoreCategory.Bridge or Pulsar4X.Ships.Layout.CoreCategory.Crew or Pulsar4X.Ships.Layout.CoreCategory.Fuel or Pulsar4X.Ships.Layout.CoreCategory.Cargo;
+            // Item 47 R2: the standard Command Room sits through the hull; the Hardened Command Room stays inside.
+            if (design.TemplateID == "ship-command")
+            {
+                inside = false;
+                outside = true;
+            }
+            else if (design.TemplateID == "ship-command-hardened")
+                inside = true;
             if (outside || inside)
                 Assert.That(HullParts.GoesInside(design, _data), Is.EqualTo(inside), design.Name);
         }
+        Assert.That(HullParts.GoesInside(Section("ship-command"), _data), Is.False, "the standard Command Room sits through the hull");
+        Assert.That(HullParts.GoesInside(Section("ship-command-hardened"), _data), Is.True, "the Hardened Command Room is inside");
     }
 
     [Test]
