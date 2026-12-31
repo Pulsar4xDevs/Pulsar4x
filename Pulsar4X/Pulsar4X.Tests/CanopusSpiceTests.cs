@@ -159,6 +159,36 @@ public class CanopusSpiceTests
     }
 
     [Test]
+    public void FindingSpice_LogsOneSpiceFoundEvent_ForTheFaction()
+    {
+        var created = NewGame(12345678);
+        var game = created.Game;
+        if (!created.Faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var arrakis = Arrakis(game);
+        if (!arrakis.TryGetDataBlob<MineralsDB>(out var minerals)) throw new KeyNotFoundException(nameof(MineralsDB));
+
+        var events = new List<Events.Event>();
+        void OnEvent(Events.Event e) => events.Add(e);
+        game.Events.Subscribe(Events.EventType.SpiceFound, OnEvent);
+        try
+        {
+            GeoSurveyLevels.GrantCrustAccess(minerals, arrakis, info, game, GeoSurveyLevels.SurfaceLevel);
+            Assert.That(events, Is.Empty, "a surface survey does not find spice");
+
+            GeoSurveyLevels.GrantCrustAccess(minerals, arrakis, info, game, GeoSurveyLevels.CrustLevel);
+            GeoSurveyLevels.GrantCrustAccess(minerals, arrakis, info, game, GeoSurveyLevels.CrustLevel);
+            Assert.That(events, Has.Count.EqualTo(1), "once, not on every later survey");
+            Assert.That(events[0].FactionId, Is.EqualTo(created.Faction.Id));
+            Assert.That(events[0].EntityId, Is.EqualTo(arrakis.Id));
+            Assert.That(events[0].Message, Does.Contain("Arrakis"));
+        }
+        finally
+        {
+            game.Events.Unsubscribe(Events.EventType.SpiceFound, OnEvent);
+        }
+    }
+
+    [Test]
     public void SpiceHarvester_GathersOnlySpice()
     {
         var created = NewGame(12345678);

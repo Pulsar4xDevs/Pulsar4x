@@ -151,7 +151,7 @@ namespace Pulsar4X.Client
             "ResearchCompleted" or "AlienTechDiscovered" => Topic.Research,
             _ when type.StartsWith("Technology", StringComparison.Ordinal) || type.StartsWith("Scientist", StringComparison.Ordinal) => Topic.Research,
             "GeoSurveyCompleted" or "JumpPointSurveyCompleted" or "JumpPointFound" or "NewSystemDiscovered" or "MineralsLocated"
-                or "SensorScanCompleted" or "DoomAsteroidDetected" => Topic.Surveys,
+                or "SensorScanCompleted" or "DoomAsteroidDetected" or "SpiceFound" => Topic.Surveys,
             "OrdersHalt" or "OrdersCompleted" or "WarpExited" or "JumpExited" or "FuelExhausted" or "ShipRefitBegan" or "ShipRefitCompleted"
                 or "ShipRefitUnloaded" or "ShipUnderCrewed" or "LifeSupportFailing" or "SOIChanged" or "CrewTransferred"
                 or "ObsoleteDesignRemoved" or "ShipWrecked" or "WreckBrokenUp" or "SalvageReport" or "TowReport" => Topic.Ships,

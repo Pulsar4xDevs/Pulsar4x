@@ -230,5 +230,10 @@ namespace Pulsar4X.Events
         /// <summary>An army has no colony of its own left that it can reach, its people begin to desert, or the last of them have (<see cref="Pulsar4X.GroundCombat.ArmyHomes"/>).</summary>
         ArmyHomeless,
         #endregion
+
+        #region Spice (appended so saved ordinals stay put)
+        /// <summary>A faction's own Crust survey or colony founding found spice, and Spice Harvesting is on its tech tree (<see cref="Pulsar4X.Industry.Spice.RevealTech"/>).</summary>
+        SpiceFound,
+        #endregion
     }
 }
