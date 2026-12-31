@@ -184,7 +184,7 @@ public class ThrumbroodSlice2Tests
     {
         double Gain(bool far)
         {
-            var s = Build();
+            var s = Build(settings: new ThrumbroodSettings { BroodSacReserve_kgPerKg = 1e9 }); // her sac does not cap the reserve here
             var queen = ThrumbroodFactory.SeedQueen(s.Brood, far ? Rock(s, 3 * AU, iron: 0) : s.Body);
             double kW = ThrumbroodProcessor.SolarKW(queen);
             ThrumbroodProcessor.Step(s.System, s.Day(10));
@@ -247,7 +247,7 @@ public class ThrumbroodSlice2Tests
     }
 
     [Test]
-    public void NoMandibles_OrNoAsteroid_EatsNothing()
+    public void NoMandibles_GrazesAtTheLarvaRate_AndNoAsteroid_EatsNothing()
     {
         var s = Build();
         var rock = Rock(s, 2.5 * AU);
@@ -259,9 +259,96 @@ public class ThrumbroodSlice2Tests
 
         ThrumbroodProcessor.Step(s.System, s.Day(5));
 
-        Assert.That(Iron(rock), Is.EqualTo(100_000));
-        Assert.That(Db(young).GrowthMass_kg, Is.EqualTo(youngGrowth));
+        // Item 18, 1 Jan 2027: before this a larva with no mandibles ate nothing and so could never grow.
+        long grazed = (long)Math.Floor(5 * s.Settings.LarvaGraze_kgPerDay + 1e-9);
+        Assert.That(Iron(rock), Is.EqualTo(100_000 - grazed), "a larva grazes the rock it is at");
+        Assert.That(Db(young).GrowthMass_kg + Biomass(s, young), Is.EqualTo(youngGrowth + grazed * s.Settings.AsteroidGrowthYield).Within(1e-9));
         Assert.That(Db(hungry).GrowthMass_kg, Is.EqualTo(hungryGrowth), "Earth is not an asteroid");
+    }
+
+    [Test]
+    public void ALarvaGrazing_ReachesStageTwo_AndGrowsItsIonDrive()
+    {
+        var s = Build();
+        var rock = Rock(s, 2.5 * AU);
+        var larva = ThrumbroodFactory.SpawnLarva(s.Brood, rock);
+        double days = (s.Settings.StageThresholds_kg[1] + 200) / (s.Settings.LarvaGraze_kgPerDay * s.Settings.AsteroidGrowthYield);
+
+        ThrumbroodProcessor.Step(s.System, s.Day(days));
+
+        Assert.That(Db(larva).Stage, Is.EqualTo(2), "slow, but it grows on rock alone");
+        Assert.That(Db(larva).Organs.Select(o => o.Id), Does.Contain("ion-drive"));
+        Assert.That(larva.HasDataBlob<NewtonThrustAbilityDB>(), Is.True);
+    }
+
+    [Test, Category("FastCheck")]
+    public void TheDefaults_GrowSlowlyOnRock_AndFasterOnShipsAndSiblings()
+    {
+        var d = new ThrumbroodSettings();
+        Assert.That(d.AsteroidGrowthYield, Is.LessThan(d.WreckGrowthYield));
+        Assert.That(d.WreckGrowthYield, Is.LessThanOrEqualTo(d.SiblingGrowthYield));
+        Assert.That(d.LarvaGraze_kgPerDay, Is.LessThan(d.AsteroidBite_kgPerDay), "a larva grazes more slowly than new mandibles bite");
+        double wreckPerDay = 1_000 * 24 / d.WreckEatTime_hours; // per new pair of mandibles (ThrumbroodProcessor.EatWreck)
+        Assert.That(wreckPerDay * d.WreckGrowthYield, Is.GreaterThan(d.AsteroidBite_kgPerDay * d.AsteroidGrowthYield), "a wreck feeds faster than a rock");
+    }
+
+    // ----- the ion drive grows with its organ (item 18, 1 Jan 2027) -----
+
+    static double Thrust(Entity e) => (e.TryGetDataBlob<NewtonThrustAbilityDB>(out var t) ? t : throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB))).ThrustInNewtons;
+
+    static double ExpectedThrust(Scene s, double driveKg) => s.Settings.IonExhaustVelocity_ms * s.Settings.IonFuelBurn_kgPerSPerKg * driveKg;
+
+    [Test]
+    public void TheIonDrive_GrowsWithItsOrgan_AndIsNeverCountedTwice()
+    {
+        var s = Build();
+        var creature = ThrumbroodFactory.SpawnLarva(s.Brood, s.Body);
+        ThrumbroodGrowth.Grow(creature, s.Settings.StageThresholds_kg[1]); // stage 2: the drive grows in
+        Assert.That(Thrust(creature), Is.EqualTo(ExpectedThrust(s, Organ(creature, "ion-drive").Mass_kg)).Within(1e-9));
+        double first = Thrust(creature);
+
+        ThrumbroodGrowth.Grow(creature, 900); // still stage 2: enlarging only
+        ThrumbroodBody.Step(creature, Db(creature), s.Settings); // a growth step resizes the organs
+        double drive = Organ(creature, "ion-drive").Mass_kg;
+        Assume.That(drive, Is.GreaterThan(s.Settings.NewOrganMass_kg), "this seed enlarges the drive");
+        Assert.That(Thrust(creature), Is.EqualTo(ExpectedThrust(s, drive)).Within(1e-9), "thrust follows the organ's mass");
+        Assert.That(Thrust(creature), Is.GreaterThan(first));
+        var designBurn = DesignOf(creature, "ion-drive").GetAttribute<NewtonionThrustAtb>().FuelBurnRate;
+        if (!creature.TryGetDataBlob<NewtonThrustAbilityDB>(out var ability)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        Assert.That(ability.FuelBurnRate, Is.EqualTo(designBurn).Within(1e-15));
+        Assert.That(ability.PowerDraw_kW, Is.EqualTo(DesignOf(creature, "ion-drive").GetAttribute<NewtonionThrustAtb>().PowerDraw_kW).Within(1e-9));
+
+        ThrumbroodBody.Step(creature, Db(creature), s.Settings);
+        ThrumbroodBody.Step(creature, Db(creature), s.Settings);
+        Assert.That(Thrust(creature), Is.EqualTo(ExpectedThrust(s, drive)).Within(1e-9), "more steps do not add it again");
+    }
+
+    [Test]
+    public void ALostIonDrive_TakesItsThrustWithIt()
+    {
+        var s = Build();
+        var creature = ThrumbroodFactory.SpawnLarva(s.Brood, s.Body);
+        ThrumbroodGrowth.Grow(creature, s.Settings.StageThresholds_kg[2]); // stage 3, so losing the drive alone does not kill it
+        Assume.That(Thrust(creature), Is.GreaterThan(0));
+        creature.RemoveComponent(ThrumbroodOrgans.ComponentOf(creature, Organ(creature, "ion-drive"))!);
+
+        ThrumbroodProcessor.Step(s.System, s.Day(1));
+
+        Assume.That(creature.IsValid, Is.True);
+        Assert.That(Organ(creature, "ion-drive").Lost, Is.True);
+        Assert.That(Thrust(creature), Is.Zero, "no drive organ, no thrust (the engine's uninstall would have kept it)");
+    }
+
+    [Test]
+    public void TheThrumbroodPass_LeavesANormalShipsThrustAlone()
+    {
+        var s = Build();
+        var ship = s.System.GetAllEntitiesWithDataBlob<NewtonThrustAbilityDB>().Where(e => !e.HasDataBlob<ThrumbroodDB>()).OrderBy(e => e.Id).First();
+        double before = Thrust(ship);
+        var creature = ThrumbroodFactory.SpawnLarva(s.Brood, s.Body);
+        ThrumbroodGrowth.Grow(creature, s.Settings.StageThresholds_kg[2]);
+        ThrumbroodProcessor.Step(s.System, s.Day(1));
+        Assert.That(Thrust(ship), Is.EqualTo(before));
     }
 
     [Test]

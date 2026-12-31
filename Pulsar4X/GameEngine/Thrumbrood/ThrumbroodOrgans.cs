@@ -61,6 +61,31 @@ public static class ThrumbroodOrgans
             if (!organ.Lost && ComponentOf(creature, organ) is { } instance)
                 Resize(creature, instance, organ.Id, organ.Mass_kg, settings);
         }
+        RefreshThrust(creature);
+    }
+
+    /// <summary>
+    /// Sets the creature's thrust ability to the sum of its installed drive organs. The engine's thrust attribute adds its
+    /// thrust at install and takes nothing off at uninstall (Movement code, left as it is for every other ship), so a resized,
+    /// lost or regrown drive organ would otherwise keep, or double, the thrust it grew in with. Worked out from the parts, so
+    /// nothing is counted twice however often it runs. Fuel and Δv are left to the engine.
+    /// </summary>
+    internal static void RefreshThrust(Entity creature)
+    {
+        if (!creature.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrust) || !creature.TryGetDataBlob<ComponentInstancesDB>(out var instances))
+            return;
+        double burn = 0, newtons = 0, power = 0;
+        if (instances.TryGetComponentsByAttribute<NewtonionThrustAtb>(out var drives))
+            foreach (var drive in drives)
+            {
+                var atb = drive.Design.GetAttribute<NewtonionThrustAtb>();
+                burn += atb.FuelBurnRate;
+                newtons += atb.ExhaustVelocity * atb.FuelBurnRate;
+                power += atb.PowerDraw_kW;
+            }
+        thrust.FuelBurnRate = burn;
+        thrust.ThrustInNewtons = newtons;
+        thrust.PowerDraw_kW = power;
     }
 
     /// <summary>
@@ -177,8 +202,8 @@ public static class ThrumbroodOrgans
 
     /// <summary>
     /// Sizes an installed organ's design to <paramref name="mass"/>: solar area, battery capacity and rates, sensor
-    /// sensitivity and bite rate follow the mass. The ion drive keeps the thrust it grew in with (its thrust ability
-    /// sums thrust at install and has no uninstall, which is Movement code).
+    /// sensitivity, bite rate and the ion drive's burn, thrust and power follow the mass. The drive's change reaches the
+    /// thrust ability through <see cref="RefreshThrust"/>, at the end of <see cref="ResizeAll"/>.
     /// </summary>
     static void Resize(Entity creature, ComponentInstance instance, string organId, double mass, ThrumbroodSettings settings)
     {
@@ -227,6 +252,12 @@ public static class ThrumbroodOrgans
             spine.MagazineRounds = SpineMagazine(mass, settings);
         if (design.HasAttribute<PointDefenceAtb>())
             design.AttributesByType[typeof(PointDefenceAtb)] = HeatVents(mass, settings);
+        if (design.TryGetAttribute<NewtonionThrustAtb>(out var ion))
+        {
+            var sized = IonDrive(mass, settings);
+            ion.FuelBurnRate = sized.FuelBurnRate;
+            ion.PowerDraw_kW = sized.PowerDraw_kW;
+        }
         if (design.TryGetAttribute<GenericBeamWeaponAtb>(out var crown))
             crown.Energy = (int)(mass * settings.CrownJoules_perKg);
         // The jump organ's and the reactor organ's installs are symmetric: out at the old size, in at the new.

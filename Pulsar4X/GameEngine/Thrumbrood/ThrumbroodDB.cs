@@ -113,6 +113,12 @@ public class ThrumbroodDB : BaseDataBlob
     /// <summary>Why its last move could not be ordered (movement it lacks), or empty.</summary>
     public string MoveNote = "";
 
+    /// <summary>The daily pass that first saw <see cref="MoveNote"/>; the move is tried again <see cref="ThrumbroodSettings.MoveRetry_days"/> later.</summary>
+    public DateTime? MoveNoteAt;
+
+    /// <summary>The body a refused move to a body was for (-1: none); a move to another body is tried at once.</summary>
+    public int MoveNoteBodyId = -1;
+
     /// <summary>
     /// Slice G (Q16): in a system with no queen, one of two or more top-stage creatures that can fight. Rival candidates hunt each other
     /// (Q17, ordinary combat) and the winner eats the dead (Q18); then the survivor is the candidate.
@@ -155,6 +161,8 @@ public class ThrumbroodDB : BaseDataBlob
         Mode = db.Mode;
         TargetId = db.TargetId;
         MoveNote = db.MoveNote;
+        MoveNoteAt = db.MoveNoteAt;
+        MoveNoteBodyId = db.MoveNoteBodyId;
         RivalCandidate = db.RivalCandidate;
         CarriedFood_kg = db.CarriedFood_kg;
     }

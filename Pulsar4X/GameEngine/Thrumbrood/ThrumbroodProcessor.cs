@@ -96,7 +96,7 @@ public class ThrumbroodProcessor : IFullRateHotloopProcessor
             ThrumbroodBody.Step(creature, db, settings);
         }
         if (db.IsQueen)
-            db.SpawnReserve_kg += SolarKW(creature) * 24 * days * settings.ReserveKgPerKWh;
+            ThrumbroodGrowth.AddToReserve(db, SolarKW(creature) * 24 * days * settings.ReserveKgPerKWh, settings);
         Eat(creature, days, settings);
         ThrumbroodWeapons.GrowSpines(creature, db, settings, days);
     }
@@ -204,11 +204,14 @@ public class ThrumbroodProcessor : IFullRateHotloopProcessor
     /// <summary>
     /// Bites the mandibles' rate × days of minerals off the creature's food (<see cref="FoodFor"/>), lowest mineral id
     /// first, through <see cref="MiningHelper.Deplete"/> as mines do, and feeds the creature the eaten mass ×
-    /// <see cref="ThrumbroodSettings.AsteroidGrowthYield"/>. Returns the kg eaten.
+    /// <see cref="ThrumbroodSettings.AsteroidGrowthYield"/>. A creature with no living mandibles (a larva below stage 4) grazes
+    /// at <see cref="ThrumbroodSettings.LarvaGraze_kgPerDay"/> instead. Returns the kg eaten.
     /// </summary>
     internal static double EatRock(Entity creature, double days, ThrumbroodSettings settings)
     {
-        double bite = ThrumbroodOrgans.BitePerDay(creature) * days;
+        if (!creature.TryGetDataBlob<ThrumbroodDB>(out var db)) throw new KeyNotFoundException(nameof(ThrumbroodDB));
+        double perDay = MandibleMass(db) > 0 ? ThrumbroodOrgans.BitePerDay(creature) : settings.LarvaGraze_kgPerDay;
+        double bite = perDay * days;
         if (!(bite > 0))
             return 0;
         var rock = FoodFor(creature, settings);
@@ -269,7 +272,11 @@ public class ThrumbroodProcessor : IFullRateHotloopProcessor
         return 1;
     }
 
-    /// <summary>Spawns one larva if the interval, the reserve and the cap allow.</summary>
+    /// <summary>
+    /// Spawns one larva if the interval, the reserve and the cap allow. A queen crowned on her way somewhere (a candidate
+    /// that was grazing) waits until the move is over, so her larvae are born round the body she settles at, not round
+    /// whatever her transfer orbit is parented to.
+    /// </summary>
     static void QueenStep(Entity queen, int countInSystem, DateTime at)
     {
         if (!queen.TryGetDataBlob<ThrumbroodDB>(out var db)) throw new KeyNotFoundException(nameof(ThrumbroodDB));
@@ -277,6 +284,7 @@ public class ThrumbroodProcessor : IFullRateHotloopProcessor
         if (!queen.TryGetDataBlob<PositionDB>(out var queenPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
         var parent = queenPositionDB.Parent;
         if (parent == null
+            || ThrumbroodAI.Moving(queen)
             || at < db.NextSpawnAt
             || db.SpawnReserve_kg < settings.SpawnMassCost_kg
             || countInSystem >= settings.MaxPerSystem)
