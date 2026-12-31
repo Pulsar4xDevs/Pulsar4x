@@ -153,6 +153,12 @@ namespace Pulsar4X.Client
             var strip1 = _camera.ToScreen(view.LengthM / 2, -view.WidthM / 2, cx, cy);
             draw.AddRect(strip0, strip1, U32(new Vector4(1, 1, 1, 0.25f)));
 
+            if (view.River is { } river)
+                draw.AddRectFilled(_camera.ToScreen(river.MinX, river.MaxY, cx, cy), _camera.ToScreen(river.MaxX, river.MinY, cx, cy), U32(new Vector4(0.22f, 0.42f, 0.58f, 1)));
+            foreach (var road in view.Roads ?? Array.Empty<ColonyRoadView>())
+                draw.AddRectFilled(_camera.ToScreen(road.MinX, road.MaxY, cx, cy), _camera.ToScreen(road.MaxX, road.MinY, cx, cy),
+                    U32(road.Bridge ? new Vector4(0.80f, 0.78f, 0.72f, 1) : new Vector4(0.42f, 0.40f, 0.36f, 1)));
+
             foreach (var lot in view.Lots)
                 DrawLot(draw, lot, origin, size, cx, cy);
 
