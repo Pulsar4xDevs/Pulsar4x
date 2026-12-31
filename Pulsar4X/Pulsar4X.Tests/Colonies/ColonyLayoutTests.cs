@@ -259,6 +259,42 @@ public class ColonyLayoutTests
             Assert.That(projector.ProjectEntity(_colony, rival).HasView<ColonyLayoutView>(), Is.False);
     }
 
+    /// <summary>
+    /// Item 64 round 3, slices 8 and 9: the generated colony's stock facilities go into their complexes, and in multiplayer only its owner
+    /// gets the saved layout with its reserved outlines, growth corridors and approach zones; a second player's client gets none of it.
+    /// </summary>
+    [Test]
+    public void TheSavedLayout_FillsTheStockComplexes_AndItsReservedOutlinesGoToTheOwnerOnly()
+    {
+        var second = FactionFactory.CreateBasicFaction(_game, "Second Player", "SP", 0);
+        var layout = ColonyLayouts.Ensure(_colony)!;
+        Assert.That(layout, Is.Not.Null);
+        var data = _game.StartingGameData;
+        // Every member of a further complex has a plot: in a complex of its own kind, or alone where no such complex fits the ground.
+        // (The founding spaceport's members are refused when it has no room; that is its own rule.)
+        foreach (var instance in Instances.AllComponents.Values)
+        {
+            var bp = data.FacilityComplexes.Values.FirstOrDefault(b => b.Full.Members.Any(m => m.TemplateIds.Contains(instance.Design.TemplateID ?? "")));
+            if (bp == null || bp.ReservedAtFounding)
+                continue;
+            var plot = layout.Plots.SingleOrDefault(p => p.InstallationId == instance.UniqueID);
+            Assert.That(plot, Is.Not.Null, $"{instance.Design.TemplateID} has a plot");
+            if (plot!.ComplexId != null)
+                Assert.That(layout.Complexes.Single(c => c.Id == plot.ComplexId).DefinitionId, Is.EqualTo(bp.UniqueID), instance.Design.TemplateID);
+        }
+        Assert.That(layout.Complexes.Any(c => c.DefinitionId != "spaceport-complex"), "some further complex is reserved");
+        Assert.That(layout.Plots.Any(p => p.Status == PlotStatus.Reserved && p.InstallationId == null), "the colony has reserved empty ground");
+
+        var projector = new GameProjector(_game);
+        var mine = projector.ProjectEntity(_colony, _faction.Id).GetView<ColonyLayoutView>()!.Saved!;
+        Assert.That(mine.Outlines.Select(o => o.Kind), Has.Member("Complex").And.Member("Corridor"));
+        Assert.That(mine.Plots.Any(p => p.Status == nameof(PlotStatus.Reserved)), "the owner sees its reserved plots");
+
+        var theirs = projector.ProjectEntity(_colony, second.Id);
+        Assert.That(theirs.HasView<ColonyLayoutView>(), Is.False, "no reserved outline, corridor or approach zone reaches the second player");
+        Assert.That(theirs.HasView<ColonyGroundView>(), Is.False, "nor the owner's terrain");
+    }
+
     [Test]
     public void Designer_ShowsAFacilityAtItsGroundArea()
     {
