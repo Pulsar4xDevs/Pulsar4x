@@ -7,10 +7,24 @@ using Pulsar4X.Api;
 namespace Pulsar4X.Client;
 
 /// <summary>A room as it is drawn: a box, or a circle for a dome that other rooms stand in.</summary>
-internal readonly record struct RoomShape(Vector2 Centre, Vector2 Half, bool Round)
+internal readonly record struct RoomShape(Vector2 Centre, Vector2 Half, bool Round, float Turn = 0)
 {
+    /// <summary>Its own axes in the plan: <see cref="Half"/>.X along the first, .Y along the second, turned by <see cref="Turn"/> (radians, plan frame).</summary>
+    Vector2 AxisX => new(MathF.Cos(Turn), MathF.Sin(Turn));
+    Vector2 AxisY => new(-MathF.Sin(Turn), MathF.Cos(Turn));
+
+    /// <summary>A plan point in its own unturned frame about its middle.</summary>
+    Vector2 Local(Vector2 p) => new(Vector2.Dot(p - Centre, AxisX), Vector2.Dot(p - Centre, AxisY));
+
+    /// <summary>Its four corners in the plan, counter-clockwise in its own frame from the corner at -Half.</summary>
+    public Vector2[] Corners()
+    {
+        Vector2 x = AxisX * Half.X, y = AxisY * Half.Y;
+        return new[] { Centre - x - y, Centre + x - y, Centre + x + y, Centre - x + y };
+    }
+
     public bool Contains(Vector2 p, float margin = 0) => Round ? Vector2.Distance(p, Centre) <= Half.X + margin
-        : MathF.Abs(p.X - Centre.X) <= Half.X + margin && MathF.Abs(p.Y - Centre.Y) <= Half.Y + margin;
+        : MathF.Abs(Local(p).X) <= Half.X + margin && MathF.Abs(Local(p).Y) <= Half.Y + margin;
 
     /// <summary>The point of its edge in a direction from its middle.</summary>
     public Vector2 Edge(Vector2 way)
@@ -18,7 +32,8 @@ internal readonly record struct RoomShape(Vector2 Centre, Vector2 Half, bool Rou
         if (way.LengthSquared() < 1e-6f)
             way = -Vector2.UnitX;
         way = Vector2.Normalize(way);
-        return Centre + way * (Round ? Half.X : MathF.Min(Half.X / MathF.Max(1e-4f, MathF.Abs(way.X)), Half.Y / MathF.Max(1e-4f, MathF.Abs(way.Y))));
+        var own = new Vector2(Vector2.Dot(way, AxisX), Vector2.Dot(way, AxisY));
+        return Centre + way * (Round ? Half.X : MathF.Min(Half.X / MathF.Max(1e-4f, MathF.Abs(own.X)), Half.Y / MathF.Max(1e-4f, MathF.Abs(own.Y))));
     }
 
     /// <summary>Whether a line leads over it, more than along its edge.</summary>
@@ -26,9 +41,9 @@ internal readonly record struct RoomShape(Vector2 Centre, Vector2 Half, bool Rou
     {
         // How much of the line is between its sides, and between its top and bottom.
         float first = 0, last = 1;
-        foreach (var axis in new[] { Vector2.UnitX, Vector2.UnitY })
+        foreach (var (axis, halfOf) in new[] { (AxisX, Half.X), (AxisY, Half.Y) })
         {
-            float start = Vector2.Dot(from - Centre, axis), way = Vector2.Dot(to - from, axis), half = Vector2.Dot(Half, axis) - 0.5f;
+            float start = Vector2.Dot(from - Centre, axis), way = Vector2.Dot(to - from, axis), half = halfOf - 0.5f;
             if (MathF.Abs(way) < 1e-4f)
             {
                 if (MathF.Abs(start) >= half)
@@ -42,7 +57,7 @@ internal readonly record struct RoomShape(Vector2 Centre, Vector2 Half, bool Rou
     }
 
     public float DistanceTo(Vector2 p) => Round ? MathF.Max(0, Vector2.Distance(p, Centre) - Half.X)
-        : Vector2.Max(Vector2.Zero, Vector2.Abs(p - Centre) - Half).Length();
+        : Vector2.Max(Vector2.Zero, Vector2.Abs(Local(p)) - Half).Length();
 }
 
 /// <summary>A door or wall as it is drawn.</summary>

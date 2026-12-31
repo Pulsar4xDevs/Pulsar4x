@@ -114,7 +114,9 @@ internal sealed class ShipPlan
             Spread(xs, lengths, ys, widths, (a, b) => boxes[a].Length >= boxes[b].Length && boxes[a].GapX(boxes[b]) < -0.01);
             Spread(ys, widths, xs, lengths, (a, b) => boxes[a].Width >= boxes[b].Width && boxes[a].GapY(boxes[b]) < -0.01);
         }
-        Rooms = Enumerable.Range(0, count).Select(i => new RoomShape(new Vector2(xs[i], ys[i]), new Vector2(lengths[i], widths[i]), false)).ToArray();
+        // A facility stands turned at its saved heading (counter-clockwise from east); the plan's y runs south, so the turn is the other way.
+        Rooms = Enumerable.Range(0, count).Select(i => new RoomShape(new Vector2(xs[i], ys[i]), new Vector2(lengths[i], widths[i]), false,
+            view.IsShip ? 0 : -(float)view.Rooms[i].HeadingRad)).ToArray();
         if (outline.Count < 3)
             return;
 

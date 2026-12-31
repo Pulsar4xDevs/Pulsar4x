@@ -27,11 +27,17 @@ internal sealed partial class InteriorScene3D
         /// <summary>How deep the part along the north wall is that has its furniture. The groups stand before it.</summary>
         public required float Depth;
         public readonly List<Way> Ways = new();
+        /// <summary>Its floor's four corners, counter-clockwise, turned at the room's saved heading; X0..Y1 hold them.</summary>
+        public required Vector2[] Corners;
+        public bool Turned => !Round && MathF.Abs(Corners[0].Y - Corners[1].Y) > 1e-3f;
         public Vector3 Middle => new((X0 + X1) / 2, (Y0 + Y1) / 2, Z);
         /// <summary>The middle of where the groups stand.</summary>
         public Vector3 Floor => new((X0 + X1) / 2, (Y0 + Y1 - (Round ? 0 : Depth)) / 2, Z);
         public Vector3 FlagFoot => Round ? Middle + new Vector3(0, 0.8f * (Y1 - Y0) / 2, 0) : new(X1 - 5, Y1 - 5, Z);
-        public bool Contains(Vector2 p) => Round ? Vector2.Distance(p, new((X0 + X1) / 2, (Y0 + Y1) / 2)) <= (X1 - X0) / 2 : p.X >= X0 && p.X <= X1 && p.Y >= Y0 && p.Y <= Y1;
+        public bool Contains(Vector2 p) => Round ? Vector2.Distance(p, new((X0 + X1) / 2, (Y0 + Y1) / 2)) <= (X1 - X0) / 2
+            : Enumerable.Range(0, 4).All(i => Cross(Corners[(i + 1) % 4] - Corners[i], p - Corners[i]) >= 0);
+
+        static float Cross(Vector2 a, Vector2 b) => a.X * b.Y - a.Y * b.X;
         public Vector3 Rim(int i, float off = 0) => Middle + ((X1 - X0) / 2 + off) * new Vector3(MathF.Cos(i * MathF.Tau / RoundSides), MathF.Sin(i * MathF.Tau / RoundSides), 0);
         /// <summary>A place on its floor, always the same for the same number.</summary>
         public Vector3 Somewhere(int n, int salt)
@@ -169,11 +175,13 @@ internal sealed partial class InteriorScene3D
         foreach (var room in _view.Rooms)
         {
             var shape = _layout.Rooms[room.Id];
-            Vector3 min = At(shape.Centre + shape.Half with { X = -shape.Half.X }, 0), max = At(shape.Centre + shape.Half with { Y = -shape.Half.Y }, 0);
+            // The plan's y runs south and the picture's north, so its corners come back counter-clockwise.
+            var corners = shape.Corners().Select(c => Flat(At(c, 0))).Reverse().ToArray();
+            Vector2 min = corners.Aggregate(Vector2.Min), max = corners.Aggregate(Vector2.Max);
             bool inside = _layout.Rooms.Where((r, i) => i != room.Id && r.Round && r.Contains(shape.Centre)).Any();
             _sites.Add(new Site
             {
-                Room = room.Id, X0 = min.X, Y0 = min.Y, X1 = max.X, Y1 = max.Y, Round = shape.Round, Z = 0.9f + (inside ? 0.6f : 0) + (_layout.DeckOf(room.Id) > 0 ? DeckHigh : 0),
+                Room = room.Id, X0 = min.X, Y0 = min.Y, X1 = max.X, Y1 = max.Y, Corners = corners, Round = shape.Round, Z = 0.9f + (inside ? 0.6f : 0) + (_layout.DeckOf(room.Id) > 0 ? DeckHigh : 0),
                 Wall = _view.IsShip ? new(0.58f, 0.62f, 0.68f) : WallOf(KindOf(room)), Depth = (_layout.WrapsNames ? InteriorLayout.WrappedLabelPx : InteriorLayout.LabelPx) - 6,
             });
         }
@@ -279,6 +287,7 @@ internal sealed partial class InteriorScene3D
     }
 
     static bool OnEdge(Site site, Vector2 p) => site.Round ? MathF.Abs(Vector2.Distance(p, Flat(site.Middle)) - (site.X1 - site.X0) / 2) < 1.5f
+        : site.Turned ? Enumerable.Range(0, 4).Any(i => InteriorLayout.Near(p, new[] { site.Corners[i], site.Corners[(i + 1) % 4] }, 1.5f))
         : p.X > site.X0 - 1.5f && p.X < site.X1 + 1.5f && p.Y > site.Y0 - 1.5f && p.Y < site.Y1 + 1.5f && !(p.X > site.X0 + 1.5f && p.X < site.X1 - 1.5f && p.Y > site.Y0 + 1.5f && p.Y < site.Y1 - 1.5f);
 
     /// <summary>What does not change while the camera rests.</summary>

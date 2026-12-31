@@ -338,4 +338,41 @@ public class InteriorScene3DTests
         scene.Paint(360, 240, player, null, 0, -1);
         Assert.That(scene.Picture.Pixels.Distinct().Count(), Is.GreaterThan(1000));
     }
+
+    /// <summary>
+    /// Item 64 R3 follow-up B: a facility room turned on the colony's saved layout is drawn turned at its <c>HeadingRad</c>: its plan shape's
+    /// corners and walls run at that angle (the plan's y runs south, so the other way round there), it holds what is inside its turned walls
+    /// and not a corner of its unturned box, its floor edge in the picture is turned too, and the scene paints cleanly.
+    /// </summary>
+    [Test]
+    public void ATurnedFacilityRoom_IsDrawnTurnedAtItsSavedHeading()
+    {
+        const double heading = 0.6;
+        var view = _colony with { Rooms = _colony.Rooms.Select(r => r with { HeadingRad = heading }).ToList() };
+        var scene = new InteriorScene3D(view);
+        var layout = new InteriorLayout(view, default, new Vector2(scene.Relief.LengthM, scene.Relief.WidthM));
+
+        foreach (var room in view.Rooms)
+        {
+            var shape = layout.Rooms[room.Id];
+            Assert.That(shape.Turn, Is.EqualTo(-(float)heading).Within(1e-6f), room.Name);
+            var corners = shape.Corners();
+            var along = corners[1] - corners[0];
+            Assert.That(MathF.Atan2(along.Y, along.X), Is.EqualTo(-(float)heading).Within(1e-4f), $"{room.Name}: its first wall runs at the heading");
+            Assert.That(Vector2.Distance(corners[0], corners[2]), Is.EqualTo(2 * shape.Half.Length()).Within(1e-2f), $"{room.Name}: turned, not stretched");
+            Assert.That(shape.Contains(shape.Centre), Is.True);
+            Assert.That(corners.All(c => shape.Contains(Vector2.Lerp(shape.Centre, c, 0.98f))), Is.True, $"{room.Name}: inside its turned corners");
+            Assert.That(shape.Contains(shape.Centre + shape.Half * 0.99f), Is.False, $"{room.Name}: not the corner of its unturned box");
+            Assert.That(Vector2.Distance(shape.Edge(along), shape.Centre), Is.EqualTo(shape.Half.X).Within(1e-2f), $"{room.Name}: its edge along its length");
+
+            var (from, to) = scene.NearEdge(room.Id);
+            var edge = Vector2.Normalize(new Vector2(to.X - from.X, to.Y - from.Y));
+            Assert.That(MathF.Min(MathF.Abs(edge.X), MathF.Abs(edge.Y)), Is.GreaterThan(0.3f), $"{room.Name}: its floor edge in the picture is turned");
+        }
+
+        var player = new InteriorPlayer(view);
+        player.Seek(0);
+        scene.Paint(360, 240, player, null, 0, -1);
+        Assert.That(scene.Picture.Pixels.Distinct().Count(), Is.GreaterThan(1000));
+    }
 }
