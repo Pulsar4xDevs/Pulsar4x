@@ -2459,8 +2459,9 @@ namespace Pulsar4X.Engine.Api
         {
             var cache = ColonyLayoutCaches.GetValue(ci, _ => new ColonyLayoutCache());
             string signature = Pulsar4X.Colonies.Layout.ColonyLayoutViews.Signature(ci);
-            // The saved layout, read only: a view never attaches or changes it. Its revision is part of the cache key.
-            entity.TryGetDataBlob<Pulsar4X.Colonies.Layout.ColonyLayoutDB>(out var saved);
+            // The saved layout, read only: a view never attaches, makes or changes it (one founding left pending is not shown yet). Its revision
+            // is part of the cache key.
+            var saved = Pulsar4X.Colonies.Layout.ColonyLayouts.Made(entity);
             if (saved != null)
                 signature += "|layout revision " + saved.LayoutRevision;
             lock (cache)

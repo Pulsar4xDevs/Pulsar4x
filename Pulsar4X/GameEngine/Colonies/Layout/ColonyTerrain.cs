@@ -43,6 +43,13 @@ namespace Pulsar4X.Colonies.Layout
         public Vec2 DestinationM { get; set; }
     }
 
+    /// <summary>A runway graded flat by earthworks (<see cref="ColonyTerrain.Grade"/>): the cells under <see cref="Pad"/> lie at <see cref="ElevationM"/>.</summary>
+    public sealed class ColonyGradedPad
+    {
+        public RotatedRect Pad { get; set; }
+        public double ElevationM { get; set; }
+    }
+
     /// <summary>Why a footprint does not fit on the ground.</summary>
     public enum FootprintProblem
     {
@@ -67,7 +74,9 @@ namespace Pulsar4X.Colonies.Layout
     /// middle lines and the regional roads that the cells alone do not keep. Placement, the views and battles at the colony all read it. It is made
     /// once from the site (<see cref="Generate(BodySurface, double, double, GroundClashRulesBlueprint, double, double)"/>, a larger map than a
     /// battle's) and saved with the colony's layout, so a later change to the generator cannot put a saved building in water. The heights are the
-    /// base terrain: neither graded under pads nor faded at the edge. Never changed once made.
+    /// base terrain, not faded at the edge. The one change after it is made is earthworks: a runway laid on ground steeper than
+    /// <see cref="RunwaySlopeLimit"/> (up to <see cref="EarthworksSlopeLimit"/>) is graded flat in the saved heights (<see cref="Grade"/>), so the
+    /// views and battles see the level pad. Copies of a layout share their terrain, and so its grading.
     /// <para>All the queries take colony-frame metres (see <see cref="ColonyFrame"/>).</para>
     /// </summary>
     public sealed class ColonyTerrain
@@ -83,6 +92,9 @@ namespace Pulsar4X.Colonies.Layout
 
         /// <summary>Steepest ground a runway is laid on, rise over run.</summary>
         public const double RunwaySlopeLimit = 0.03;
+
+        /// <summary>Steepest natural ground a runway is laid on with earthworks, which grade it flat (<see cref="Grade"/>). Up to <see cref="RunwaySlopeLimit"/> it needs none.</summary>
+        public const double EarthworksSlopeLimit = 0.08;
 
         /// <summary>How far a footprint stays from water, frozen water and lava, metres.</summary>
         public const double BankMarginM = 3;
@@ -106,6 +118,9 @@ namespace Pulsar4X.Colonies.Layout
         [JsonProperty] public int Rows { get; private set; }
         [JsonProperty] public List<ColonyRiverLine> Rivers { get; private set; } = new();
         [JsonProperty] public List<ColonyRegionalRoad> RegionalRoads { get; private set; } = new();
+
+        /// <summary>The runways graded flat by earthworks, in the order they were graded.</summary>
+        [JsonProperty] public List<ColonyGradedPad> Graded { get; private set; } = new();
 
         float[] _height = Array.Empty<float>();
         SurfaceKind[] _ground = Array.Empty<SurfaceKind>();
@@ -319,6 +334,22 @@ namespace Pulsar4X.Colonies.Layout
             return (local, (high - low) / Math.Max(1, Math.Max(footprint.Length, footprint.Width)));
         }
 
+        /// <summary>
+        /// Earthworks: every cell under <paramref name="pad"/> is set to the pad's mean height, so cut and fill balance, and the pad is recorded
+        /// in <see cref="Graded"/>. Returns that elevation.
+        /// </summary>
+        public double Grade(RotatedRect pad)
+        {
+            var cells = CellsUnder(pad.Corners());
+            if (cells.Count == 0)
+                return HeightAt(pad.Centre);
+            double elevation = cells.Average(c => (double)_height[c]);
+            foreach (int cell in cells)
+                _height[cell] = (float)elevation;
+            Graded.Add(new ColonyGradedPad { Pad = pad, ElevationM = elevation });
+            return elevation;
+        }
+
         // ----- making -----
 
         /// <summary>
@@ -371,7 +402,7 @@ namespace Pulsar4X.Colonies.Layout
         {
             if (Pulsar4X.Ships.Stations.IsStation(colony))
                 return null;
-            if (colony.TryGetDataBlob<ColonyLayoutDB>(out var layout))
+            if (colony.TryGetDataBlob<ColonyLayoutDB>(out var layout) && !layout.Pending)
                 return layout.Terrain;
             if (!colony.TryGetDataBlob<ColonyInfoDB>(out var info))
                 return null;

@@ -125,7 +125,7 @@ public static class InteriorMaps
         var rules = game.GroundCombat.Rules.Interior!;
         if (!HasLayout(colony))
             return Of(ColonyAssaults.StructureOf(colony), outside, rules);
-        if (colony.TryGetDataBlob<ColonyLayoutDB>(out var saved) && saved.Plots.Any(p => p.Status == PlotStatus.Built && p.Footprint != null))
+        if (ColonyLayouts.Made(colony) is { } saved && saved.Plots.Any(p => p.Status == PlotStatus.Built && p.Footprint != null))
             return OfSaved(colony, saved, outside, rules);
 
         var layout = ColonyLayoutBuilder.Build(colony.Need<ComponentInstancesDB>(), game.StartingGameData);

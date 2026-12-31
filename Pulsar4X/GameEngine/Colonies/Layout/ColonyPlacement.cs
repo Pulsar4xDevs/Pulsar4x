@@ -66,14 +66,34 @@ namespace Pulsar4X.Colonies.Layout
                 return free;
             }
 
+            // The town grows on the far side of the founding spaceport complex from its outward edge: first only lots wholly behind the
+            // complex's anchor line, so none surround it, its approach zones or its growth corridor; anywhere else only if none fits there.
+            var port = layout.Complexes.FirstOrDefault(c => c.Founding);
+            foreach (bool townSide in port == null ? new[] { false } : new[] { true, false })
+            {
+                var plot = PlaceBy(layout, installationId, designId, kind, footprint, built, seed, townSide ? port : null, out reason);
+                if (plot != null)
+                    return plot;
+            }
+            return null;
+        }
+
+        static ColonyPlot? PlaceBy(ColonyLayoutDB layout, string installationId, string designId, string kind, FacilityFootprint footprint,
+            bool built, long seed, ColonyComplex? behind, out string? reason)
+        {
+            reason = null;
             var terrain = layout.Terrain;
             var related = layout.Plots.Where(p => p.ComplexId == null && p.Role == kind).Select(p => p.Envelope.Centre).ToList();
+            var outward = behind == null ? new Vec2(0, 0) : ColonyComplexes.Outward(behind.Transform);
+            double anchor = behind == null ? 0 : Dot(behind.Transform.OriginM, outward) - LotGapM;
             var candidates = Candidates(layout, footprint, seed ^ layout.AllocationCounter * 7919);
             var shortlist = new List<(RotatedRect Rect, double Score, int Order)>();
             int order = 0;
             foreach (var rect in candidates)
             {
                 order++;
+                if (behind != null && rect.Corners().Any(p => Dot(p, outward) > anchor))
+                    continue;
                 if (!Fits(layout, rect))
                     continue;
                 var (_, spread) = terrain.SlopesUnder(rect);

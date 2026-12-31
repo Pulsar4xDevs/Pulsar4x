@@ -225,7 +225,7 @@ public static class FacilityUpgrade
             ok = back == units;
         }
         // The plot passes to the new instance last, all or nothing, so a failed swap leaves the old mapping.
-        if (ok && colony.TryGetDataBlob<ColonyLayoutDB>(out var layout))
+        if (ok && ColonyLayouts.Made(colony) is { } layout)
             ok = ColonyComplexes.Upgrade(layout, lineId, fresh.UniqueID, fresh.Design.UniqueID, FacilityFootprints.Of(fresh.Design, colony.Manager?.Game?.StartingGameData)) == null;
 
         if (!ok)
@@ -254,7 +254,7 @@ public static class FacilityUpgrade
     /// </summary>
     static string? LayoutRefusal(Entity colony, string lineId, ComponentDesign design)
     {
-        if (!colony.TryGetDataBlob<ColonyLayoutDB>(out var layout))
+        if (ColonyLayouts.Made(colony) is not { } layout)
             return null;
         return ColonyComplexes.CheckUpgrade(layout, lineId, FacilityFootprints.Of(design, colony.Manager?.Game?.StartingGameData));
     }

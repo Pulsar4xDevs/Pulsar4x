@@ -160,7 +160,7 @@ internal sealed class GroundInteriorProjector
             River = map.River is { } river ? new ColonyRoadView(river.MinX, river.MinY, river.MaxX, river.MaxY, false) : null,
             Ways = map.Ways.Select(w => new ColonyWayView(w.Id, "", w.WidthM, w.PointsM.Select(p => new ColonyPointView(p.X, p.Y)).ToList(),
                 w.Bridges.Select(b => new ColonyBridgeView(new ColonyPointView(b.FromM.X, b.FromM.Y), new ColonyPointView(b.ToM.X, b.ToM.Y))).ToList(), null, null)).ToList(),
-            Rivers = map.Ways.Count > 0 && colony.TryGetDataBlob<ColonyLayoutDB>(out var saved)
+            Rivers = map.Ways.Count > 0 && ColonyLayouts.Made(colony) is { } saved
                 ? saved.Terrain.Rivers.Select(r => new ColonyWaterLineView(r.Kind.ToString(), r.HalfWidthM, r.CentreM.Select(p => new ColonyPointView(p.X, p.Y)).ToList())).ToList()
                 : Array.Empty<ColonyWaterLineView>(),
             Report = fight == null ? Array.Empty<GroundSideReport>() : AfterActionReport.OfInterior(db!, siege.SideNames, groups.ToDictionary(g => g.Id), _game.StartingGameData),
