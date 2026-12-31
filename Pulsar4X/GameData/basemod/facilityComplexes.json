@@ -58,5 +58,155 @@
         "Ways": [ { "Kind": "Service", "FromX": -300, "FromY": 365, "ToX": 100, "ToY": 365, "Width": 10 } ]
       }
     }
+  },
+  {
+    "Type": "FacilityComplex",
+    "Payload": {
+      "UniqueID": "mining-complex",
+      "Name": "Mining Complex",
+      "AllowMirror": true,
+      "Full": {
+        "Name": "full",
+        "GrowthDepth": 200,
+        "Members": [
+          {
+            "Role": "mine", "TemplateIds": [ "dedicated-mine", "mantle-mine" ],
+            "Envelopes": [ { "X": -620, "Y": 430, "Length": 1230, "Width": 820 }, { "X": 620, "Y": 430, "Length": 1230, "Width": 820 } ],
+            "MaxLengthM": 1225, "MaxWidthM": 816, "SlopeLimit": 0.18
+          },
+          {
+            "Role": "smelter", "TemplateIds": [ "smelter-foundry" ],
+            "Envelopes": [ { "X": -1000, "Y": 915, "Length": 190, "Width": 125 } ],
+            "MaxLengthM": 179, "MaxWidthM": 112, "SlopeLimit": 0.18, "Adjoins": [ "mine" ]
+          },
+          {
+            "Role": "extractor", "TemplateIds": [ "automine", "ice-harvester" ],
+            "Envelopes": [ { "X": -800, "Y": 885, "Length": 45, "Width": 30 }, { "X": -750, "Y": 885, "Length": 45, "Width": 30 }, { "X": -700, "Y": 885, "Length": 45, "Width": 30 }, { "X": -650, "Y": 885, "Length": 45, "Width": 30 } ],
+            "MaxLengthM": 39, "MaxWidthM": 26, "SlopeLimit": 0.18
+          }
+        ],
+        "Ways": [ { "Kind": "Service", "FromX": -1235, "FromY": 10, "ToX": 1235, "ToY": 10, "Width": 10 } ]
+      }
+    }
+  },
+  {
+    "Type": "FacilityComplex",
+    "Payload": {
+      "UniqueID": "industry-park",
+      "Name": "Industry Park",
+      "AllowMirror": true,
+      "Full": {
+        "Name": "full",
+        "GrowthDepth": 200,
+        "Members": [
+          {
+            "Role": "factory", "TemplateIds": [ "factory", "factory-site", "electronics-fab" ],
+            "Envelopes": [ { "X": -322.5, "Y": 72.5, "Length": 205, "Width": 105 }, { "X": -107.5, "Y": 72.5, "Length": 205, "Width": 105 }, { "X": 107.5, "Y": 72.5, "Length": 205, "Width": 105 }, { "X": 322.5, "Y": 72.5, "Length": 205, "Width": 105 } ],
+            "MaxLengthM": 200, "MaxWidthM": 100, "SlopeLimit": 0.18
+          },
+          {
+            "Role": "refinery", "TemplateIds": [ "refinery", "refinery-site", "chemical-plant", "atmosphere-processor", "recycler" ],
+            "Envelopes": [ { "X": -320, "Y": 202.5, "Length": 200, "Width": 135 }, { "X": -110, "Y": 202.5, "Length": 200, "Width": 135 }, { "X": 100, "Y": 202.5, "Length": 200, "Width": 135 } ],
+            "MaxLengthM": 194, "MaxWidthM": 129, "SlopeLimit": 0.18
+          },
+          {
+            "Role": "construction", "TemplateIds": [ "local-construction", "local-construction-site" ],
+            "Envelopes": [ { "X": 265, "Y": 180, "Length": 110, "Width": 80 }, { "X": 385, "Y": 180, "Length": 110, "Width": 80 } ],
+            "MaxLengthM": 106, "MaxWidthM": 76, "SlopeLimit": 0.18
+          },
+          {
+            "Role": "fuel", "TemplateIds": [ "fuel-farm" ],
+            "Envelopes": [ { "X": -235, "Y": 375, "Length": 370, "Width": 190 } ],
+            "MaxLengthM": 365, "MaxWidthM": 183, "SlopeLimit": 0.18
+          },
+          {
+            "Role": "storage", "TemplateIds": [ "warehouse-site", "warehouse-facility", "landfill" ],
+            "Envelopes": [ { "X": 200, "Y": 375, "Length": 465, "Width": 190 } ],
+            "MaxLengthM": 459, "MaxWidthM": 183, "SlopeLimit": 0.18
+          }
+        ],
+        "Ways": [ { "Kind": "Service", "FromX": -440, "FromY": 10, "ToX": 440, "ToY": 10, "Width": 10 } ]
+      }
+    }
+  },
+  {
+    "Type": "FacilityComplex",
+    "Payload": {
+      "UniqueID": "military-base",
+      "Name": "Military Base",
+      "AllowMirror": true,
+      "Full": {
+        "Name": "full",
+        "GrowthDepth": 200,
+        "Members": [
+          {
+            "Role": "training", "TemplateIds": [ "ground-training-base" ],
+            "Envelopes": [ { "X": -70, "Y": 60, "Length": 110, "Width": 80 } ],
+            "MaxLengthM": 106, "MaxWidthM": 76, "SlopeLimit": 0.18
+          },
+          {
+            "Role": "academy", "TemplateIds": [ "naval-academy" ],
+            "Envelopes": [ { "X": 70, "Y": 65, "Length": 125, "Width": 90 } ],
+            "MaxLengthM": 118, "MaxWidthM": 85, "SlopeLimit": 0.18
+          }
+        ],
+        "Ways": [ { "Kind": "Service", "FromX": -140, "FromY": 10, "ToX": 140, "ToY": 10, "Width": 10 } ]
+      }
+    }
+  },
+  {
+    "Type": "FacilityComplex",
+    "Payload": {
+      "UniqueID": "housing-district",
+      "Name": "Housing District",
+      "AllowMirror": true,
+      "Full": {
+        "Name": "full",
+        "GrowthDepth": 200,
+        "Members": [
+          {
+            "Role": "housing", "TemplateIds": [ "infrastructure", "infrastructure-site" ],
+            "Envelopes": [ { "X": -390, "Y": 105, "Length": 250, "Width": 170 }, { "X": -130, "Y": 105, "Length": 250, "Width": 170 }, { "X": 130, "Y": 105, "Length": 250, "Width": 170 }, { "X": 390, "Y": 105, "Length": 250, "Width": 170 } ],
+            "MaxLengthM": 245, "MaxWidthM": 163, "SlopeLimit": 0.18
+          },
+          {
+            "Role": "admin", "TemplateIds": [ "admin-complex", "admin-complex-prefab" ],
+            "Envelopes": [ { "X": -60, "Y": 250, "Length": 90, "Width": 90 } ],
+            "MaxLengthM": 84, "MaxWidthM": 84, "SlopeLimit": 0.18
+          },
+          {
+            "Role": "research", "TemplateIds": [ "research-lab" ],
+            "Envelopes": [ { "X": 60, "Y": 235, "Length": 80, "Width": 60 } ],
+            "MaxLengthM": 72, "MaxWidthM": 55, "SlopeLimit": 0.18
+          }
+        ],
+        "Ways": [ { "Kind": "Service", "FromX": -520, "FromY": 10, "ToX": 520, "ToY": 10, "Width": 10 } ]
+      }
+    }
+  },
+  {
+    "Type": "FacilityComplex",
+    "Payload": {
+      "UniqueID": "farming-water",
+      "Name": "Farming and Water",
+      "AllowMirror": true,
+      "Full": {
+        "Name": "full",
+        "GrowthDepth": 200,
+        "Members": [
+          {
+            "Role": "farm", "TemplateIds": [ "farm", "farm-site" ],
+            "Envelopes": [ { "X": -210, "Y": 147.5, "Length": 405, "Width": 255 }, { "X": 210, "Y": 147.5, "Length": 405, "Width": 255 } ],
+            "MaxLengthM": 400, "MaxWidthM": 250, "SlopeLimit": 0.18
+          },
+          {
+            "Role": "water", "TemplateIds": [ "water-works", "water-works-site", "waste-water-treatment" ],
+            "Envelopes": [ { "X": -100, "Y": 350, "Length": 180, "Width": 120 }, { "X": 100, "Y": 350, "Length": 180, "Width": 120 } ],
+            "MaxLengthM": 173, "MaxWidthM": 115, "SlopeLimit": 0.18
+          }
+        ],
+        "Ways": [ { "Kind": "Service", "FromX": -420, "FromY": 10, "ToX": 420, "ToY": 10, "Width": 10 } ]
+      }
+    }
   }
 ]
