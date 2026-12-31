@@ -103,15 +103,7 @@ public class ColonyLayoutRoadTests
                 foreach (var cell in lot.Cells)
                     Assert.That(road.RectM.OverlapArea(cell.RectM), Is.EqualTo(0).Within(Tol), $"{of}: a road through a {lot.Design.Name}");
             }
-        if (layout.RiverM is { } river)
-        {
-            foreach (var road in layout.RoadsOrEmpty)
-                Assert.That(road.Bridge, Is.EqualTo(road.RectM.OverlapArea(river) > Tol), $"{of}: a bridge where, and only where, a road crosses the river");
-            foreach (var lot in layout.Lots)
-                Assert.That(lot.RectM.OverlapArea(river), Is.EqualTo(0).Within(Tol), $"{of}: {lot.Design.Name} stands in the river");
-        }
-        else
-            Assert.That(layout.RoadsOrEmpty.Any(r => r.Bridge), Is.False, $"{of}: no river, no bridge");
+        Assert.That(layout.RoadsOrEmpty.Any(r => r.Bridge), Is.False, $"{of}: no water, no bridge");
     }
 
     [Test]
@@ -120,22 +112,6 @@ public class ColonyLayoutRoadTests
         AssertRoadsSound(ColonyLayoutBuilder.Build(Instances, _game.StartingGameData), "the colony");
         AssertRoadsSound(ColonyLayoutBuilder.Build(Made(Designs.Take(1), 1), _game.StartingGameData), "one lot");
         AssertRoadsSound(ColonyLayoutBuilder.Build(Made(Designs, 40), _game.StartingGameData), "a large colony");
-    }
-
-    [Test]
-    public void ARiver_IsCrossedOnBridges_AndKeptFreeOfLots()
-    {
-        var plain = ColonyLayoutBuilder.Build(Instances, _game.StartingGameData);
-        foreach (double share in new[] { -0.3, 0.0, 0.2 })
-        {
-            var layout = ColonyLayoutBuilder.Build(Instances, _game.StartingGameData, new ColonyRiver(share * plain.LengthM, 25));
-            Assert.That(layout.RiverM, Is.Not.Null);
-            var river = layout.RiverM!.Value;
-            Assert.That(layout.RoadsOrEmpty.Count(r => r.Bridge), Is.GreaterThan(0), $"at {share:P0}: the roads cross the river");
-            Assert.That(layout.Lots.Any(l => l.RectM.MaxX < river.MinX) && layout.Lots.Any(l => l.RectM.MinX > river.MaxX),
-                Is.True, $"at {share:P0}: lots on both banks");
-            AssertRoadsSound(layout, $"river at {share:P0}");
-        }
     }
 
     [Test]
@@ -247,7 +223,6 @@ public class ColonyLayoutRoadTests
         Draw(ColonyLayoutBuilder.Build(Made(small, 2), _game.StartingGameData), "item64-v2-colony-small.png");
         Draw(colony, "item64-v2-colony-medium.png");
         Draw(ColonyLayoutBuilder.Build(Made(InstallOrder, 30), _game.StartingGameData), "item64-v2-colony-large.png");
-        Draw(ColonyLayoutBuilder.Build(Instances, _game.StartingGameData, new ColonyRiver(0.1 * colony.LengthM, 30)), "item64-v2-colony-river.png");
     }
 
     static void Draw(ColonyLayout layout, string name)
@@ -269,8 +244,6 @@ public class ColonyLayoutRoadTests
                 }
         }
         Fill(RectM.FromMinMax(-layout.LengthM, -layout.WidthM, layout.LengthM, layout.WidthM), (96, 108, 70));
-        if (layout.RiverM is { } river)
-            Fill(river.Expanded(margin) with { Length = river.Length }, (52, 104, 146));
         foreach (var road in layout.RoadsOrEmpty)
         {
             if (road.Bridge)

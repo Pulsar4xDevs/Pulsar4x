@@ -164,10 +164,9 @@ public static class InteriorMaps
         {
             Objective = Objective(i), SlotId = s.Lot.Cells[0].SlotIds[0], LengthM = s.AtM.Width, WidthM = s.AtM.Height,
         }).ToList();
-        // The colony's roads, bridges and river go with the rooms, from the same layout.
+        // The colony's roads and bridges go with the rooms, from the same layout. Rivers are the saved terrain's now (slice 6), not a synthetic band.
         var roads = layout.RoadsOrEmpty.Select(r => new InteriorRoad(r.RectM.MinX, r.RectM.MinY, r.RectM.MaxX, r.RectM.MaxY, r.Bridge)).ToList();
-        var river = layout.RiverM is { } w ? new InteriorRoad(w.MinX, w.MinY, w.MaxX, w.MaxY, false) : null;
-        return Checked(new InteriorMap(rooms, passages, outside) { Roads = roads, River = river }, ColonyLayoutId);
+        return Checked(new InteriorMap(rooms, passages, outside) { Roads = roads }, ColonyLayoutId);
     }
 
     /// <summary>Between machines and stores there is much to hide behind, on fields and landing pads little.</summary>

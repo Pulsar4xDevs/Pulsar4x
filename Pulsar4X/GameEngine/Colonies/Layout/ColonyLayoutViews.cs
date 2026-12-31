@@ -24,8 +24,8 @@ namespace Pulsar4X.Colonies.Layout
                     lot.RectM.MinX, lot.RectM.MinY, lot.RectM.Length, lot.RectM.Width, cells, Zones(lot)));
             }
             var roads = layout.RoadsOrEmpty.Select(r => new ColonyRoadView(r.RectM.MinX, r.RectM.MinY, r.RectM.MaxX, r.RectM.MaxY, r.Bridge)).ToList();
-            var river = layout.RiverM is { } w ? new ColonyRoadView(w.MinX, w.MinY, w.MaxX, w.MaxY, false) : null;
-            return new ColonyLayoutView(layout.LengthM, layout.WidthM, lots, Side(layout), roads, river);
+            // The synthetic straight river is retired; rivers come from the colony's saved terrain (slice 5 draws them).
+            return new ColonyLayoutView(layout.LengthM, layout.WidthM, lots, Side(layout), roads, null);
         }
 
         /// <summary>The side cut of the layout, as <see cref="ColonySceneBuilder"/> builds the damage scene from it.</summary>
