@@ -1,9 +1,15 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Newtonsoft.Json;
 using GameEngine.Engine.Orders;
+using Pulsar4X.Api;
+using Pulsar4X.Components;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
+using Pulsar4X.Engine.Api;
+using Pulsar4X.Factions;
+using Pulsar4X.Technology;
 using Pulsar4X.Extensions;
 using Pulsar4X.Engine.Auth;
 using Pulsar4X.Engine.Orders;
@@ -29,6 +35,13 @@ public enum SpawnPlacementKind
     Lagrange,
     /// <summary>At the jump point <see cref="ShipPlacement.ReferenceId"/>.</summary>
     JumpPoint,
+}
+
+/// <summary>The tech levels a spawned ship's design is rebuilt at (<see cref="SpaceMasterShips.DesignAtTech"/>).</summary>
+public enum SpawnTechPreset
+{
+    SameAsOwner,
+    Maximum,
 }
 
 /// <summary>A placement for a spawned or moved ship. The reference entity must be in the ship's system.</summary>
@@ -104,6 +117,65 @@ public static class SpaceMasterShips
         };
         return game.OrderHandler.HandleOrder(order);
     }
+
+    /// <summary>
+    /// A copy of <paramref name="design"/> with every component rebuilt from its template and inputs at other tech levels:
+    /// the owner's levels, or every tech at its maximum (<paramref name="preset"/>), then <paramref name="levels"/> (tech id →
+    /// level) on top. The owner's techs and designs are not touched: the levels live in a copy of its data, and the new
+    /// component and ship designs belong to the space master's faction. A component whose template is unknown is kept as it is.
+    /// </summary>
+    public static ShipDesign DesignAtTech(Game game, ShipDesign design, int ownerFactionId, SpawnTechPreset preset, IReadOnlyDictionary<string, int>? levels = null)
+    {
+        if (!game.Factions[ownerFactionId].TryGetDataBlob<FactionInfoDB>(out var owner)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        if (!game.Factions[ownerFactionId].TryGetDataBlob<FactionTechDB>(out var ownerTech)) throw new KeyNotFoundException(nameof(FactionTechDB));
+        if (!game.GameMasterFaction.TryGetDataBlob<FactionInfoDB>(out var sm)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+
+        var data = new FactionDataStore(owner.Data);
+        if (preset == SpawnTechPreset.Maximum)
+        {
+            foreach (var tech in data.Techs.Values.Concat(data.LockedTechs.Values).ToList())
+                data.Techs[tech.UniqueID] = TechAt(tech, tech.MaxLevel);
+        }
+        if (levels != null)
+        {
+            foreach (var (id, level) in levels)
+            {
+                var tech = data.Techs.TryGetValue(id, out var open) ? open : data.LockedTechs.TryGetValue(id, out var locked) ? locked : null;
+                if (tech != null)
+                    data.Techs[id] = TechAt(tech, Math.Clamp(level, 0, tech.MaxLevel));
+            }
+        }
+
+        var components = new List<(ComponentDesign design, int count)>();
+        foreach (var (part, count) in design.Components)
+        {
+            var template = data.ComponentTemplates.TryGetValue(part.TemplateID, out var open) ? open
+                : data.LockedComponentTemplates.TryGetValue(part.TemplateID, out var locked) ? locked
+                : game.StartingGameData.ComponentTemplates.GetValueOrDefault(part.TemplateID);
+            if (template == null)
+            {
+                components.Add((part, count));
+                continue;
+            }
+            var inputs = new List<DesignerInput>(part.TemplatePropertyValues.Count);
+            foreach (var (propName, _, propValue) in part.TemplatePropertyValues)
+            {
+                inputs.Add(propValue switch
+                {
+                    int i => new DesignerInput(propName, NumericValue: i),
+                    float f => new DesignerInput(propName, NumericValue: f),
+                    double d => new DesignerInput(propName, NumericValue: d),
+                    _ => new DesignerInput(propName, StringValue: propValue?.ToString() ?? ""),
+                });
+            }
+            var designer = DesignerInputs.Build(data, ownerTech, template, inputs);
+            designer.Name = part.Name;
+            components.Add((designer.CreateDesign(game.GameMasterFaction), count));
+        }
+        return new ShipDesign(sm, design.Name + " (SM)", components, design.Armor, station: design.Station);
+    }
+
+    static Tech TechAt(Tech tech, int level) => new(tech) { Level = level, Design = tech.Design, Faction = tech.Faction };
 
     /// <summary>The orbit <paramref name="placement"/> gives a body of <paramref name="mass_kg"/> at <paramref name="at"/>, and its parent.</summary>
     internal static (OrbitDB orbit, Entity parent) OrbitFor(Game game, ShipPlacement placement, double mass_kg, DateTime at)

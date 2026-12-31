@@ -199,10 +199,46 @@ public class SpaceMasterShipsTests : SalvageTestBase
     }
 
     [Test]
+    public void Spawn_AtMaximumTech_LeavesTheOwnersTechsAndDesignsAlone()
+    {
+        var levels = _info.Data.Techs.ToDictionary(t => t.Key, t => t.Value.Level);
+        var locked = _info.Data.LockedTechs.Keys.ToHashSet();
+        int components = _info.ComponentDesigns.Count, ships = _info.ShipDesigns.Count, goods = _info.Data.CargoGoods.GetAll().Count;
+        var techDB = _faction.GetDataBlob<FactionTechDB>();
+        int points = techDB.ResearchPoints;
+
+        var smDesign = SpaceMasterShips.DesignAtTech(_game, _design, _faction.Id, SpawnTechPreset.Maximum);
+        var ship = SpaceMasterShips.Spawn(_game, SmToken, smDesign, _faction.Id, ShipPlacement.Circular(_earth, 800_000));
+
+        Assert.That(ship, Is.Not.Null);
+        Assert.That(_info.Data.Techs.ToDictionary(t => t.Key, t => t.Value.Level), Is.EqualTo(levels));
+        Assert.That(_info.Data.LockedTechs.Keys.ToHashSet(), Is.EquivalentTo(locked));
+        Assert.That(_info.ComponentDesigns.Count, Is.EqualTo(components));
+        Assert.That(_info.ShipDesigns.Count, Is.EqualTo(ships));
+        Assert.That(_info.Data.CargoGoods.GetAll().Count, Is.EqualTo(goods));
+        Assert.That(techDB.ResearchPoints, Is.EqualTo(points));
+        Assert.That(smDesign.Components.Select(c => c.count), Is.EqualTo(_design.Components.Select(c => c.count)));
+        Assert.That(smDesign.Components.Select(c => c.design.TemplateID), Is.EqualTo(_design.Components.Select(c => c.design.TemplateID)));
+        Assert.That(ship!.FactionOwnerID, Is.EqualTo(_faction.Id));
+    }
+
+    [Test]
+    public void DesignAtTech_PerTechOverride_ChangesTheBuiltParts()
+    {
+        // Every tech at 0 against every tech at its maximum: some part of the Starship is built differently.
+        var zero = _info.Data.Techs.Values.Concat(_info.Data.LockedTechs.Values).ToDictionary(t => t.UniqueID, _ => 0);
+        var low = SpaceMasterShips.DesignAtTech(_game, _design, _faction.Id, SpawnTechPreset.SameAsOwner, zero);
+        var high = SpaceMasterShips.DesignAtTech(_game, _design, _faction.Id, SpawnTechPreset.Maximum);
+        string Stats(ShipDesign d) => string.Join(";", d.Components.Select(c => c.design.MassPerUnit + "/" + string.Join(",", c.design.DisplayProperties.OrderBy(p => p.Key).Select(p => p.Value))));
+        Assert.That(Stats(high), Is.Not.EqualTo(Stats(low)));
+    }
+
+    [Test]
     public void SpawnAndEdit_ThenTenDays_RunsWithoutFaults()
     {
         var a = Spawn(ShipPlacement.Orbit(_earth, 500_000, 3_000_000, 20), "A");
-        var b = Spawn(ShipPlacement.Lagrange(_earth, 5), "B");
+        var maxed = SpaceMasterShips.DesignAtTech(_game, _design, _faction.Id, SpawnTechPreset.Maximum);
+        var b = SpaceMasterShips.Spawn(_game, SmToken, maxed, _faction.Id, ShipPlacement.Lagrange(_earth, 5), "B")!;
         var c = Spawn(ShipPlacement.Circular(_earth, 2_000_000, 0, retrograde: true), "C");
         Assert.That(SpaceMasterShips.Edit(_game, SmToken, a, new ShipEdit { FuelFraction = 0.25, ComponentHealth = 0.7f, Name = "A2" }), Is.True);
         Assert.That(SpaceMasterShips.Edit(_game, SmToken, c, new ShipEdit { OwnerFactionId = Rival().Id, MoveTo = ShipPlacement.Lagrange(_earth, 3) }), Is.True);
