@@ -345,6 +345,7 @@ All placeholders, all in `ThrumbroodSettings` (per faction; the two pairs marked
 | `AsteroidGrowthYield` | `0.2` | core |
 | `EatRange_km` | `100` | core |
 | `EdibleBodyTypes` | `(list, see code)` | core |
+| `LarvaGraze_kgPerDay` | `20` | item 18 (1 Jan 2027) |
 | `KillLostOrganShare` | `0.5` | A |
 | `ChitinId` | `"thrumbrood-chitin"` | A |
 | `TissueId` | `"thrumbrood-tissue"` | A |

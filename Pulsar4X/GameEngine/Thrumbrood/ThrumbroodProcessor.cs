@@ -204,11 +204,14 @@ public class ThrumbroodProcessor : IFullRateHotloopProcessor
     /// <summary>
     /// Bites the mandibles' rate × days of minerals off the creature's food (<see cref="FoodFor"/>), lowest mineral id
     /// first, through <see cref="MiningHelper.Deplete"/> as mines do, and feeds the creature the eaten mass ×
-    /// <see cref="ThrumbroodSettings.AsteroidGrowthYield"/>. Returns the kg eaten.
+    /// <see cref="ThrumbroodSettings.AsteroidGrowthYield"/>. A creature with no living mandibles (a larva below stage 4) grazes
+    /// at <see cref="ThrumbroodSettings.LarvaGraze_kgPerDay"/> instead. Returns the kg eaten.
     /// </summary>
     internal static double EatRock(Entity creature, double days, ThrumbroodSettings settings)
     {
-        double bite = ThrumbroodOrgans.BitePerDay(creature) * days;
+        if (!creature.TryGetDataBlob<ThrumbroodDB>(out var db)) throw new KeyNotFoundException(nameof(ThrumbroodDB));
+        double perDay = MandibleMass(db) > 0 ? ThrumbroodOrgans.BitePerDay(creature) : settings.LarvaGraze_kgPerDay;
+        double bite = perDay * days;
         if (!(bite > 0))
             return 0;
         var rock = FoodFor(creature, settings);

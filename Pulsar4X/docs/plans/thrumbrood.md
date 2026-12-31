@@ -11,7 +11,7 @@ This section is the current state. Everything below it is the history of slices 
 | Stage | Organ | Effect today |
 |---|---|---|
 | 1 | `solar-skin` | solar panel (area per kg) + a small biomass store |
-| 2 | `ion-drive` | newtonian thrust burning biomass (ve 40 km/s); **does not grow with the organ** (slice 2 of this run) |
+| 2 | `ion-drive` | newtonian thrust burning biomass (ve 40 km/s). Since this run's slice 2 the thrust follows the organ's mass at each growth step (`ThrumbroodOrgans.RefreshThrust`), and a lost drive takes its thrust with it |
 | 3 | `energy-store` | battery |
 | 4 | `mandibles` | eats rock and wrecks; the bite (contact hit) |
 | 5 | `carapace` | the body's chitin armour, as thick as the carapace's mass makes it |
@@ -28,7 +28,7 @@ This section is the current state. Everything below it is the history of slices 
 
 **Solar energy.** Solar organs are `EnergySolarGenerationAtb` panels, so the engine's own inverse-square fall-off (`EnergyGenHotloopProcessor.SolarAt`) applies: about a ninth of the power at 3 AU. That is what makes asteroid grazing slow.
 
-**Eating** (`ThrumbroodProcessor.Eat`). One food a day: the nearest wreck within `BiteRange_m` (when no armed enemy is near), else the rock the creature orbits or one within `EatRange_km`. Rock goes through `MiningHelper.Deplete` at the `AsteroidGrowthYield` (0.2), a wreck through `Wrecks.Take` at the `WreckGrowthYield` (0.6), and a sibling's wreck at the `SiblingGrowthYield` (0.8). Food fills the biomass stores first, then the repair pool while injured, then growth (or the queen's reserve).
+**Eating** (`ThrumbroodProcessor.Eat`). One food a day: the nearest wreck within `BiteRange_m` (when no armed enemy is near), else the rock the creature orbits or one within `EatRange_km`. A creature with no living mandibles (a larva below stage 4) grazes rock at `LarvaGraze_kgPerDay` (built in this run's slice 2) and eats no wrecks. Rock goes through `MiningHelper.Deplete` at the `AsteroidGrowthYield` (0.2), a wreck through `Wrecks.Take` at the `WreckGrowthYield` (0.6), and a sibling's wreck at the `SiblingGrowthYield` (0.8). Food fills the biomass stores first, then the repair pool while injured, then growth (or the queen's reserve).
 
 **Movement** (`ThrumbroodAI`). A daily mode for each creature (guard, rival fight, flee, migrate, feed the candidate, eat, hunt, graze). Moves go through the ordinary order handler: `MovePlanner.TryBuildMoveActions` to a body, `ThrustToTargetCmd` to intercept a ship or wreck, and `ShipJumpAction` to migrate. The 5 s combat pass (`ThrumbroodCombatProcessor`) runs only while a creature is in a fight.
 

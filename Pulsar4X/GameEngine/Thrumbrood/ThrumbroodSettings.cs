@@ -143,6 +143,12 @@ public class ThrumbroodSettings
     /// <summary>Rock (kg) a day that <see cref="NewOrganMass_kg"/> of mandibles bites off an asteroid; scales with mandible mass.</summary>
     public double AsteroidBite_kgPerDay = 50;
 
+    /// <summary>
+    /// Rock (kg) a day a creature with no living mandibles grazes off the rock it is at (item 18, 1 Jan 2027). Mandibles come at
+    /// stage 4, and without this a larva of stage 1 to 3 could never eat or grow. A flat rate, slower than one new pair of mandibles.
+    /// </summary>
+    public double LarvaGraze_kgPerDay = 20;
+
     /// <summary>Growth (kg) from each kg of rock eaten. Below 1: most of the rock is waste.</summary>
     public double AsteroidGrowthYield = 0.2;
 
