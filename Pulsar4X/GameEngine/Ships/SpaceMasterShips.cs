@@ -5,7 +5,10 @@ using Newtonsoft.Json;
 using GameEngine.Engine.Orders;
 using Pulsar4X.Api;
 using Pulsar4X.Components;
+using Pulsar4X.Damage;
+using Pulsar4X.Damage.Abstractions;
 using Pulsar4X.Datablobs;
+using Pulsar4X.People;
 using Pulsar4X.Engine;
 using Pulsar4X.Engine.Api;
 using Pulsar4X.Factions;
@@ -81,6 +84,12 @@ public class ShipEdit
     public int? CrewAboard;
     /// <summary>Every component's health (1 = repaired, 0 = destroyed).</summary>
     public float? ComponentHealth;
+    /// <summary>Every hull armour plate's health (1 closes every hole, as a shipyard refit does; 0 leaves every plate open).</summary>
+    public float? ArmorHealth;
+    /// <summary>An officer of the owner to captain the ship, or -1 to leave the chair empty. The owner's captain rules apply.</summary>
+    public int? CaptainId;
+    /// <summary>Commission a new navy captain for the owner (as scenario ships get theirs) and seat them.</summary>
+    public bool NewCaptain;
     public int? OwnerFactionId;
     public string? Name;
     /// <summary>Cargo, fuel or ordnance id → units aboard after the edit (as many as fit). Ids the owner does not know are skipped.</summary>
@@ -88,6 +97,8 @@ public class ShipEdit
     /// <summary>A fleet of the (new) owner to put the ship in.</summary>
     public int? FleetId;
     public ShipPlacement? MoveTo;
+    /// <summary>What was done (and what was refused, such as a captain), filled in when the edit runs.</summary>
+    public string Result = "";
 }
 
 /// <summary>
@@ -101,7 +112,21 @@ public static class SpaceMasterShips
     /// <summary>Spawns a ship of <paramref name="design"/> for <paramref name="ownerFactionId"/>. Null when refused.</summary>
     public static Entity? Spawn(Game game, AuthenticationToken token, ShipDesign design, int ownerFactionId, ShipPlacement placement, string? name = null)
     {
-        var order = new SpaceMasterSpawnShipOrder(token, design, ownerFactionId, placement, name);
+        return Spawn(game, new SpaceMasterSpawnShipOrder(token, design, null, SpawnTechPreset.SameAsOwner, null, ownerFactionId, placement, name));
+    }
+
+    /// <summary>
+    /// Spawns a ship of the spawn list's design <paramref name="designKey"/> (<see cref="SpaceMasterDesigns.Catalog"/>) for
+    /// <paramref name="ownerFactionId"/> at the tech levels picked. The owner's research is not asked for: any design at any
+    /// tech level spawns, as <see cref="SpaceMasterDesigns.Build"/> makes it. Null when refused.
+    /// </summary>
+    public static Entity? Spawn(Game game, AuthenticationToken token, string designKey, int ownerFactionId, SpawnTechPreset preset,
+        IReadOnlyDictionary<string, int>? levels, ShipPlacement placement, string? name = null)
+        => Spawn(game, new SpaceMasterSpawnShipOrder(token, null, designKey, preset, levels, ownerFactionId, placement, name));
+
+    static Entity? Spawn(Game game, SpaceMasterSpawnShipOrder order)
+    {
+        var placement = order.Placement;
         if (!game.GlobalManager.TryGetGlobalEntityById(placement.ReferenceId, out var reference))
             return null;
         order.EntityCommandingGuid = reference.Id;
@@ -130,25 +155,10 @@ public static class SpaceMasterShips
     /// </summary>
     public static ShipDesign DesignAtTech(Game game, ShipDesign design, int ownerFactionId, SpawnTechPreset preset, IReadOnlyDictionary<string, int>? levels = null)
     {
-        if (!game.Factions[ownerFactionId].TryGetDataBlob<FactionInfoDB>(out var owner)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         if (!game.Factions[ownerFactionId].TryGetDataBlob<FactionTechDB>(out var ownerTech)) throw new KeyNotFoundException(nameof(FactionTechDB));
         if (!game.GameMasterFaction.TryGetDataBlob<FactionInfoDB>(out var sm)) throw new KeyNotFoundException(nameof(FactionInfoDB));
 
-        var data = new FactionDataStore(owner.Data);
-        if (preset == SpawnTechPreset.Maximum)
-        {
-            foreach (var tech in data.Techs.Values.Concat(data.LockedTechs.Values).ToList())
-                data.Techs[tech.UniqueID] = TechAt(tech, tech.MaxLevel);
-        }
-        if (levels != null)
-        {
-            foreach (var (id, level) in levels)
-            {
-                var tech = data.Techs.TryGetValue(id, out var open) ? open : data.LockedTechs.TryGetValue(id, out var locked) ? locked : null;
-                if (tech != null)
-                    data.Techs[id] = TechAt(tech, Math.Clamp(level, 0, tech.MaxLevel));
-            }
-        }
+        var data = TechData(game, ownerFactionId, preset, levels);
 
         var components = new List<(ComponentDesign design, int count)>();
         foreach (var (part, count) in design.Components)
@@ -179,7 +189,36 @@ public static class SpaceMasterShips
         return new ShipDesign(sm, design.Name + " (SM)", components, design.Armor, station: design.Station);
     }
 
+    /// <summary>A copy of the owner's data with its techs at <paramref name="preset"/> and then <paramref name="levels"/>; the owner's own data is not touched.</summary>
+    internal static FactionDataStore TechData(Game game, int ownerFactionId, SpawnTechPreset preset, IReadOnlyDictionary<string, int>? levels)
+    {
+        if (!game.Factions[ownerFactionId].TryGetDataBlob<FactionInfoDB>(out var owner)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = new FactionDataStore(owner.Data);
+        if (preset == SpawnTechPreset.Maximum)
+        {
+            foreach (var tech in data.Techs.Values.Concat(data.LockedTechs.Values).ToList())
+                data.Techs[tech.UniqueID] = TechAt(tech, tech.MaxLevel);
+        }
+        if (levels != null)
+        {
+            foreach (var (id, level) in levels)
+            {
+                var tech = data.Techs.TryGetValue(id, out var open) ? open : data.LockedTechs.TryGetValue(id, out var locked) ? locked : null;
+                if (tech != null)
+                    data.Techs[id] = TechAt(tech, Math.Clamp(level, 0, tech.MaxLevel));
+            }
+        }
+        return data;
+    }
+
     static Tech TechAt(Tech tech, int level) => new(tech) { Level = level, Design = tech.Design, Faction = tech.Faction };
+
+    /// <summary>For the map's preview: the body a ship placed by <paramref name="placement"/> would orbit, the orbit, and where on it the ship starts (from that body).</summary>
+    public static (Entity parent, KeplerElements elements, Vector3 position_m) PreviewOrbit(Game game, ShipPlacement placement, double mass_kg, DateTime at)
+    {
+        var (orbit, parent) = OrbitFor(game, placement, mass_kg, at);
+        return (parent, orbit.GetElements(), OrbitMath.GetPosition(orbit, at));
+    }
 
     /// <summary>The orbit <paramref name="placement"/> gives a body of <paramref name="mass_kg"/> at <paramref name="at"/>, and its parent.</summary>
     internal static (OrbitDB orbit, Entity parent) OrbitFor(Game game, ShipPlacement placement, double mass_kg, DateTime at)
@@ -289,24 +328,34 @@ public class SpaceMasterSpawnShipOrder : EntityAction
     public override ActionLaneTypes ActionLanes => ActionLaneTypes.InstantOrder;
     public override bool IsBlocking => false;
     public override string Name => "SM: spawn ship";
-    public override string Details => _design.Name;
+    public override string Details => _design?.Name ?? _designKey ?? "";
 
     // The token is checked when the order is handled and is never saved.
     [JsonIgnore] readonly AuthenticationToken _token;
-    readonly ShipDesign _design;
+    // A design given whole, or a key of the spawn list built when the order runs.
+    readonly ShipDesign? _design;
+    readonly string? _designKey;
+    readonly SpawnTechPreset _preset;
+    readonly IReadOnlyDictionary<string, int>? _levels;
     readonly int _ownerFactionId;
-    readonly ShipPlacement _placement;
     readonly string? _name;
+    [JsonIgnore] SpawnDesignEntry? _entry;
+
+    internal ShipPlacement Placement { get; }
 
     /// <summary>The ship made, once the order has run.</summary>
     [JsonIgnore] public Entity? Spawned { get; private set; }
 
-    internal SpaceMasterSpawnShipOrder(AuthenticationToken token, ShipDesign design, int ownerFactionId, ShipPlacement placement, string? name)
+    internal SpaceMasterSpawnShipOrder(AuthenticationToken token, ShipDesign? design, string? designKey, SpawnTechPreset preset,
+        IReadOnlyDictionary<string, int>? levels, int ownerFactionId, ShipPlacement placement, string? name)
     {
         _token = token;
         _design = design;
+        _designKey = designKey;
+        _preset = preset;
+        _levels = levels;
         _ownerFactionId = ownerFactionId;
-        _placement = placement;
+        Placement = placement;
         _name = name;
         UseActionLanes = false;
     }
@@ -317,17 +366,20 @@ public class SpaceMasterSpawnShipOrder : EntityAction
             return false;
         if (!game.Factions.ContainsKey(_ownerFactionId))
             return false;
+        if (_design == null && (_designKey == null || (_entry = SpaceMasterDesigns.Find(game, _designKey)) == null))
+            return false;
         return game.GlobalManager.TryGetGlobalEntityById(EntityCommandingGuid, out _entityCommanding);
     }
 
     internal override void Execute(DateTime atDateTime)
     {
         var game = _entityCommanding.Manager.Game;
-        var (orbit, parent) = SpaceMasterShips.OrbitFor(game, _placement, _design.MassPerUnit, atDateTime);
-        Spawned = ShipFactory.CreateShip(_design, game.Factions[_ownerFactionId], orbit, parent, _name);
+        var design = _design ?? SpaceMasterDesigns.Build(game, _entry!, _ownerFactionId, _preset, _levels);
+        var (orbit, parent) = SpaceMasterShips.OrbitFor(game, Placement, design.MassPerUnit, atDateTime);
+        Spawned = ShipFactory.CreateShip(design, game.Factions[_ownerFactionId], orbit, parent, _name);
         if (Spawned.HasDataBlob<NewtonThrustAbilityDB>())
             CargoTransferProcessor.UpdateMassFuelAndDeltaV(Spawned);
-        SpaceMasterShips.Report(Spawned, atDateTime, $"Space master spawned {Spawned.GetDefaultName()} ({_design.Name}) for {game.Factions[_ownerFactionId].GetDefaultName()}.");
+        SpaceMasterShips.Report(Spawned, atDateTime, $"Space master spawned {Spawned.GetDefaultName()} ({design.Name}) for {game.Factions[_ownerFactionId].GetDefaultName()}.");
         Succeed();
     }
 
@@ -374,6 +426,20 @@ public class SpaceMasterEditShipOrder : EntityAction
             foreach (var component in instances.AllComponents.Values)
                 component.HealthPercent = Math.Clamp(health, 0f, 1f);
             done.Add($"component health {health:P0}");
+        }
+
+        // Hull armour is kept apart from component health, as damaged plates (ShipArmorDamageDB).
+        if (_edit.ArmorHealth is { } armor)
+        {
+            if (armor >= 1)
+                ShipArmor.RestoreAllArmorPlates(ship);
+            else
+            {
+                var plates = ShipSceneBuilder.Build(ship).Slices.SelectMany(s => s.Blocks).Where(b => b.Contents == BlockContents.Armor);
+                foreach (var plate in plates)
+                    ShipArmor.SetArmorPlateHealth(ship, plate.SlotId, armor);
+            }
+            done.Add($"armour {Math.Clamp(armor, 0f, 1f):P0}");
         }
 
         if (_edit.CrewAboard is { } crew && ship.TryGetDataBlob<ShipCrewDB>(out var crewDB))
@@ -443,13 +509,38 @@ public class SpaceMasterEditShipOrder : EntityAction
                 done.Add($"fleet {newFleet.GetDefaultName()}");
         }
 
+        // The captain goes through the owner's own captain order, so its rules hold: a navy officer of the owner, a bridge seat, no other post.
+        int? captainId = _edit.CaptainId;
+        Entity? commissioned = null;
+        if (_edit.NewCaptain)
+        {
+            var captain = CommanderFactory.CreateShipCaptain(game);
+            captain.CommissionedOn = atDateTime - TimeSpan.FromDays(365.25 * 10);
+            captain.RankedOn = atDateTime - TimeSpan.FromDays(365);
+            commissioned = CommanderFactory.Create(ship.Manager, ship.FactionOwnerID, captain);
+            captainId = commissioned.Id;
+        }
+        if (captainId is { } officer)
+        {
+            var result = new CommandTranslator(game).Translate(game.Factions[ship.FactionOwnerID], ship, new AssignCaptainCommand(ship.Id, officer));
+            if (result.Accepted)
+                done.Add(officer < 0 ? "captain removed" : "captain " + (game.GlobalManager.TryGetGlobalEntityById(officer, out var seated) ? seated.GetDefaultName() : officer.ToString()));
+            else
+            {
+                done.Add("captain refused: " + result.RejectionReason);
+                if (commissioned != null)
+                    CommanderFactory.DestroyCommander(commissioned);
+            }
+        }
+
         if (_edit.MoveTo != null)
         {
             SpaceMasterShips.Place(ship, _edit.MoveTo, atDateTime);
             done.Add($"moved ({_edit.MoveTo.Kind})");
         }
 
-        SpaceMasterShips.Report(ship, atDateTime, $"Space master edited {ship.GetDefaultName()}: {string.Join(", ", done)}.");
+        _edit.Result = string.Join(", ", done);
+        SpaceMasterShips.Report(ship, atDateTime, $"Space master edited {ship.GetDefaultName()}: {_edit.Result}.");
         Succeed();
     }
 
