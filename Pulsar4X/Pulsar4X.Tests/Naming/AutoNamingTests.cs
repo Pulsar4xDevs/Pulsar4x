@@ -184,6 +184,10 @@ public class AutoNamingTests
     [Test]
     public void ShipRoleAndClass_AreWorkedOutFromTheParts()
     {
+        var store = new ModDataStore();
+        new ModLoader().LoadModManifest("Data/basemod/modInfo.json", store);
+        var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, store);
+        using var scope = game.EnterScope();
         ComponentDesign Part(string type, long mass) => new() { ComponentType = type, MassPerUnit = mass, Name = type };
         var gun = Part("Weapon", 2000);
         var hold = Part("Cargo Hold", 1000);
