@@ -1,6 +1,8 @@
 using System;
 using Pulsar4X.Colonies;
 using Pulsar4X.Engine;
+using Pulsar4X.Events;
+using Pulsar4X.Extensions;
 using Pulsar4X.Factions;
 using Pulsar4X.Names;
 using Pulsar4X.Api;
@@ -21,13 +23,20 @@ public static class Spice
     /// <summary>
     /// Called when a faction gets full crust readings of a body (<see cref="GeoSurveys.GeoSurveyLevels.GrantCrustAccess"/>
     /// at L2). If the crust has spice, Spice Harvesting moves from the faction's locked techs onto its tech tree.
-    /// True when it was unlocked now.
+    /// True when it was unlocked now; then a <see cref="EventType.SpiceFound"/> event goes to the faction's log, once.
     /// </summary>
     public static bool RevealTech(MineralsDB minerals, FactionInfoDB info, Game game)
     {
         if (!game.StartingGameData.Minerals.TryGetValue(MineralId, out var spice) || !minerals.Minerals.ContainsKey(spice.ID))
             return false;
-        return info.Data.Unlock(TechId);
+        if (!info.Data.Unlock(TechId))
+            return false;
+        var body = minerals.OwningEntity;
+        if (body != null && body.IsValid)
+            game.Events.Publish(Event.Create(EventType.SpiceFound, body.StarSysDateTime,
+                $"Spice found on {body.GetDefaultName()}: Spice Harvesting can now be researched.",
+                info.OwningEntity?.Id, body.Manager?.ManagerID, body.Id));
+        return true;
     }
 
     /// <summary>

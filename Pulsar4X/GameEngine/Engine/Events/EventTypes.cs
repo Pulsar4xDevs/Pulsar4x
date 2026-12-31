@@ -234,6 +234,10 @@ namespace Pulsar4X.Events
         #region Faction elimination (appended so saved ordinals stay put)
         /// <summary>An NPC faction lost all of its colonies (and any occupied former colonies settled) and was removed (<see cref="Pulsar4X.Factions.FactionElimination"/>).</summary>
         FactionFallen,
+
+        #region Spice (appended so saved ordinals stay put)
+        /// <summary>A faction's own Crust survey or colony founding found spice, and Spice Harvesting is on its tech tree (<see cref="Pulsar4X.Industry.Spice.RevealTech"/>).</summary>
+        SpiceFound,
         #endregion
     }
 }

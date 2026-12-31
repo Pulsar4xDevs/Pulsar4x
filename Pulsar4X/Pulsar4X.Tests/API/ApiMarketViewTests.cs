@@ -146,6 +146,36 @@ namespace Pulsar4X.Tests
         }
 
         [Test]
+        public void Spice_IsAddableOnceUnlocked_AndListsAsAMarketRow()
+        {
+            // Spice (item 17) needs no market code: like any mineral it can be listed once it is unlocked cargo.
+            var session = Connect();
+            var colony = MakeColony(session.FactionId);
+            ListIron(colony, session.FactionId, stock: 10, sell: 4, ask: 3m, buy: 2, bid: 1m, reserve: 1);
+            var seated = new AdminSpaceDB();
+            seated.CommanderSeats.Add(new AdminSpaceAbilityState(AdminLevel.Colony, "City Hall") { CommanderID = 4 });
+            colony.SetDataBlob(seated);
+            var info = FactionOf(session.FactionId);
+
+            var locked = _projector.ProjectEntity(colony, session.FactionId).GetView<MarketView>();
+            Assert.That(locked!.Addable.Any(c => c.CargoId == "spice"), Is.False, "locked until Spice Harvesting is researched");
+
+            info.Data.Unlock("spice");
+            var open = _projector.ProjectEntity(colony, session.FactionId).GetView<MarketView>();
+            Assert.That(open!.Addable.Single(c => c.CargoId == "spice").Name, Is.EqualTo("Spice"));
+
+            Assert.That(colony.TryGetDataBlob<CargoStorageDB>(out var store), Is.True);
+            Assert.That(store!.AddCargoByUnit(info.Data.CargoGoods.GetAny("spice")!, 30), Is.EqualTo(30));
+            Assert.That(MarketBook.SetListing(colony, new MarketListing { CargoId = "spice", SellQuantity = 20, Ask = 50m, Reserve = 10 }), Is.True);
+
+            var row = _projector.ProjectEntity(colony, session.FactionId).GetView<MarketView>()!.Goods.Single(g => g.CargoId == "spice");
+            Assert.That(row.Name, Is.EqualTo("Spice"));
+            Assert.That(row.Stock, Is.EqualTo(30));
+            Assert.That(row.SellQuantity, Is.EqualTo(20));
+            Assert.That(row.Ask, Is.EqualTo(50m));
+        }
+
+        [Test]
         public void FriendlyViewer_CannotEdit()
         {
             var session = Connect();
