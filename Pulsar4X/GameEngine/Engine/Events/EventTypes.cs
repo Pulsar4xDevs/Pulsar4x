@@ -240,5 +240,10 @@ namespace Pulsar4X.Events
         /// <summary>A faction's own Crust survey or colony founding found spice, and Spice Harvesting is on its tech tree (<see cref="Pulsar4X.Industry.Spice.RevealTech"/>).</summary>
         SpiceFound,
         #endregion
+
+        #region Space master (appended so saved ordinals stay put)
+        /// <summary>The space master spawned or edited a ship (<see cref="Pulsar4X.Ships.SpaceMasterShips"/>).</summary>
+        SpaceMasterAction,
+        #endregion
     }
 }
