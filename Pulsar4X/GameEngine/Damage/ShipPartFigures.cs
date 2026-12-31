@@ -47,7 +47,7 @@ namespace Pulsar4X.Damage
         static readonly HashSet<string> Known = new(StringComparer.Ordinal)
         {
             "wall", "contents", "tank-shell", "racks", "cargo-handling",
-            "pressure-hull", "berths", "cabins", "life-support", "bridge", "computer-core",
+            "pressure-hull", "berths", "cabins", "life-support", "bridge", "computer-core", "observation-deck", "blast-shell",
             "nozzle", "magnetic-nozzle", "chamber", "reactor-core", "turbopumps", "shadow-shield", "magnets", "plasma-chamber", "rf-generators",
             "ion-optics", "discharge-chamber", "propellant-feed", "power-processing",
             "field-coils-port", "field-coils-starboard", "power-core", "field-projector", "capacitor-banks", "containment", "field-generator",
@@ -303,6 +303,8 @@ namespace Pulsar4X.Damage
                     case "stores": Capacitors(z); break;
                     case "truss": OpenFrame(z); break;
                     case "pressure-hull": Habitat(z, Has("bridge")); break;
+                    case "observation-deck": ObservationDeck(z); break;
+                    case "blast-shell": BlastShell(z); break;
 
                     case "nozzle" or "magnetic-nozzle": Nozzle(z); break;
                     case "chamber" or "plasma-chamber" or "discharge-chamber": Chamber(z); break;
@@ -738,6 +740,58 @@ namespace Pulsar4X.Damage
                     float x0 = way < 0 ? z.Aft : z.Fore - 0.03f * z.L, x1 = x0 + 0.03f * z.L, tip = way < 0 ? 0.010f * z.L : 0;
                     Loft(Ellipse(0.42f * z.S, 0.42f * z.S, 14), z.Y, z.Z, ShipPartPaint.Metal, false, (x0 + tip, 1), (x1 - 0.010f * z.L + tip, 1));
                     Loft(Ellipse(0.30f * z.S, 0.30f * z.S, 12), z.Y, z.Z, ShipPartPaint.SideDark, false, (x0, 1), (x1, 1));
+                }
+            }
+
+            /// <summary>
+            /// A Command Room's observation deck, out past the armour: a deck whose nose slopes in under a band of big windows all round it,
+            /// a frame where the slope starts, a row of windows down each side, a plate on the roof and glass across its front.
+            /// </summary>
+            void ObservationDeck(Zone z)
+            {
+                const float skin = 0.96f, nose = 0.72f;
+                float a = z.Aft, slope = z.Fore - 0.32f * z.L, front = z.Fore - 0.012f * z.L;
+                Loft(z, ShipPartPaint.Side, (a, skin), (slope, skin), (front, nose));
+                Hoop(z, slope, 0.03f * z.L, 1f, ShipPartPaint.Metal);
+                // The windows round the slope, in steps as it narrows: panes of glass, one in four with the lights on behind it.
+                int steps = _fine ? 4 : 2, panes = _fine ? 10 : 6;
+                for (int i = 0; i < steps; i++)
+                {
+                    float x0 = slope + 0.02f * z.L + (front - slope - 0.04f * z.L) * i / steps, x1 = slope + 0.02f * z.L + (front - slope - 0.04f * z.L) * (i + 1) / steps;
+                    float k = skin + (nose - skin) * ((x0 + x1) / 2 - slope) / (front - slope);
+                    for (int p = 0; p < panes; p++)
+                    {
+                        float from = -40 + 260f * p / panes, to = -40 + 260f * (p + 1) / panes;
+                        Panel(z, x0, x1, from + 2, to - 2, k - 0.03f, k + 0.012f, p % 4 == 1 ? ShipPartPaint.Lit : ShipPartPaint.Lens);
+                    }
+                }
+                Loft(Outline(z), z.Y, z.Z, ShipPartPaint.Glass, false, (front - 0.004f * z.L, 0.6f), (z.Fore, 0.6f));
+                // A row of windows down each side, and the roof plate.
+                int lights = Count(slope - a, Math.Max(0.8f, 0.2f * z.S), 1, 6);
+                for (int j = 0; j < lights; j++)
+                {
+                    float x = a + (j + 0.5f) * (slope - a) / lights, half = Math.Min(0.3f * (slope - a) / lights, 0.12f * z.S);
+                    foreach (float row in new[] { 8f, 172f })
+                        Panel(z, x - half, x + half, row - 7, row + 7, skin - 0.03f, skin + 0.03f, j % 3 == 0 ? ShipPartPaint.Glass : ShipPartPaint.Lit);
+                }
+                Panel(z, a + 0.08f * (slope - a), slope - 0.08f * (slope - a), 70, 110, skin - 0.02f, skin + 0.03f, ShipPartPaint.Steel);
+            }
+
+            /// <summary>A hardened Command Room's blast shell: a plain box under heavy armoured bands and plates, and no windows.</summary>
+            void BlastShell(Zone z)
+            {
+                const float skin = 0.95f;
+                float bevel = Math.Min(0.06f * z.L, 0.12f * z.S);
+                Loft(z, ShipPartPaint.Side, (z.Aft, 0.8f), (z.Aft + bevel, skin), (z.Fore - bevel, skin), (z.Fore, 0.8f));
+                int bands = Count(z.L - 2 * bevel, Math.Max(1.2f, 0.4f * z.S), 2, 6);
+                for (int i = 0; i <= bands; i++)
+                    Hoop(z, z.Aft + bevel + (z.L - 2 * bevel) * i / bands, 0.05f * z.L, 1f, ShipPartPaint.SideDark);
+                // Bolted plates on each face between the bands.
+                for (int i = 0; i < bands; i++)
+                {
+                    float x0 = z.Aft + bevel + (z.L - 2 * bevel) * (i + 0.18f) / bands, x1 = z.Aft + bevel + (z.L - 2 * bevel) * (i + 0.82f) / bands;
+                    foreach (float angle in Eight.Where((_, k) => k % 2 == 0))
+                        Panel(z, x0, x1, angle + 12, angle + 78, skin - 0.02f, skin + 0.025f, ShipPartPaint.Steel);
                 }
             }
 

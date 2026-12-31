@@ -72,15 +72,17 @@ public class ComponentTemplateShapesTests
         => _store.ComponentTemplates.Values.Where(t => t.MountType.HasFlag(ComponentMountType.ShipComponent)).OrderBy(t => t.UniqueID, StringComparer.Ordinal);
 
     /// <summary>
-    /// The 3D forms written in basemod: every ship part and missile part names its shape's form, rockets, tanks, crew modules and
-    /// reactors are cylinders, nozzles bells (from the Bell op), turrets, radomes and nose domes spheres, guns have round barrels.
+    /// The 3D forms written in basemod: every ship part and missile part names its shape's form, rockets, tanks, passenger holds and
+    /// reactors are cylinders, crew quarters and command rooms cuboids, nozzles bells (from the Bell op), turrets, radomes and nose domes spheres, guns have round barrels.
     /// At a nominal size every zone's solid gets a height above zero and no taller than the hull, spheres included.
     /// </summary>
     [Test]
     public void BasemodForms_EveryShipAndMissilePartNamesItsForm_AndEveryZoneFitsUnderTheHull()
     {
         var cylinders = new[] { "conventional-engine", "scntr-engine", "ion-engine", "plasma-engine", "missile-srb", "missile-liquid-engine", "fuel-tank",
-            "reactor", "steam-turbine-reactor", "crew-quarters", "passenger-hold", "ship-command", "passive-sensor" };
+            "reactor", "steam-turbine-reactor", "passenger-hold", "passive-sensor" };
+        // Item 47 R2: the crew quarters and both command rooms are cuboids.
+        var cuboids = new[] { "crew-quarters", "ship-command", "ship-command-hardened" };
         var spheres = new[] { ("active-sensor", "aperture"), ("ciws-turret", "turret"), ("point-defence-mount", "turret"), ("laser-weapon", "turret"),
             ("jump-drive", "containment"), ("gravitational-surveyor", "gradiometer"), ("missile-warhead-aphe", "nose"), ("missile-electronics-suite", "seeker-dome") };
         var barrels = new[] { ("railgun", "rails"), ("autocannon", "barrel"), ("ciws-turret", "barrels"), ("point-defence-mount", "barrel") };
@@ -96,6 +98,8 @@ public class ComponentTemplateShapesTests
             Assert.That(shape.Form, Is.Not.Null, id + " names its form");
             if (cylinders.Contains(id))
                 Assert.That(shape.Form, Is.EqualTo(ZoneForm.Cylinder), id);
+            if (cuboids.Contains(id))
+                Assert.That(shape.Form, Is.EqualTo(ZoneForm.Cuboid), id);
             bool thruster = template.Properties.Any(p => p.AttributeType?.EndsWith(".NewtonionThrustAtb", StringComparison.Ordinal) == true);
             var forms = shape.Zones.Select(z => ComponentShapes.FormOf(shape, z, thruster)).ToList();
             foreach (var (zone, form) in shape.Zones.Zip(forms))

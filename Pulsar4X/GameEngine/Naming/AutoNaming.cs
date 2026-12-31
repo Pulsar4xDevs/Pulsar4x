@@ -42,6 +42,7 @@ namespace Pulsar4X.Naming
             ["hull-nose"] = "{Template} {Diameter} x {Length} {Roman}",
             ["ship-construction"] = "{Template} size {Size} {Roman}",
             ["ship-command"] = "{Template} {Seat 1} {Flag Deck} {Roman}",
+            ["ship-command-hardened"] = "{Template} {Seat 1} {Flag Deck} {Roman}",
         };
 
         public const string DefaultMineRule = "{Template} {Mineral Type} {Attr1} {Roman}";
