@@ -2459,12 +2459,19 @@ namespace Pulsar4X.Engine.Api
         {
             var cache = ColonyLayoutCaches.GetValue(ci, _ => new ColonyLayoutCache());
             string signature = Pulsar4X.Colonies.Layout.ColonyLayoutViews.Signature(ci);
+            // The saved layout, read only: a view never attaches or changes it. Its revision is part of the cache key.
+            entity.TryGetDataBlob<Pulsar4X.Colonies.Layout.ColonyLayoutDB>(out var saved);
+            if (saved != null)
+                signature += "|layout revision " + saved.LayoutRevision;
             lock (cache)
             {
                 if (cache.View == null || cache.Signature != signature)
                 {
                     var layout = Pulsar4X.Colonies.Layout.ColonyLayoutBuilder.Build(ci, entity.Manager?.Game?.StartingGameData);
-                    cache.View = Pulsar4X.Colonies.Layout.ColonyLayoutViews.Of(layout);
+                    cache.View = Pulsar4X.Colonies.Layout.ColonyLayoutViews.Of(layout) with
+                    {
+                        Saved = saved == null ? null : Pulsar4X.Colonies.Layout.ColonyLayoutViews.Of(saved),
+                    };
                     cache.Signature = signature;
                 }
                 return cache.View;

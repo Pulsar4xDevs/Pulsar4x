@@ -1416,7 +1416,41 @@ public sealed record LaunchLimitView(bool OnSurface)
 /// Metres, top-down: +X east along the strip, +Y north, the strip centred on the origin.
 /// </summary>
 public sealed record ColonyLayoutView(double LengthM, double WidthM, IReadOnlyList<ColonyLotView> Lots, ColonySideView? Side = null,
-    IReadOnlyList<ColonyRoadView>? Roads = null, ColonyRoadView? River = null) : IComponentView;
+    IReadOnlyList<ColonyRoadView>? Roads = null, ColonyRoadView? River = null) : IComponentView
+{
+    /// <summary>The colony's saved layout (engine ColonyLayoutDB), when it has one: what slice 5 draws in place of the strip above.</summary>
+    public ColonySavedLayoutView? Saved { get; init; }
+}
+
+/// <summary>A point of the saved layout, colony frame metres: origin at the colony's site, +X east, +Y north.</summary>
+public sealed record ColonyPointView(double X, double Y);
+
+/// <summary>
+/// A colony's saved layout, colony frame. <paramref name="Revision"/> changes with every change to it, for caches. Plots carry their turned
+/// rectangles; roads are polylines (curved by many points) with straight bridge decks; rivers are middle lines with half widths; outlines are
+/// the reserved ground of complexes, their growth corridors and clearance zones (owner only).
+/// </summary>
+public sealed record ColonySavedLayoutView(int Revision, IReadOnlyList<ColonyPlotView> Plots, IReadOnlyList<ColonyWayView> Roads,
+    IReadOnlyList<ColonyWaterLineView> Rivers, IReadOnlyList<ColonyOutlineView> Outlines);
+
+/// <summary>
+/// One plot: <paramref name="Status"/> Reserved, Queued, Built or Freed; its envelope (reserved ground) and, once claimed, its footprint, each a
+/// rectangle about its centre turned to <c>HeadingRad</c> (radians counter-clockwise from east, along its length).
+/// </summary>
+public sealed record ColonyPlotView(string Id, string Status, string Role, string? ComplexId, string? InstallationId, string? DesignId,
+    ColonyPointView Centre, double LengthM, double WidthM, double HeadingRad, ColonyPointView? FootprintCentre, double FootprintLengthM, double FootprintWidthM);
+
+public sealed record ColonyBridgeView(ColonyPointView From, ColonyPointView To);
+
+/// <summary>A road: <paramref name="Kind"/> Local, Main, Regional, Service or Taxiway; a rerouted regional road keeps its origin and destination.</summary>
+public sealed record ColonyWayView(string Id, string Kind, double WidthM, IReadOnlyList<ColonyPointView> Points, IReadOnlyList<ColonyBridgeView> Bridges,
+    ColonyPointView? Origin, ColonyPointView? Destination);
+
+/// <summary>A river of the saved terrain (<paramref name="Kind"/> River, Frozen or Lava): its middle line and half width.</summary>
+public sealed record ColonyWaterLineView(string Kind, double HalfWidthM, IReadOnlyList<ColonyPointView> Centre);
+
+/// <summary>Reserved ground drawn as a faint outline: <paramref name="Kind"/> Complex, Corridor, Approach or LaunchCorridor.</summary>
+public sealed record ColonyOutlineView(string Id, string Kind, IReadOnlyList<ColonyPointView> Polygon);
 
 /// <summary>A piece of the layout's roads (or its river), as min/max metres in the plan; <paramref name="Bridge"/> where a road crosses the river.</summary>
 public sealed record ColonyRoadView(double MinX, double MinY, double MaxX, double MaxY, bool Bridge);

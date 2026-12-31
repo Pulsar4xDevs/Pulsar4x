@@ -551,6 +551,19 @@ public class FacilityUpgradeTests
         foreach (var (id, points) in roads)
             Assert.That(layout.Roads.Single(r => r.Id == id).Points, Is.EqualTo(points), id);
         Assert.That(Pulsar4X.Colonies.Layout.ColonyLayouts.Ensure(colony), Is.SameAs(layout));
+
+        // The owner's view reads the saved layout, turned plots and road polylines included, and opening it changes nothing.
+        int revision = layout.LayoutRevision;
+        var view = new GameProjector(Game).ProjectEntity(colony, colony.FactionOwnerID).GetView<ColonyLayoutView>()!;
+        Assert.That(view.Saved, Is.Not.Null);
+        Assert.That(view.Saved!.Revision, Is.EqualTo(revision));
+        Assert.That(view.Saved.Plots.Count(p => p.InstallationId != null), Is.EqualTo(layout.Plots.Count(p => p.InstallationId != null)));
+        Assert.That(view.Saved.Outlines.Any(o => o.Kind == "Complex"), "the founding complex's reserved outline");
+        Assert.That(view.Saved.Roads.Sum(r => r.Points.Count), Is.EqualTo(layout.Roads.Sum(r => r.Points.Count)));
+        Assert.That(layout.LayoutRevision, Is.EqualTo(revision), "a view does not change the saved layout");
+        string more2 = Install(colony, works);
+        var again = new GameProjector(Game).ProjectEntity(colony, colony.FactionOwnerID).GetView<ColonyLayoutView>()!;
+        Assert.That(again.Saved!.Plots.Any(p => p.InstallationId == more2), "the cache follows the layout revision");
     }
 
     static CommandResult Translate(World world, Entity colony, GameCommand command)

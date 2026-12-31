@@ -12,6 +12,30 @@ namespace Pulsar4X.Colonies.Layout
     /// <summary>The colony layout as the colony window's <see cref="ColonyLayoutView"/>, and the signature it is cached on.</summary>
     public static class ColonyLayoutViews
     {
+        /// <summary>The saved layout as the views read it: turned plots, road polylines with bridges, the terrain's rivers and the reserved outlines.</summary>
+        public static ColonySavedLayoutView Of(ColonyLayoutDB layout)
+        {
+            static ColonyPointView P(Ships.Layout.Vec2 p) => new(p.X, p.Y);
+            static List<ColonyPointView> Ps(IEnumerable<Ships.Layout.Vec2> points) => points.Select(P).ToList();
+            var plots = layout.Plots.Select(p => new ColonyPlotView(p.Id, p.Status.ToString(), p.Role, p.ComplexId, p.InstallationId, p.DesignId,
+                P(p.Envelope.Centre), p.Envelope.Length, p.Envelope.Width, p.Envelope.HeadingRad,
+                p.Footprint is { } f ? P(f.Centre) : null, p.Footprint?.Length ?? 0, p.Footprint?.Width ?? 0)).ToList();
+            var roads = layout.Roads.Select(r => new ColonyWayView(r.Id, r.Kind.ToString(), r.WidthM, Ps(r.Points),
+                r.Bridges.Select(b => new ColonyBridgeView(P(b.FromM), P(b.ToM))).ToList(),
+                r.OriginM is { } o ? P(o) : null, r.DestinationM is { } d ? P(d) : null)).ToList();
+            var rivers = layout.Terrain.Rivers.Select(r => new ColonyWaterLineView(r.Kind.ToString(), r.HalfWidthM, Ps(r.CentreM))).ToList();
+            var outlines = new List<ColonyOutlineView>();
+            foreach (var complex in layout.Complexes)
+            {
+                outlines.Add(new ColonyOutlineView(complex.Id, "Complex", Ps(complex.ReservedBoundary)));
+                if (complex.GrowthCorridor is { } corridor)
+                    outlines.Add(new ColonyOutlineView(complex.Id + "-corridor", "Corridor", Ps(corridor.Corners())));
+            }
+            foreach (var zone in layout.ClearanceZones)
+                outlines.Add(new ColonyOutlineView(zone.Id, zone.Kind.ToString(), Ps(zone.Polygon)));
+            return new ColonySavedLayoutView(layout.LayoutRevision, plots, roads, rivers, outlines);
+        }
+
         public static ColonyLayoutView Of(ColonyLayout layout)
         {
             var lots = new List<ColonyLotView>();
