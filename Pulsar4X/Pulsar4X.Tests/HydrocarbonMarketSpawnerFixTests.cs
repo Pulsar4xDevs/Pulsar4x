@@ -243,4 +243,51 @@ public class HydrocarbonMarketSpawnerFixTests
         StockRules.AddSellRows(colony, policy);
         Assert.That(policy.Rows["silicon"].Bid, Is.EqualTo(0.9m), "a manual bid is not repriced");
     }
+
+    [Test]
+    public void NpcAutoPricedBid_UsesSameShortageBidRuleAsPlayer()
+    {
+        var npc = _amc;
+        var info = Info(npc);
+        Assert.That(StockRules.IsPlayerColony(npc), Is.False);
+        const long min = 10_000;
+        StockRules.WriteAdminRule(npc, "silicon", min, null, null, null);
+        var rule = StockRules.Get(npc, "silicon")!;
+        if (!npc.TryGetDataBlob<ColonyMarketPolicyDB>(out var policy))
+            npc.SetDataBlob(policy = new ColonyMarketPolicyDB());
+        policy.Rows.Remove("silicon");
+
+        SetStock(npc, "silicon", 0);
+        decimal expected = StockRules.ShortageBid(_game, npc, info, rule);
+        decimal halfAsk = Pulsar4X.Energy.EnergyPricing.SeedBid(_game, info, "silicon");
+        Assert.That(expected, Is.GreaterThan(halfAsk));
+
+        StockRules.AddSellRows(npc, policy);
+        Assert.That(policy.Rows["silicon"].Bid, Is.EqualTo(expected), "NPC colony uses the same ShortageBid rule rather than stalling at half-price SeedBid");
+    }
+
+    [Test]
+    public void IsPlayerColony_RecognizesSecondHumanPlayer_NotOnlyLocalHumanFactionId()
+    {
+        var npc = _amc;
+        int otherFactionId = npc.FactionOwnerID;
+        Assert.That(otherFactionId, Is.Not.EqualTo(_game.LocalHumanFactionId));
+        Assert.That(_game.IsHumanFaction(otherFactionId), Is.False);
+        Assert.That(StockRules.IsPlayerColony(npc), Is.False);
+        Assert.That(_game.IsHumanFaction(_game.GameMasterFaction.Id), Is.False, "SpaceMaster is not a human player faction");
+
+        var secondHuman = new Pulsar4X.Engine.Auth.Player("Player 2", "", System.Guid.NewGuid(),
+            new System.Collections.Generic.Dictionary<int, uint> { [otherFactionId] = (uint)Pulsar4X.Engine.Auth.AccessRole.Owner });
+        _game.Players.Add(secondHuman);
+        try
+        {
+            Assert.That(_game.IsHumanFaction(otherFactionId), Is.True);
+            Assert.That(StockRules.IsPlayerColony(npc), Is.True);
+            Assert.That(StockRules.UsesPlayerStockRules(npc), Is.True);
+        }
+        finally
+        {
+            _game.Players.Remove(secondHuman);
+        }
+    }
 }
