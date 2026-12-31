@@ -41,8 +41,8 @@ public static class Tow
     public const string InWarp = "Wait for the warp to end before letting go.";
     public const string CannotJump = "it has a hull in tow";
 
-    /// <summary>Length of the tow, hull to hull, m.</summary>
-    public const double LineLength_m = 100;
+    /// <summary>Docked coupler gap between the pushing tug's nose and the towed hull's stern, m.</summary>
+    public const double LineLength_m = 2;
 
     // ---------------- who tows whom ----------------
 
@@ -143,7 +143,7 @@ public static class Tow
         }
 
         double line_m = LineLength_m + RadiusOf(tug) + RadiusOf(target);
-        Park(targetPosition, tug, new Vector3(-line_m, 0, 0));
+        Park(targetPosition, tug, new Vector3(line_m, 0, 0));
         tug.SetDataBlob(new TowingDB(target.Id));
         target.SetDataBlob(new TowedDB(tug.Id));
         SetTowedMass(tug, MassOf(target));
