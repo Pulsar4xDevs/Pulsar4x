@@ -112,11 +112,11 @@ public class ColonyComplexTests
         var port = layout.Plots.Single(p => p.Role == "spaceport");
         var airfield = layout.Plots.Single(p => p.Role == "airfield");
         Assert.That(port.Envelope.Expanded(25).Overlaps(runway.Envelope) && airfield.Envelope.Expanded(1).Overlaps(runway.Envelope));
-        // Shipyards beside the spaceport on the side away from the runway.
+        // Shipyards beside the spaceport on the side away from the runway: the town side, with the runway outward.
         var outward = OutwardOf(complex);
         foreach (var yard in layout.Plots.Where(p => p.Role == "shipyard"))
-            Assert.That(Dot(yard.Envelope.Centre - port.Envelope.Centre, outward), Is.GreaterThan(0));
-        Assert.That(Dot(runway.Envelope.Centre - port.Envelope.Centre, outward), Is.LessThan(0));
+            Assert.That(Dot(yard.Envelope.Centre - port.Envelope.Centre, outward), Is.LessThan(0));
+        Assert.That(Dot(runway.Envelope.Centre - port.Envelope.Centre, outward), Is.GreaterThan(0));
 
         Assert.That(complex.LaunchPads, Has.Count.EqualTo(3));
         foreach (var pad in complex.LaunchPads)
@@ -131,6 +131,48 @@ public class ColonyComplexTests
         foreach (var plot in layout.Plots)
             foreach (var zone in approaches)
                 Assert.That(ColonyGeometry.PolygonsOverlap(plot.Envelope.Corners(), zone.Polygon), Is.False, plot.Role);
+    }
+
+    /// <summary>
+    /// Item 64 round 4, fix 1: the Spaceport Complex faces open country. Its runway is the outermost of its strips, its axis runs along the
+    /// colony's edge on the far side of the complex from the town, both approach zones lie wholly outward of every member but the airfield,
+    /// and the growth corridor starts where the complex ends, further out still. Full and compact alike.
+    /// </summary>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void TheRunway_ItsApproachZones_AndTheGrowthCorridor_PointAwayFromTheTown(bool compact)
+    {
+        var layout = compact ? Founded(ColonyTerrain.Flat(2000, 1800)) : Founded();
+        var complex = Founding(layout);
+        Assert.That(complex.Variant, Is.EqualTo(compact ? "compact" : "full"));
+        var outward = OutwardOf(complex);
+        var town = ColonyComplexes.TownCentre(layout);
+        double Out(Vec2 p) => Dot(p - town, outward);
+        double anchor = Out(complex.Transform.OriginM);
+        Assert.That(complex.ReservedBoundary.Min(Out), Is.EqualTo(anchor).Within(1e-6), "the anchor edge is the town side");
+
+        var runway = layout.Plots.Single(p => p.ComplexId == complex.Id && p.Role == ColonyComplexes.RunwayRole).Envelope;
+        var members = layout.Plots.Where(p => p.ComplexId == complex.Id && p.Role != ColonyComplexes.RunwayRole).ToList();
+        double townSide = members.Where(p => p.Role != "airfield").SelectMany(p => p.Envelope.Corners()).Max(Out);
+        Assert.That(runway.Corners().Min(Out), Is.GreaterThan(townSide), "the runway lies outward of the spaceport and shipyards");
+        Assert.That(Math.Abs(Dot(runway.Along, outward)), Is.LessThan(1e-9), "its axis runs along the colony's edge, not into the town");
+        Assert.That(members.Single(p => p.Role == "spaceport").Envelope.Corners().Min(Out), Is.GreaterThan(members.Where(p => p.Role == "shipyard").Min(p => p.Envelope.Corners().Min(Out)) - 1e-6),
+            "the shipyards are on the town side of the spaceport");
+
+        var approaches = layout.ClearanceZones.Where(z => z.ComplexId == complex.Id && z.Kind == ClearanceKind.Approach).ToList();
+        Assert.That(approaches, Has.Count.EqualTo(2));
+        foreach (var zone in approaches)
+        {
+            // It widens past the runway's end, so only its middle line is past the spaceport and shipyards; all of it is on the outer half.
+            Assert.That(zone.Polygon.Average(Out), Is.GreaterThan(townSide), "an approach zone is out in open country, past the spaceport and shipyards");
+            Assert.That(zone.Polygon.Min(Out), Is.GreaterThan(anchor + (complex.ReservedBoundary.Max(Out) - anchor) / 2), "on the outer half of the complex");
+            foreach (var member in members)
+                Assert.That(ColonyGeometry.PolygonsOverlap(zone.Polygon, member.Envelope.Corners()), Is.False, $"clear of the {member.Role}");
+        }
+
+        var corridor = complex.GrowthCorridor!.Value;
+        Assert.That(corridor.Corners().Min(Out), Is.EqualTo(complex.ReservedBoundary.Max(Out)).Within(1e-6), "the growth corridor starts at the outer edge");
+        Assert.That(corridor.Corners().Max(Out), Is.GreaterThan(runway.Corners().Max(Out)), "and runs further out");
     }
 
     [Test]
@@ -159,12 +201,19 @@ public class ColonyComplexTests
         var layout = Founded();
         var complex = Founding(layout);
         var port = Claim(layout, "port-1", "spaceport", 600, 300)!;
-        var airfield = Claim(layout, "air-1", "airfield", 380, 180)!;
+        // The shipyards stand on the town side of the spaceport, so a built one is not in the way.
+        var yard = Claim(layout, "yard-1", "shipyard", 362, 121)!;
         var outward = OutwardOf(complex);
         double anchor = Dot(port.Envelope.Centre, outward) - port.Envelope.Width / 2;
         var builtFootprint = port.Footprint!.Value;
-        var airfieldBefore = (airfield.Envelope, airfield.Footprint);
-        var runwayBefore = layout.Plots.Single(p => p.Role == ColonyComplexes.RunwayRole).Envelope;
+        var yardBefore = (yard.Envelope, yard.Footprint);
+        var runway = layout.Plots.Single(p => p.Role == ColonyComplexes.RunwayRole);
+        var airfield = layout.Plots.Single(p => p.Role == "airfield");
+        var runwayBefore = runway.Envelope;
+        var airfieldBefore = airfield.Envelope;
+        var approachesBefore = layout.ClearanceZones.Where(z => z.Kind == ClearanceKind.Approach).Select(z => z.Polygon.ToList()).ToList();
+        var taxiway = layout.Roads.Single(r => r.Kind == LayoutRoadKind.Taxiway);
+        var taxiwayBefore = taxiway.Points.ToList();
         double corridorBefore = complex.GrowthCorridor!.Value.Width;
         int revision = layout.LayoutRevision;
 
@@ -176,12 +225,17 @@ public class ColonyComplexTests
         Assert.That(port.Envelope.Width, Is.EqualTo(420).Within(1e-6));
         Assert.That(Dot(port.Envelope.Centre, outward) - port.Envelope.Width / 2, Is.EqualTo(anchor).Within(1e-6), "anchor edge fixed");
         Assert.That(Dot(port.Footprint!.Value.Centre, outward) - 210, Is.EqualTo(Dot(builtFootprint.Centre, outward) - builtFootprint.Width / 2).Within(1e-6));
-        Assert.That((airfield.Envelope, airfield.Footprint), Is.EqualTo(airfieldBefore), "the airfield does not move");
-        Assert.That(layout.Plots.Single(p => p.Role == ColonyComplexes.RunwayRole).Envelope, Is.EqualTo(runwayBefore), "the runway does not move");
+        Assert.That((yard.Envelope, yard.Footprint), Is.EqualTo(yardBefore), "the built shipyard does not move");
         Assert.That(complex.GrowthCorridor!.Value.Width, Is.EqualTo(corridorBefore - 100).Within(1e-6));
-        // The empty shipyard envelopes went out with it and still do not overlap it.
-        foreach (var yard in layout.Plots.Where(p => p.Role == "shipyard"))
-            Assert.That(yard.Envelope.Overlaps(port.Envelope), Is.False);
+        // The runway, its approach zones and taxiway, and the empty airfield envelope went out with it, 100 m, and still clear it.
+        Vec2 Moved(Vec2 p) => p + outward * 100;
+        Assert.That((runway.Envelope.Centre - Moved(runwayBefore.Centre)).Length, Is.LessThan(1e-6), "the runway moved out");
+        Assert.That((airfield.Envelope.Centre - Moved(airfieldBefore.Centre)).Length, Is.LessThan(1e-6), "the empty airfield envelope moved out");
+        Assert.That(runway.Envelope.Overlaps(port.Envelope) || airfield.Envelope.Overlaps(port.Envelope), Is.False);
+        var approaches = layout.ClearanceZones.Where(z => z.Kind == ClearanceKind.Approach).ToList();
+        for (int i = 0; i < approaches.Count; i++)
+            Assert.That(approaches[i].Polygon.Zip(approachesBefore[i], (a, b) => (a - Moved(b)).Length).Max(), Is.LessThan(1e-6), "the approach zone moved with the runway");
+        Assert.That(taxiway.Points.Zip(taxiwayBefore, (a, b) => (a - Moved(b)).Length).Max(), Is.LessThan(1e-6), "the taxiway moved with the runway");
         Assert.That(layout.LayoutRevision, Is.GreaterThan(revision));
     }
 
@@ -190,11 +244,11 @@ public class ColonyComplexTests
     {
         var layout = Founded();
         Claim(layout, "port-1", "spaceport", 600, 300);
-        Claim(layout, "yard-1", "shipyard", 362, 121);
+        Claim(layout, "air-1", "airfield", 380, 180);
         string before = Json(layout);
-        // A built shipyard stands outward of the spaceport: growing would move it.
+        // A built airfield stands outward of the runway, which stands outward of the spaceport: growing would move both.
         string? reason = ColonyComplexes.Upgrade(layout, "port-1", "port-2", "big-port", new FacilityFootprint(640, 420, 10));
-        Assert.That(reason, Does.Contain("shipyard").And.Contain("another complex"));
+        Assert.That(reason, Does.Contain("airfield").And.Contain("another complex"));
         Assert.That(Json(layout), Is.EqualTo(before), "rolled back: nothing changed");
         // Longer than the plot along the complex: never shrunk silently.
         Assert.That(ColonyComplexes.CheckUpgrade(layout, "port-1", new FacilityFootprint(700, 300, 10)), Is.Not.Null);
@@ -206,11 +260,13 @@ public class ColonyComplexTests
     [Test]
     public void AnUpgrade_IsRefused_WhenTheCorridorIsBlocked_OrOffTheMap()
     {
-        // Blocked by something standing in the corridor.
+        // Blocked by something standing in the corridor, where the empty airfield envelope would be pushed out to.
         var layout = Founded();
         Claim(layout, "port-1", "spaceport", 600, 300);
         var corridor = Founding(layout).GrowthCorridor!.Value;
-        layout.Plots.Add(new ColonyPlot { Id = "squatter", Role = "other", Status = PlotStatus.Built, InstallationId = "x", Envelope = corridor with { Length = 40, Width = corridor.Width } });
+        var airfield = layout.Plots.Single(p => p.Role == "airfield").Envelope;
+        double along = Dot(airfield.Centre - corridor.Centre, corridor.Along);
+        layout.Plots.Add(new ColonyPlot { Id = "squatter", Role = "other", Status = PlotStatus.Built, InstallationId = "x", Envelope = corridor with { Centre = corridor.Centre + corridor.Along * along, Length = 40, Width = corridor.Width } });
         Assert.That(ColonyComplexes.CheckUpgrade(layout, "port-1", new FacilityFootprint(640, 420, 10)), Does.Contain("blocked"));
 
         // The map's edge leaves no corridor at all.

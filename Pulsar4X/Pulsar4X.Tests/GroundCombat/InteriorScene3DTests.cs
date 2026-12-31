@@ -201,10 +201,19 @@ public class InteriorScene3DTests
         window.Open(_colonyId);
         screen.Frame(3);
         Assert.That(field.Scene.Groups, Has.Count.GreaterThan(0));
+        // Item 64 R4 fix 3: the siege is now fought on the Dune Front Dome's saved terrain layout, where the defenders' cover and separate
+        // buildings change the result from Captured to Held. The player attacked and lost, so the colony is not theirs and there is no
+        // "as it is now" picture for them: the window stays on the fight. Seen by its owner, as it is now it shows no fight.
+        Assert.That(_colony.Now, Is.Null, "the attacker who lost does not see the colony as it is now");
         window.Open(_colonyId, now: true);
         screen.Frame(3);
-        Assert.That(field.Scene.Groups, Is.Empty, "as it is now, without the fight");
+        Assert.That(field.Scene.Groups, Has.Count.GreaterThan(0), "so the fight stays in the window");
         window.SetActive(false);
+        var colony = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).Single(c => c.Id == _colonyId);
+        Assert.That(colony.FactionOwnerID, Is.Not.EqualTo(_faction), "held by its defenders");
+        var now = new Pulsar4X.Engine.Api.GroundInteriorProjector(_game).Interior(colony.FactionOwnerID, _colonyId).Now;
+        Assert.That(now, Is.Not.Null, "its owner sees it as it is now");
+        Assert.That(now!.Groups, Is.Empty, "as it is now, without the fight");
         ImGui.GetIO().AddMousePosEvent(-1, -1);
     }
 

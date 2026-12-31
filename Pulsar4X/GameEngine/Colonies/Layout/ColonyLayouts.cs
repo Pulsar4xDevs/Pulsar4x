@@ -40,20 +40,18 @@ namespace Pulsar4X.Colonies.Layout
         }
 
         /// <summary>
-        /// Founding a surface colony attaches its layout as a pending stub (<see cref="ColonyLayoutDB.Pending"/>): the terrain, the founding
-        /// complexes and the plots are made on first use, not here, so founding and game start do not generate the terrain map. A player's
-        /// colony is made a little later in the simulation (<see cref="ColonyLayoutProcessor"/>), an hour apart, so the layout view has it;
-        /// another faction's waits for its first siege, battle, strike or upgrade.
+        /// Founding a surface colony attaches its layout. A player's colony is made at once, at founding or game start, so its saved layout
+        /// exists from the start. Another faction's is attached as a pending stub (<see cref="ColonyLayoutDB.Pending"/>): its terrain, founding
+        /// complexes and plots are made on first use (its first siege, battle, strike, impact or upgrade), so the many NPC colonies of a start
+        /// do not each generate a terrain map.
         /// </summary>
         public static void Found(Entity colony)
         {
             if (colony.HasDataBlob<ColonyLayoutDB>() || !colony.HasDataBlob<ColonyInfoDB>() || Pulsar4X.Ships.Stations.IsStation(colony))
                 return;
             colony.SetDataBlob(new ColonyLayoutDB { Pending = true });
-            if (colony.Manager is not { } manager || !manager.Game.IsHumanFaction(colony.FactionOwnerID))
-                return;
-            int waiting = manager.GetAllDataBlobsOfType<ColonyLayoutDB>().Count(l => l.Pending);
-            manager.ManagerSubpulses.AddEntityInterupt(manager.StarSysDateTime.AddHours(waiting), nameof(ColonyLayoutProcessor), colony);
+            if (colony.Manager is { } manager && manager.Game.IsHumanFaction(colony.FactionOwnerID))
+                Ensure(colony);
         }
 
         /// <summary>The colony's saved layout, made now if founding left it pending. Null when none is attached; attaches none.</summary>
@@ -167,7 +165,10 @@ namespace Pulsar4X.Colonies.Layout
         }
     }
 
-    /// <summary>Makes a player colony's pending layout, as <see cref="ColonyLayouts.Found"/> set it to.</summary>
+    /// <summary>
+    /// Makes a player colony's pending layout. <see cref="ColonyLayouts.Found"/> no longer schedules it (a player's colony is made at founding);
+    /// kept for saves that still hold the hour-later job.
+    /// </summary>
     public class ColonyLayoutProcessor : Pulsar4X.Interfaces.IInstanceProcessor
     {
         internal override void ProcessEntity(Entity entity, DateTime atDateTime)

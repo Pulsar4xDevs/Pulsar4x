@@ -77,7 +77,10 @@ public class ColonyLayoutAssaultTests
     {
         var game = Load(_start);
         int most = game.GroundCombat.Rules.Interior!.ColonyMostRooms;
-        var colonies = Colonies(game);
+        // The player's colonies have their saved layout from game start and are fought on its plots (WithASavedLayout_…); the others keep
+        // theirs pending until first use, and are fought on the strip layout until then.
+        Assert.That(Colonies(game).Where(c => game.IsHumanFaction(c.FactionOwnerID) && !Ships.Stations.IsStation(c)).All(c => ColonyLayouts.Made(c) != null), Is.True, "the player's colonies are made");
+        var colonies = Colonies(game).Where(c => ColonyLayouts.Made(c) == null).ToList();
         Assert.That(colonies.Any(c => Layout(c).Lots.Count > most) && colonies.Any(c => Layout(c).Lots.Count is > 3 and < 8), Is.True, "large and small ones");
         foreach (var colony in colonies)
         {
@@ -143,12 +146,17 @@ public class ColonyLayoutAssaultTests
         }
     }
 
-    /// <summary>Ruins left while the layout was still pending stay with the same facility once it is made, and then with its plot.</summary>
+    /// <summary>
+    /// Ruins left while the layout was still pending stay with the same facility once it is made, and then with its plot. A player's colony
+    /// is made at game start, so Earth HQ is given back a pending stub, as another faction's colony or a save from before has.
+    /// </summary>
     [Test]
     public void RuinsLeftBeforeTheLayoutWasMade_StayWithTheSameFacility_OnItsSavedPlot()
     {
         var game = Load(_start);
         var colony = Colony(game, "Earth HQ");
+        Assert.That(ColonyLayouts.Made(colony), Is.Not.Null, "made at game start");
+        colony.SetDataBlob(new ColonyLayoutDB { Pending = true });
         var at = colony.Manager!.StarSysDateTime;
         var strip = InteriorMaps.OfColony(colony, Earth);
         Assert.That(strip.Rooms.All(r => r.PlotId == ""), Is.True, "the layout is still pending");
@@ -172,14 +180,14 @@ public class ColonyLayoutAssaultTests
         var rules = game.GroundCombat.Rules.Clash!;
         var colony = Colony(game, "Earth HQ");
         var body = colony.Blob<ColonyInfoDB>().PlanetEntity;
-        // Game start attaches the layout pending (made on first use); a colony without one has its battle ground made as before.
-        Assert.That(colony.Blob<ColonyLayoutDB>().Pending, Is.True, "game start attaches a pending layout");
-        var stub = colony.Blob<ColonyLayoutDB>();
+        // A player's colony has its layout made at game start; a colony without one has its battle ground made as before.
+        Assert.That(colony.Blob<ColonyLayoutDB>().Pending, Is.False, "game start makes a player's layout");
+        var made = colony.Blob<ColonyLayoutDB>();
         colony.RemoveDataBlob<ColonyLayoutDB>();
         Assert.That(BattleTerrain.AtColony(colony, Pulsar4X.Galaxy.BodySurfaces.SurfaceFor(body), rules), Is.Null, "without a saved layout it is made as before");
-        colony.SetDataBlob(stub);
+        colony.SetDataBlob(made);
         var saved = ColonyLayouts.Ensure(colony)!;
-        Assert.That(saved, Is.SameAs(stub), "the pending layout is made in place");
+        Assert.That(saved, Is.SameAs(made), "the layout made at game start");
         var ground = saved.Terrain;
         Assert.That(ground.IsFlat, Is.False);
         var battle = BattleTerrain.AtColony(colony, Pulsar4X.Galaxy.BodySurfaces.SurfaceFor(body), rules)!;
@@ -217,7 +225,10 @@ public class ColonyLayoutAssaultTests
     public void AttackersComeInFromTheEdge_AndWhatIsBuiltIn_HasNoWayOut()
     {
         var game = Load(_start);
-        var colony = Colony(game, "Earth HQ");
+        // On the strip layout of a colony whose layout is still pending (another faction's; a player's is made at game start, and on its
+        // saved plots every building stands apart with its own way in).
+        var colony = Colony(game, "Americas Compact");
+        Assert.That(ColonyLayouts.Made(colony), Is.Null);
         var map = InteriorMaps.OfColony(colony, Vacuum);
         bool Beyond(InteriorRoom r, InteriorRoom o, bool abreast, int side) => abreast
             ? Math.Abs(r.CentreM.Y - o.CentreM.Y) < (r.WidthM + o.WidthM) / 2 && side * (o.CentreM.X - r.CentreM.X) > 0
@@ -284,15 +295,26 @@ public class ColonyLayoutAssaultTests
 
     static InteriorFightDB Fight(Entity colony) => colony.Blob<InteriorFightDB>();
 
+    /// <summary>
+    /// Item 64 R4 fix 3: the siege makes the Dune Front Dome's pending layout before it starts, so it is fought on the saved terrain layout:
+    /// a room for each built plot, each building standing apart with only its own door outside. The outcome changed from Captured (on the
+    /// old strip, where the dome's rooms were joined by inside doors) to Held: the defenders have the cover of separate buildings, and the
+    /// attackers take one, go back outside to reach the next, and are worn down before the last. The siege rules are unchanged.
+    /// </summary>
     [Test]
     public void AnAssault_IsFoughtThroughTheFacilities_AlsoAfterASave_AndTheirRuinsLast()
     {
         var game = Load(_start);
         var dome = Colony(game, "Dune Front Dome");
+        Assert.That(dome.Blob<ColonyLayoutDB>().Pending, Is.True, "another faction's colony waits for first use");
         Run(game, TimeSpan.FromSeconds(92));
         var db = Fight(dome);
         Assert.That((db.StructureId, db.IsShip, db.Over), Is.EqualTo((InteriorMaps.ColonyLayoutId, false, false)));
-        Assert.That(db.Frames[0].Map.Rooms.Select(r => r.Name), Is.EqualTo(Layout(dome).Lots.Select(l => l.Design.Name)));
+        var saved = ColonyLayouts.Made(dome);
+        Assert.That(saved, Is.Not.Null, "the siege made the layout before it began");
+        var built = saved!.Plots.Where(p => p.Status == PlotStatus.Built).ToDictionary(p => p.Id);
+        var parts = dome.Blob<ComponentInstancesDB>().AllComponents;
+        Assert.That(db.Frames[0].Map.Rooms.All(r => built.ContainsKey(r.PlotId) && r.Name == parts[built[r.PlotId].InstallationId!].Design.Name), Is.True, "fought on the saved layout's built plots");
         Assert.That(db.Frames[0].Groups.Where(g => g.Side == 0).All(g => g.Room == InteriorMap.Outside), Is.True);
 
         // Saved in the middle, it comes to the same end.
@@ -304,28 +326,34 @@ public class ColonyLayoutAssaultTests
         Assert.That(End(loaded), Is.EqualTo(End(dome)));
         db = Fight(loaded);
         TestContext.Out.WriteLine($"{db.Fight!.Outcome} after {db.Fight.Beat} beats: {string.Join("; ", db.Fight.Events.Where(e => e is GroupEnteredRoom or ChargesWentOff or RoomTaken))}");
-        Assert.That(db.Fight.Outcome, Is.EqualTo(InteriorOutcome.Captured));
+        // Held on the saved layout (see the summary): before, on the strip, it was Captured.
+        Assert.That(db.Fight.Outcome, Is.EqualTo(InteriorOutcome.Held));
+        Assert.That(loaded.FactionOwnerID, Is.Not.EqualTo(db.Factions[0]), "the defenders keep the colony");
         Assert.That(db.Fight.Beat, Is.GreaterThan(5), "there is something to watch");
-        Assert.That(db.Fight.Events.OfType<GroupEnteredRoom>().First(e => e.FromRoom == InteriorMap.Outside), Has.Property("RoomId").Matches<int>(r => !db.Fight.Map.Rooms[r].Objective), "through the edge of the colony");
+        Assert.That(db.Fight.Events.OfType<RoomTaken>().Count(e => e.Side == 0), Is.GreaterThan(1), "the attackers take more than one building");
+        // Every building is gone into from outside, by its own door: the buildings stand apart.
+        Assert.That(db.Fight.Events.OfType<GroupEnteredRoom>().Where(e => e.RoomId != InteriorMap.Outside).All(e => e.FromRoom == InteriorMap.Outside), Is.True, "each building by its own door");
 
-        // The ruins are saved with where everything stands, and shown.
+        // The ruins are saved with where everything stands, and shown to the colony's owner.
         again = Load(Save(again));
         loaded = Colony(again, "Dune Front Dome");
         var ruins = loaded.Blob<ColonyRuinsDB>();
         Assert.That(ruins.StructureId, Is.EqualTo(InteriorMaps.ColonyLayoutId));
         Assert.That(JsonConvert.SerializeObject(ruins.Map), Is.EqualTo(JsonConvert.SerializeObject(dome.Blob<ColonyRuinsDB>().Map)));
-        Assert.That(ruins.Map.Rooms.Select(r => (r.LengthM, r.WidthM)), Is.EqualTo(Layout(loaded).Lots.Select(l => (l.RectM.Length, l.RectM.Width))).Within(1e-6));
+        var footprints = ColonyLayouts.Made(loaded)!.Plots.Where(p => p.Footprint != null).ToDictionary(p => p.Id, p => p.Footprint!.Value);
+        Assert.That(ruins.Map.Rooms.Select(r => (r.LengthM, r.WidthM)), Is.EqualTo(ruins.Map.Rooms.Select(r => (footprints[r.PlotId].Length, footprints[r.PlotId].Width))).Within(1e-6));
         var holes = ruins.Map.Passages.Where(p => p.State == PassageState.Breached).ToList();
         Assert.That(holes, Is.Not.Empty);
-        using (var screen = new HeadlessClient(again, _player))
+        using (var screen = new HeadlessClient(again, loaded.FactionOwnerID))
         {
             var siege = screen.Client.GetGroundForces().Sieges.Single(s => s.ColonyId == loaded.Id);
             Assert.That((siege.IsShip, siege.Building, siege.Over, siege.Ruins.Count >= holes.Count), Is.EqualTo((false, "Facilities", true, true)));
             var view = screen.Client.GetGroundInterior(loaded.Id);
             Assert.That((view.Reason, view.IsShip, view.Hull, view.Now != null), Is.EqualTo(("", false, (InteriorHullView?)null, true)));
             Assert.That(view.Rooms.All(r => r.LengthM > 0 && r.WidthM > 0), Is.True);
-            // The siege view has the roads and bridges of the colony layout, as the Layout tab has them.
-            Assert.That(view.Roads, Is.EqualTo(ColonyLayoutViews.Of(Layout(loaded)).Roads), "the siege view has the layout's roads");
+            // The siege view has the saved layout's roads, as the Layout tab has them, and no straight pieces of the strip.
+            Assert.That(view.Ways.Select(w => w.Id), Is.EqualTo(ColonyLayouts.Made(loaded)!.Roads.Select(r => r.Id)), "the siege view has the layout's roads");
+            Assert.That(view.Roads, Is.Empty);
             var window = GroundSiegeWindow.GetInstance();
             window.Open(loaded.Id);
             screen.Frame(3);
@@ -333,16 +361,17 @@ public class ColonyLayoutAssaultTests
             screen.Frame(3);
             window.SetActive(false);
 
-            // What is built since stands beside them, and nothing that is broken is forgotten.
-            loaded.AddComponent(Layout(Colony(again, "Dune Front Camp")).Lots.Single(l => l.Kind == "farm").Design);
+            // What is built since gets its own plot beside them, and nothing that is broken is forgotten.
+            var farm = Layout(Colony(again, "Dune Front Camp")).Lots.Single(l => l.Kind == "farm").Design;
+            loaded.AddComponent(farm);
+            Assert.That(ColonyLayouts.Made(loaded)!.Plots.Any(p => p.Status == PlotStatus.Built && p.DesignId == farm.UniqueID), Is.True, "the farm has a built plot");
             Run(again, TimeSpan.FromDays(1.1));
             var grown = loaded.Blob<ColonyRuinsDB>().Map;
-            Assert.That(grown.Rooms, Has.Count.EqualTo(view.Rooms.Count + 1));
             // The same facilities have the holes; one that was new or moved has none.
             string Name(InteriorMap map, int room) => room < 0 ? "" : map.Rooms[room].Name;
             Assert.That(grown.Passages.Where(p => p.HitPoints < p.MostHitPoints).Select(p => (Name(grown, p.RoomA), Name(grown, p.RoomB))), Is.Not.Empty);
             view = screen.Client.GetGroundInterior(loaded.Id);
-            Assert.That((view.Reason, view.Now), Is.EqualTo(("", (InteriorFrame?)null)), "the fight is still there to be played back, in the colony as it was");
+            Assert.That(view.Reason, Is.EqualTo(""), "the fight is still there to be played back");
         }
         for (int i = 0; i < 12 && loaded.HasDataBlob<ColonyRuinsDB>(); i++)
             Run(again, TimeSpan.FromDays(5));
@@ -402,7 +431,10 @@ public class ColonyLayoutAssaultTests
                         var other = layout.Rooms[b.Id];
                         var apart = Vector2.Abs(room.Centre - other.Centre) - room.Half - other.Half;
                         Assert.That(MathF.Max(apart.X, apart.Y), Is.GreaterThan(5), $"{of}: {a.Name} and {b.Name} are apart");
-                        // One that is beside a longer one has no side of it to be on.
+                        // One that is beside a longer one has no side of it to be on. Only on the strip: a saved layout's rooms are turned,
+                        // so their unturned extents do not say what is beside what (a player's colony is made at game start).
+                        if (ColonyLayouts.Made(colony) != null)
+                            continue;
                         if (a.XM - b.XM > (a.LengthM + b.LengthM) / 2)
                             Assert.That(room.Centre.X, Is.GreaterThan(other.Centre.X - 0.1f), $"{of}: {a.Name} is east of {b.Name}");
                         if (a.YM - b.YM > (a.WidthM + b.WidthM) / 2)

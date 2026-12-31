@@ -300,21 +300,32 @@ public class ColonyLayoutTests
         .Single(c => c.TryGetDataBlob<NameDB>(out var name) && name.DefaultName == "Earth HQ");
 
     /// <summary>
-    /// Item 64 round 3, follow-up 3 (Decision 2): every surface colony of the start gets its saved layout at game start, pending (nothing
-    /// generated) until first use; reading it makes it in place.
+    /// Item 64 round 3, follow-up 3 (Decision 2), and round 4 fix 2: every surface colony of the start gets its saved layout at game start.
+    /// The player's are made by the end of game start, on their own ground; another faction's stays pending (nothing generated) until first
+    /// use, and reading it makes it in place.
     /// </summary>
     [Test]
-    public void GameStart_AttachesEverySurfaceColonysLayout_MadeOnFirstUse()
+    public void GameStart_MakesThePlayersColonyLayouts_AndAttachesTheOthersPending()
     {
         var colonies = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).Where(c => !Pulsar4X.Ships.Stations.IsStation(c)).ToList();
         Assert.That(colonies, Is.Not.Empty);
         foreach (var colony in colonies)
             Assert.That(colony.HasDataBlob<ColonyLayoutDB>(), colony.GetDataBlob<NameDB>().DefaultName);
-        var stub = EarthHq.GetDataBlob<ColonyLayoutDB>();
-        var saved = ColonyLayouts.Saved(EarthHq)!;
+        var players = colonies.Where(c => _game.IsHumanFaction(c.FactionOwnerID)).ToList();
+        Assert.That(players, Has.Member(EarthHq));
+        foreach (var colony in players)
+        {
+            var made = ColonyLayouts.Made(colony);
+            Assert.That(made, Is.Not.Null, $"{colony.GetDataBlob<NameDB>().DefaultName} is made at game start");
+            Assert.That(made!.Terrain.IsFlat, Is.False, "on its own ground");
+            Assert.That(made.Plots.Any(p => p.Status == PlotStatus.Built), Is.True, "with its installations placed");
+        }
+        var other = colonies.First(c => !_game.IsHumanFaction(c.FactionOwnerID));
+        var stub = other.GetDataBlob<ColonyLayoutDB>();
+        Assert.That(stub.Pending, Is.True, "another faction's waits for first use");
+        var saved = ColonyLayouts.Saved(other)!;
         Assert.That(saved, Is.SameAs(stub), "made in place");
         Assert.That(saved.Pending, Is.False);
-        Assert.That(saved.Terrain.IsFlat, Is.False, "Earth HQ's own ground");
     }
 
     /// <summary>
