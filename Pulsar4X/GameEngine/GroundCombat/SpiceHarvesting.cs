@@ -7,6 +7,7 @@ using Pulsar4X.Engine;
 using Pulsar4X.Events;
 using Pulsar4X.Extensions;
 using Pulsar4X.Factions;
+using Pulsar4X.Factions.Ai;
 using Pulsar4X.Industry;
 using Pulsar4X.Movement;
 using Pulsar4X.Names;
@@ -15,17 +16,20 @@ using Pulsar4X.Storage;
 namespace Pulsar4X.GroundCombat;
 
 /// <summary>
-/// Ground-unit spice harvesting and sandworm attacks on Arrakis (backlog item 17, slice 4).
+/// Ground-unit spice harvesting and real sandworm ground combat encounters on Arrakis (backlog item 17).
 /// Each day, armies on a body with a spice deposit that are out of battle and carry fit
 /// <see cref="HarvesterDesignId"/> crawlers harvest spice into their home colony's stockpile.
-/// Harvesting draws sandworms (<see cref="Spice.WormsStrike"/>), which attack a harvesting army
-/// (never the colony): escorts drive the worm off at the cost of one escort member; without escorts,
-/// one harvester crawler is lost.
+/// Harvesting draws sandworms (<see cref="Spice.WormsStrike"/>), which spawn as real ground combat
+/// armies under the <see cref="WormFactionName"/> creature faction at the harvesting army's site
+/// and fight through the normal ground combat battle rules (escorts fight them off).
 /// </summary>
 public static class SpiceHarvesting
 {
     public const string HarvesterDesignId = "spice-harvester";
     public const string HarvesterGroupId = "spice-harvester-crew";
+    public const string WormDesignId = "sandworm";
+    public const string WormGroupId = "sandworm-brood";
+    public const string WormFactionName = "Arrakis Sandworms";
     public const double DefaultKgPerHarvesterPerDay = 1000.0;
 
     /// <summary>True when <paramref name="colony"/> is on a body with spice and its faction has researched Spice Harvesting.</summary>
@@ -44,7 +48,23 @@ public static class SpiceHarvesting
         return fInfo.Data.Techs.TryGetValue(Spice.TechId, out var tech) && tech.Level > 0;
     }
 
-    /// <summary>Runs one day of ground-unit spice harvesting and sandworm checks across all star systems.</summary>
+    /// <summary>Finds or creates the hostile creature faction that owns Arrakis sandworms.</summary>
+    public static Entity EnsureWormFaction(Game game)
+    {
+        foreach (var existing in game.Factions.Values)
+        {
+            if (existing.IsValid
+                && existing.TryGetDataBlob<NameDB>(out var name)
+                && name.DefaultName == WormFactionName)
+                return existing;
+        }
+
+        var wormFaction = FactionFactory.CreateBasicFaction(game, WormFactionName, "WRM", 0);
+        wormFaction.SetDataBlob(new FactionAiDB { Kind = FactionAiProfileKind.Creature });
+        return wormFaction;
+    }
+
+    /// <summary>Runs one day of ground-unit spice harvesting and sandworm spawning across all star systems.</summary>
     public static void TickDay(Game game, DateTime now)
     {
         if (game == null || !game.StartingGameData.Minerals.TryGetValue(Spice.MineralId, out var spiceMineral))
@@ -54,7 +74,6 @@ public static class SpiceHarvesting
 
         foreach (var system in game.Systems)
         {
-            // Group harvesting armies by body so each body with harvesting gets one worm roll per day.
             var harvestersByBody = new Dictionary<int, (Entity Body, List<Entity> Armies)>();
 
             foreach (var armyEntity in system.GetAllEntitiesWithDataBlob<ArmyDB>().OrderBy(e => e.Id))
@@ -74,7 +93,6 @@ public static class SpiceHarvesting
                 if (fitHarvesters <= 0)
                     continue;
 
-                // Resolve home colony (or any colony of the same faction on this body) to deposit spice into.
                 Entity? colony = ResolveDepositColony(system, armyEntity.FactionOwnerID, army.HomeColonyId, body.Id);
                 if (colony == null || !colony.TryGetDataBlob<CargoStorageDB>(out var storage))
                     continue;
@@ -98,13 +116,52 @@ public static class SpiceHarvesting
                 if (armies.Count == 0 || !Spice.WormsStrike(body, now, wormChance))
                     continue;
 
-                // Pick one harvesting army deterministically.
                 ulong seed = SeedTree.Derive(SeedTree.Derive(body.Manager?.SeedNode ?? 0, "spice-worm-target", body.Id), "day", now.Ticks / TimeSpan.TicksPerDay);
                 int idx = (int)(new Pcg32Random(seed).NextDouble() * armies.Count);
                 var victim = armies[Math.Clamp(idx, 0, armies.Count - 1)];
-                ApplyWormStrike(game, body, victim, now);
+                SpawnSandwormNear(game, body, victim, now);
             }
         }
+    }
+
+    /// <summary>Spawns a real sandworm ground combat army at <paramref name="targetArmy"/>'s site on <paramref name="body"/>.</summary>
+    public static Entity SpawnSandwormNear(Game game, Entity body, Entity targetArmy, DateTime now)
+    {
+        var wormFaction = EnsureWormFaction(game);
+        if (wormFaction.TryGetDataBlob<FactionInfoDB>(out var wormInfo))
+        {
+            wormInfo.Stances[targetArmy.FactionOwnerID] = FactionStance.Hostile;
+            FactionStanceRules.SeedFromStance(wormInfo, targetArmy.FactionOwnerID, FactionStance.Hostile);
+        }
+        if (game.Factions.TryGetValue(targetArmy.FactionOwnerID, out var targetFaction)
+            && targetFaction.TryGetDataBlob<FactionInfoDB>(out var targetInfo))
+        {
+            targetInfo.Stances[wormFaction.Id] = FactionStance.Hostile;
+            FactionStanceRules.SeedFromStance(targetInfo, wormFaction.Id, FactionStance.Hostile);
+        }
+
+        var site = targetArmy.Need<ArmyDB>().PlaceAt(now, GroundArmies.RulesOf(game), GroundArmies.RadiusM(body));
+        var wormArmy = GroundArmies.Place(
+            wormFaction.Id,
+            body,
+            site,
+            "Arrakis Sandworm",
+            GroundArmies.Fresh(game, new Dictionary<string, int> { [WormGroupId] = 1 }),
+            ArmyPosture.Attack,
+            homeColonyId: -1,
+            at: now);
+
+        string armyName = targetArmy.GetDefaultName();
+        string bodyName = body.GetDefaultName();
+        game.Events.Publish(Event.Create(
+            EventType.SpiceWormAttack,
+            now,
+            $"A sandworm surfaced near {armyName} on {bodyName}!",
+            targetArmy.FactionOwnerID,
+            body.Manager?.ManagerID,
+            wormArmy.Id));
+
+        return wormArmy;
     }
 
     static Entity? ResolveDepositColony(StarSystem system, int factionId, int homeColonyId, int bodyId)
@@ -129,62 +186,5 @@ public static class SpiceHarvesting
             }
         }
         return total;
-    }
-
-    static void ApplyWormStrike(Game game, Entity body, Entity armyEntity, DateTime now)
-    {
-        var army = armyEntity.Need<ArmyDB>();
-        string armyName = armyEntity.GetDefaultName();
-        string bodyName = body.GetDefaultName();
-
-        // Escorts: any fit non-harvester member in the harvesting army drives the worm off at the cost of 1 escort.
-        if (TryLoseOneFitMember(army, designId => designId != HarvesterDesignId))
-        {
-            game.Events.Publish(Event.Create(
-                EventType.SpiceWormAttack,
-                now,
-                $"Sandworm attacked {armyName} on {bodyName}; escorts drove it off with 1 casualty.",
-                armyEntity.FactionOwnerID,
-                body.Manager?.ManagerID,
-                armyEntity.Id));
-            return;
-        }
-
-        // No escorts: a spice harvester crawler is lost.
-        if (TryLoseOneFitMember(army, designId => designId == HarvesterDesignId))
-        {
-            game.Events.Publish(Event.Create(
-                EventType.SpiceWormAttack,
-                now,
-                $"Sandworm attacked {armyName} on {bodyName} and destroyed a spice harvester.",
-                armyEntity.FactionOwnerID,
-                body.Manager?.ManagerID,
-                armyEntity.Id));
-        }
-    }
-
-    static bool TryLoseOneFitMember(ArmyDB army, Func<string, bool> predicate)
-    {
-        for (int gi = 0; gi < army.Groups.Count; gi++)
-        {
-            var group = army.Groups[gi];
-            for (int mi = 0; mi < group.Members.Count; mi++)
-            {
-                var member = group.Members[mi];
-                if (member.Count <= 0 || member.Condition.HasFlag(GroundCondition.Out) || !predicate(member.DesignId))
-                    continue;
-                var updatedMembers = new List<GroupMembers>(group.Members);
-                if (member.Count == 1)
-                    updatedMembers[mi] = member with { Condition = member.Condition | GroundCondition.Out };
-                else
-                {
-                    updatedMembers[mi] = member with { Count = member.Count - 1 };
-                    updatedMembers.Add(member with { Count = 1, Condition = member.Condition | GroundCondition.Out });
-                }
-                army.Groups[gi] = group with { Members = updatedMembers };
-                return true;
-            }
-        }
-        return false;
     }
 }

@@ -121,11 +121,11 @@ public class GroundTechTreeTests
         Assert.That(OpenGroups(game, player), Does.Contain("fighter-jet-flight").And.Contain("attack-jet-flight").And.Not.Contain("anti-air-section"));
         Research("tech-electromagnetic-sensors");
         Research("tech-coherent-processing");
-        Assert.That(OpenGroups(game, player), Is.EquivalentTo(game.StartingGameData.GroundGroups.Keys.Except(new[] { "hovercraft-squad", "exoskeleton-squad", "power-armour-squad", "spice-harvester-crew" })), "hovercraft wait for Vectored Lift, and powered troops for techs of their own");
+        Assert.That(OpenGroups(game, player), Is.EquivalentTo(game.StartingGameData.GroundGroups.Keys.Except(new[] { "hovercraft-squad", "exoskeleton-squad", "power-armour-squad", "spice-harvester-crew", "sandworm-brood" })), "hovercraft wait for Vectored Lift, and powered troops for techs of their own");
         Research("tech-vectored-lift");
         Research("tech-powered-exoskeleton");
         Research("tech-power-armour");
-        Assert.That(OpenGroups(game, player), Is.EquivalentTo(game.StartingGameData.GroundGroups.Keys.Except(new[] { "spice-harvester-crew" })));
+        Assert.That(OpenGroups(game, player), Is.EquivalentTo(game.StartingGameData.GroundGroups.Keys.Except(new[] { "spice-harvester-crew", "sandworm-brood" })));
     }
 
     /// <summary>The light exoskeleton comes early, with a starter unit to raise; sealed power armour waits for a tech after it, and for armour steel.</summary>
