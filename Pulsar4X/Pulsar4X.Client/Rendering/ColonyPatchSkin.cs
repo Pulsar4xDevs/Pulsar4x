@@ -84,10 +84,25 @@ namespace Pulsar4X.Client.Rendering
                 _of.Add(new Solid(look, x, y, halfX, halfY, foot, top, sides, taper, seed, bare, draped, headingRad));
         }
 
-        /// <summary>A facility zone's look by what it is called, what it holds and its shape (<see cref="ColonyZoneView"/>).</summary>
-        public static ColonyLook LookOf(ColonyZoneView zone)
+        /// <summary>The look of a solid of a facility's model (<see cref="ColonySolidView.Form"/>) by the zone it stands for: what that is called
+        /// and what it holds.</summary>
+        public static ColonyLook LookOf(ColonyZoneView zone, string form)
         {
-            bool round = zone.Op is "disc" or "bell";
+            var look = NamedLook(zone, form is "Cylinder" or "Dome" or "Ellipsoid" or "Cone" or "Tower");
+            return form switch
+            {
+                // Only a dome is dressed as one.
+                "Dome" => IsDome(look) ? look : ColonyLook.Shell,
+                "Cone" => ColonyLook.Heap,
+                "Tower" => ColonyLook.Stack,
+                "Frame" => ColonyLook.Truss,
+                "Fence" => ColonyLook.Concrete,
+                _ => look switch { ColonyLook.Glass => ColonyLook.Greenhouse, ColonyLook.Shell => ColonyLook.Tank, _ => look },
+            };
+        }
+
+        static ColonyLook NamedLook(ColonyZoneView zone, bool round)
+        {
             bool Is(params string[] names)
             {
                 foreach (string name in names)
@@ -249,7 +264,8 @@ namespace Pulsar4X.Client.Rendering
         // A dome's corner on its picture: out from the middle by its share of the way down the curve from the crown to the foot.
         static Vector2 OnDome(Vector3 p, in Solid s)
         {
-            float x = (float)((p.X - s.X) / s.HalfX), y = (float)((s.Y - p.Y) / s.HalfY), wide = MathF.Sqrt(x * x + y * y);
+            double dx = p.X - s.X, dy = p.Y - s.Y, cos = Math.Cos(s.HeadingRad), sin = Math.Sin(s.HeadingRad);
+            float x = (float)((dx * cos + dy * sin) / s.HalfX), y = (float)((dx * sin - dy * cos) / s.HalfY), wide = MathF.Sqrt(x * x + y * y);
             double radius = (s.HalfX + s.HalfY) / 2, high = s.Top - s.Foot, before = 0, whole = 0, w = 0, h = high;
             for (int ring = ColonyGroundPatchBuilder.DomeRings.Length - 1; ring >= 0; ring--)
             {

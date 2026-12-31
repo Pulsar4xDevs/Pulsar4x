@@ -1525,7 +1525,7 @@ public sealed record ColonyPieceView(int Zone, double MinX, double MinY, double 
 
 /// <summary>
 /// All installations of one design: a grid of <paramref name="Cells"/>, each one copy of the facility at
-/// <paramref name="CellLengthM"/> x <paramref name="CellWidthM"/>, drawn with <paramref name="Zones"/>.
+/// <paramref name="CellLengthM"/> x <paramref name="CellWidthM"/>, drawn with <paramref name="Zones"/> on the plan and with <see cref="Solids"/> in 3D.
 /// (<paramref name="MinX"/>, <paramref name="MinY"/>, <paramref name="LengthM"/>, <paramref name="WidthM"/>) is the lot's rectangle.
 /// </summary>
 public sealed record ColonyLotView(
@@ -1544,7 +1544,18 @@ public sealed record ColonyLotView(
     double LengthM,
     double WidthM,
     IReadOnlyList<ColonyCellView> Cells,
-    IReadOnlyList<ColonyZoneView> Zones);
+    IReadOnlyList<ColonyZoneView> Zones)
+{
+    /// <summary>One copy's 3D model, as the designer, the 3D layout and a siege have it (engine ColonySite3DBuilder). Empty for one with no zones or no mass yet.</summary>
+    public IReadOnlyList<ColonySolidView> Solids { get; init; } = Array.Empty<ColonySolidView>();
+}
+
+/// <summary>
+/// A solid of a facility's 3D model, metres about the facility's middle: +X along its length, +Y to its back, +Z up from the ground.
+/// <paramref name="Zone"/> is the one of <see cref="ColonyLotView.Zones"/> it stands for; <paramref name="Form"/> is Box, Cylinder, Dome,
+/// Ellipsoid, Cone, Tower, Frame or Fence (engine SiteSolid), or Pit or Shaft for a hole in the ground; <paramref name="WallM"/> a fence's thickness.
+/// </summary>
+public sealed record ColonySolidView(int Zone, string Form, double MinX, double MinY, double MinZ, double MaxX, double MaxY, double MaxZ, double WallM = 0);
 
 /// <summary>One drawn copy of a facility, centred at (<paramref name="CentreX"/>, <paramref name="CentreY"/>), standing for <paramref name="Units"/> installations.</summary>
 public sealed record ColonyCellView(double CentreX, double CentreY, int Units);

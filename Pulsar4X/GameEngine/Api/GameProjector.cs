@@ -2468,8 +2468,9 @@ namespace Pulsar4X.Engine.Api
             {
                 if (cache.View == null || cache.Signature != signature)
                 {
-                    var layout = Pulsar4X.Colonies.Layout.ColonyLayoutBuilder.Build(ci, entity.Manager?.Game?.StartingGameData);
-                    cache.View = Pulsar4X.Colonies.Layout.ColonyLayoutViews.Of(layout) with
+                    var data = entity.Manager?.Game?.StartingGameData ?? new ModDataStore();
+                    var layout = Pulsar4X.Colonies.Layout.ColonyLayoutBuilder.Build(ci, data);
+                    cache.View = Pulsar4X.Colonies.Layout.ColonyLayoutViews.Of(layout, data) with
                     {
                         Saved = saved == null ? null : Pulsar4X.Colonies.Layout.ColonyLayoutViews.Of(saved),
                     };
@@ -2496,8 +2497,9 @@ namespace Pulsar4X.Engine.Api
             if (surface.Params.Style is not (Pulsar4X.Api.Surfaces.SurfaceStyle.Rocky or Pulsar4X.Api.Surfaces.SurfaceStyle.Small))
                 return null;
             // The ground goes by hundredths of a degree, and uses the colony's saved 12x8 km layout terrain when it has one.
-            bool hasSaved = Pulsar4X.Colonies.Layout.ColonyLayouts.Saved(entity) != null;
-            string key = $"{surface.Params}|{Math.Round(lat * 100)}|{Math.Round(lon * 100)}|{(hasSaved ? "saved" : "site")}";
+            // Grading for a complex changes it.
+            var layout = Pulsar4X.Colonies.Layout.ColonyLayouts.Saved(entity);
+            string key = $"{surface.Params}|{Math.Round(lat * 100)}|{Math.Round(lon * 100)}|{(layout != null ? "saved " + layout.Terrain.Graded.Count : "site")}";
             lock (ColonyGrounds)
             {
                 if (ColonyGrounds.TryGetValue(info, out var known) && known.Key == key)

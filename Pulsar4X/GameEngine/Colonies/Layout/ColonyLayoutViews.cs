@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using Pulsar4X.Api;
+using Pulsar4X.Colonies.Impact;
 using Pulsar4X.Damage;
 using Pulsar4X.Datablobs;
+using Pulsar4X.Modding;
 using Pulsar4X.Ships.Shapes;
 
 namespace Pulsar4X.Colonies.Layout
@@ -41,7 +43,8 @@ namespace Pulsar4X.Colonies.Layout
             return new ColonySavedLayoutView(layout.LayoutRevision, plots, roads, rivers, outlines) { LaunchPads = pads };
         }
 
-        public static ColonyLayoutView Of(ColonyLayout layout)
+        /// <summary>The colony's installations as the layout tab and the map draw them; the 3D models are made with the materials of <paramref name="data"/>.</summary>
+        public static ColonyLayoutView Of(ColonyLayout layout, ModDataStore data)
         {
             var lots = new List<ColonyLotView>();
             foreach (var lot in layout.Lots)
@@ -50,7 +53,7 @@ namespace Pulsar4X.Colonies.Layout
                 var cells = lot.Cells.Select(c => new ColonyCellView(c.RectM.Centre.X, c.RectM.Centre.Y, c.SlotIds.Count)).ToList();
                 lots.Add(new ColonyLotView(design.UniqueID, design.Name, design.TemplateName ?? "", lot.Kind, lot.Count, lot.OperationalCount,
                     lot.Footprint.LengthM, lot.Footprint.WidthM, lot.Footprint.HeightM, design.MassPerUnit,
-                    lot.RectM.MinX, lot.RectM.MinY, lot.RectM.Length, lot.RectM.Width, cells, Zones(lot)));
+                    lot.RectM.MinX, lot.RectM.MinY, lot.RectM.Length, lot.RectM.Width, cells, Zones(lot)) { Solids = Solids(lot, data) });
             }
             var roads = layout.RoadsOrEmpty.Select(r => new ColonyRoadView(r.RectM.MinX, r.RectM.MinY, r.RectM.MaxX, r.RectM.MaxY, r.Bridge)).ToList();
             // The synthetic straight river is retired; rivers come from the colony's saved terrain (slice 5 draws them).
@@ -74,6 +77,16 @@ namespace Pulsar4X.Colonies.Layout
                 lots.Add(new ColonySideLotView(index, side.MinX, side.MaxX, side.Elevation.TopM, cells, pieces, cuts));
             }
             return new ColonySideView(cut.LengthM, cut.TopM, cut.BottomM, ColonySceneBuilder.RegolithM, ColonySceneBuilder.GroundDepthM(cut), lots);
+        }
+
+        /// <summary>One copy's 3D model as <see cref="ColonySite3DBuilder"/> builds it: its pieces and the pits and shafts dug for it.</summary>
+        static List<ColonySolidView> Solids(ColonyLot lot, ModDataStore data)
+        {
+            var site = ColonySite3DBuilder.Facility(lot.Design, lot.Shape, lot.Footprint, data);
+            var solids = site.Pieces.Select(p => new ColonySolidView(p.Zone, p.Solid.ToString(), p.Min.X, p.Min.Y, p.Min.Z, p.Max.X, p.Max.Y, p.Max.Z, p.WallM)).ToList();
+            foreach (var dig in site.Digs.Where(d => d.Kind is RiseForm.Pit or RiseForm.Shaft))
+                solids.Add(new ColonySolidView(dig.Zone, dig.Kind.ToString(), dig.Min.X, dig.Min.Y, dig.Min.Z, dig.Max.X, dig.Max.Y, dig.Max.Z));
+            return solids;
         }
 
         /// <summary>A lot's zones about its cell centre, with their materials and mass shares split as the damage scene splits them.</summary>

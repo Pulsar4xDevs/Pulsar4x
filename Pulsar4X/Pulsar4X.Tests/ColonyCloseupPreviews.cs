@@ -50,7 +50,7 @@ public class ColonyCloseupPreviews
     }
 
     internal static ColonyLayoutView ViewOf(ColonyLayoutPreviews.Scene scene)
-        => ColonyLayoutViews.Of(ColonyLayoutBuilder.Build(scene.Colony.GetDataBlob<ComponentInstancesDB>(), scene.Colony.Manager!.Game!.StartingGameData)) with
+        => ColonyLayoutViews.Of(ColonyLayoutBuilder.Build(scene.Colony.GetDataBlob<ComponentInstancesDB>(), scene.Colony.Manager!.Game!.StartingGameData), scene.Colony.Manager!.Game!.StartingGameData) with
         {
             Saved = ColonyLayoutViews.Of(scene.Layout),
         };

@@ -40,22 +40,30 @@ namespace Pulsar4X.Client.Rendering
         {
             var paint = new GroundMapPaint(ground.Map);
             var pixels = new byte[4 * size * size];
+            var painted = new Vector3[size * size];
             var far = new Vector3(planet.r, planet.g, planet.b) / 255f;
             double texel = 2 * halfM / size;
-            Parallel.For(0, size, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) }, row =>
+            Parallel.For(0, size, row =>
             {
                 double north = halfM - (row + 0.5) * texel;
                 for (int column = 0; column < size; column++)
                 {
                     double east = -halfM + (column + 0.5) * texel;
-                    // The mean of four samples across the texel, so the sharp edges of rock, woods and shores are smooth up close.
-                    var colour = Vector3.Zero;
-                    for (int s = 0; s < 4; s++)
-                        colour += paint.Ground((float)(east + ((s & 1) - 0.5) * texel / 2 + ground.SiteXM), (float)(north + ((s >> 1) - 0.5) * texel / 2 + ground.SiteYM));
-                    colour /= 4;
-                    colour = Vector3.Lerp(far, colour, (float)ColonyGroundPatchBuilder.Fade(east, north, halfM));
-                    colour = Vector3.Clamp(colour, Vector3.Zero, Vector3.One) * 255;
-                    int at = 4 * (row * size + column);
+                    double fade = ColonyGroundPatchBuilder.Fade(ground, east, north, halfM);
+                    var colour = fade > 0 ? Vector3.Lerp(far, paint.Ground((float)(east + ground.SiteXM), (float)(north + ground.SiteYM)), (float)fade) : far;
+                    painted[row * size + column] = Vector3.Clamp(colour, Vector3.Zero, Vector3.One) * 255;
+                }
+            });
+            // Each texel with a share of those round it, so the sharp edges of rock, woods and shores are smooth up close.
+            Parallel.For(0, size, row =>
+            {
+                int above = Math.Max(0, row - 1) * size, on = row * size, below = Math.Min(size - 1, row + 1) * size;
+                for (int column = 0; column < size; column++)
+                {
+                    int left = Math.Max(0, column - 1), right = Math.Min(size - 1, column + 1);
+                    var colour = 0.25f * painted[on + column] + 0.125f * (painted[on + left] + painted[on + right] + painted[above + column] + painted[below + column])
+                        + 0.0625f * (painted[above + left] + painted[above + right] + painted[below + left] + painted[below + right]);
+                    int at = 4 * (on + column);
                     pixels[at] = (byte)MathF.Round(colour.X);
                     pixels[at + 1] = (byte)MathF.Round(colour.Y);
                     pixels[at + 2] = (byte)MathF.Round(colour.Z);

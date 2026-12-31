@@ -22,14 +22,12 @@ namespace Pulsar4X.Client
         public static ReplayModel3D Build(ComponentDesign design, ComponentShapeSpec spec, ComponentFootprint footprint, ModDataStore data)
         {
             var facility = new FacilityFootprint(footprint.LengthM, footprint.WidthM, footprint.DepthM);
-            var cell = new ColonyLayoutCell(new RectM(0, 0, facility.LengthM, facility.WidthM), new[] { design.UniqueID });
-            var lot = new ColonyLot(design, FacilityFootprints.KindOf(design, spec), 1, 1, facility, spec, cell.RectM, 1, 1, new[] { cell });
-            var site = ColonySite3DBuilder.Build(new ColonyLayout(facility.LengthM, facility.WidthM, new[] { lot }), data, null);
+            var site = ColonySite3DBuilder.Facility(design, spec, facility, data);
             var model = ColonySite3DView.From(site);
             if (model.Modules.Count > 0)
                 return model;
 
-            var box = new ReplayModule3D(design.UniqueID, design.Name, lot.Kind,
+            var box = new ReplayModule3D(design.UniqueID, design.Name, FacilityFootprints.KindOf(design, spec),
                 new Vec3d(-facility.LengthM / 2, -facility.WidthM / 2, 0), new Vec3d(facility.LengthM / 2, facility.WidthM / 2, facility.HeightM), 100);
             return model with { Modules = new List<ReplayModule3D> { box }, HeightM = Math.Max(facility.HeightM, 1) };
         }

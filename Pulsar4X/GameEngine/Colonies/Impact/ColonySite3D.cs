@@ -2,11 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Pulsar4X.Colonies.Layout;
+using Pulsar4X.Components;
 using Pulsar4X.Damage;
 using Pulsar4X.Damage.Abstractions;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
 using Pulsar4X.Modding;
+using Pulsar4X.Ships.Layout;
 using Pulsar4X.Ships.Shapes;
 using Pulsar4X.Storage;
 using MaterialProfile = Pulsar4X.Damage.Abstractions.MaterialProfile;
@@ -51,7 +53,7 @@ public sealed record SitePiece(string SlotId, int Lot, int Zone, string ZoneId, 
 }
 
 /// <summary>Ground dug out for an installation: a pit (benched, its floor narrower), a shaft, or the room a buried piece stands in.</summary>
-public sealed record SiteDig(string SlotId, RiseForm Kind, Vec3d Min, Vec3d Max, double FloorShare = 1)
+public sealed record SiteDig(string SlotId, int Zone, RiseForm Kind, Vec3d Min, Vec3d Max, double FloorShare = 1)
 {
     public double VolumeM3
     {
@@ -192,6 +194,14 @@ public static class ColonySite3DBuilder
             cells, digs, ground, materials.Values.ToList(), layout);
     }
 
+    /// <summary>One facility alone, about the origin, its length along X and its front to the south: the model of it that every view shows.</summary>
+    public static ColonySite3D Facility(ComponentDesign design, ComponentShapeSpec shape, FacilityFootprint footprint, ModDataStore data)
+    {
+        var cell = new ColonyLayoutCell(new RectM(0, 0, footprint.LengthM, footprint.WidthM), new[] { design.UniqueID });
+        var lot = new ColonyLot(design, FacilityFootprints.KindOf(design, shape), 1, 1, footprint, shape, cell.RectM, 1, 1, new[] { cell });
+        return Build(new ColonyLayout(footprint.LengthM, footprint.WidthM, new[] { lot }), data, null);
+    }
+
     /// <summary>Volume of solid material in a piece of <paramref name="solid"/> form, its box <paramref name="l"/> x <paramref name="w"/> x <paramref name="h"/>, walls <paramref name="wall"/> thick when hollow.</summary>
     public static double VolumeOf(SiteSolid solid, double l, double w, double h, bool hollow, double wall)
     {
@@ -270,7 +280,7 @@ public static class ColonySite3DBuilder
                 case RiseForm.Pit:
                 {
                     double depth = Math.Max(-b, FacilityElevations.MinPieceM);
-                    digs.Add(new SiteDig(slot, RiseForm.Pit, new Vec3d(x0, y0, -depth), new Vec3d(x1, y1, 0), PitFloorShare));
+                    digs.Add(new SiteDig(slot, i, RiseForm.Pit, new Vec3d(x0, y0, -depth), new Vec3d(x1, y1, 0), PitFloorShare));
                     double fx = (x1 - x0) * PitFloorShare / 2, fy = (y1 - y0) * PitFloorShare / 2, mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
                     double floor = Math.Min(wall, depth / 8);
                     if (zoneMass > 0)
@@ -280,7 +290,7 @@ public static class ColonySite3DBuilder
                 case RiseForm.Shaft:
                 {
                     double depth = Math.Max(-b, FacilityElevations.MinPieceM);
-                    digs.Add(new SiteDig(slot, RiseForm.Shaft, new Vec3d(x0, y0, -depth), new Vec3d(x1, y1, 0)));
+                    digs.Add(new SiteDig(slot, i, RiseForm.Shaft, new Vec3d(x0, y0, -depth), new Vec3d(x1, y1, 0)));
                     if (zoneMass > 0)
                         pieces.Add(Piece(round ? SiteSolid.Cylinder : SiteSolid.Box, x0, x1, y0, y1, -depth, 0, true, zoneMass));
                     break;
@@ -303,7 +313,7 @@ public static class ColonySite3DBuilder
                     if (zoneMass > 0)
                         pieces.Add(Piece(solid, x0, x1, y0, y1, b, t, hollow, zoneMass));
                     if (b < 0)
-                        digs.Add(new SiteDig(slot, RiseForm.Block, new Vec3d(x0, y0, b), new Vec3d(x1, y1, Math.Min(0, t))));
+                        digs.Add(new SiteDig(slot, i, RiseForm.Block, new Vec3d(x0, y0, b), new Vec3d(x1, y1, Math.Min(0, t))));
                     if (zone.Contents != null && goods != null)
                     {
                         // The goods stacked in the zone, fuel below its oxidiser, each over its volume share of the height.

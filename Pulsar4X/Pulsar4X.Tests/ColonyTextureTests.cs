@@ -24,7 +24,7 @@ public class ColonyTextureTests
         double l = zone.MaxX - zone.MinX + 10, w = zone.MaxY - zone.MinY + 10;
         var cells = Enumerable.Range(0, count).Select(i => new ColonyCellView((i - (count - 1) / 2.0) * l, 0, 1)).ToList();
         var lot = new ColonyLotView(design, "Lot", "lot", kind, count, count, l, w, height, 1e5, -count * l / 2, -w / 2, count * l, w, cells, new List<ColonyZoneView> { zone });
-        return ColonyGroundPatchBuilder.Build(new ColonyLayoutView(count * l, w, new List<ColonyLotView> { lot }));
+        return ColonyGroundPatchBuilder.Build(new ColonyLayoutView(count * l, w, new List<ColonyLotView> { lot }).WithModels());
     }
 
     /// <summary>One of everything, small and very big, long and square.</summary>
@@ -207,11 +207,7 @@ public class ColonyTextureTests
         var zones = new List<ColonyZoneView> { Zone("tank", "disc", 12, 12), Zone("contents", "disc", length, 8, "fuel") };
         var cells = new List<ColonyCellView> { new(0, 0, 1) };
         var lot = new ColonyLotView("t", "Tank", "tank", "fuel", 1, 1, 20, 20, 9, 1, -10, -10, 20, 20, cells, zones);
-        var side = new ColonySideView(20, 9, 0, 1, 1, new List<ColonySideLotView>
-        {
-            new(0, -10, 10, 9, cells, new List<ColonyPieceView> { new(0, -6, tankFoot, 6, tankHeight), new(1, -4, 0, 4, 8) }, new List<ColonyPieceView>()),
-        });
-        var patch = ColonyGroundPatchBuilder.Build(new ColonyLayoutView(20, 20, new List<ColonyLotView> { lot }, side));
+        var patch = ColonyGroundPatchBuilder.Build(new ColonyLayoutView(20, 20, new List<ColonyLotView> { lot }).WithModels((_, z) => z == 0 ? (tankFoot, tankHeight) : (0, 8)));
         int cylinders = patch.Mesh.Parts.Count(p => p > ColonyGroundPatch.ApronPart) / (3 * ColonyGroundPatchBuilder.DiscSides - 2);
         Assert.That(cylinders, Is.EqualTo(shown ? 2 : 1));
     }

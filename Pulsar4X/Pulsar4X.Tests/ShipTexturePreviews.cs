@@ -169,17 +169,14 @@ public class ShipTexturePreviews
             ("solar-array", "rect", "power", 2), ("radiator", "rect", "power", 5), ("gantry", "rect", "shipyard", 16), ("yard", "rect", "mine", 0.4),
         };
         var lots = new List<ColonyLotView>();
-        var cuts = new List<ColonySideLotView>();
         for (int i = 0; i < kinds.Length; i++)
         {
             double x = -70 + 40 * (i % 4), y = -22 + 40 * (i / 4);
             var cells = new List<ColonyCellView> { new(x, y, 1) };
             lots.Add(new ColonyLotView($"l{i}", kinds[i].Zone, kinds[i].Kind, kinds[i].Kind, 1, 1, 26, 26, kinds[i].Height, 1e5, x - 13, y - 13, 26, 26, cells,
                 new List<ColonyZoneView> { new(kinds[i].Zone, kinds[i].Op, -11, -11, 11, 11, 0, kinds[i].Kind == "fuel" ? "fuel" : null, "", 1) }));
-            cuts.Add(new ColonySideLotView(i, x - 13, x + 13, kinds[i].Height, cells,
-                new List<ColonyPieceView> { new(0, -11, 0, 11, kinds[i].Height) }, new List<ColonyPieceView>()));
         }
-        var view = new ColonyLayoutView(166, 80, lots, new ColonySideView(166, 16, 0, 2, 20, cuts));
+        var view = new ColonyLayoutView(166, 80, lots).WithModels();
         foreach (var style in styles)
             Sheet(folder, $"spaceport-colony-{style}.png", 1700, 1300, r =>
             {
@@ -207,7 +204,7 @@ public class ShipTexturePreviews
         var created = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.WarpTechStart", 12345);
         var colony = created.Game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
             .Where(c => c.FactionOwnerID == created.Faction.Id).MaxBy(c => c.Blob<Datablobs.ComponentInstancesDB>().AllComponents.Count)!;
-        var view = ColonyLayoutViews.Of(ColonyLayoutBuilder.Build(colony.Blob<Datablobs.ComponentInstancesDB>(), created.Game.StartingGameData));
+        var view = ColonyLayoutViews.Of(ColonyLayoutBuilder.Build(colony.Blob<Datablobs.ComponentInstancesDB>(), created.Game.StartingGameData), created.Game.StartingGameData);
         var patch = ColonyGroundPatchBuilder.Build(view, SpaceportStyle.Runway);
         TestContext.Out.WriteLine($"{view.LengthM:0} x {view.WidthM:0} m, {patch.Mesh.TriangleCount} triangles, {patch.Skin.Pieces.Length} pieces, simplified {patch.Simplified}");
         foreach (var lot in view.Lots)
@@ -243,8 +240,8 @@ public class ShipTexturePreviews
     }
 
     /// <summary>
-    /// The quickstart colony on the ground of its site (the battle map's there), the whole square of it and close up; and the same colony on a
-    /// site by a river with roads ("-wet"), to see it fitted round them. It checks nothing.
+    /// The quickstart colony on the ground of its site (the battle map's there), the whole square of it and close up; and the same layout on another
+    /// site, by a river ("-wet"). It checks nothing.
     /// </summary>
     [Test, Explicit]
     public void WriteColonyGroundSheet()
@@ -264,10 +261,8 @@ public class ShipTexturePreviews
             var watch = System.Diagnostics.Stopwatch.StartNew();
             var patch = ColonyGroundPatchBuilder.Build(view, SpaceportStyle.Runway, ground);
             long buildMs = watch.ElapsedMilliseconds;
-            int cells = view.Lots.Sum(l => l.Cells.Count);
-            int moved = view.Lots.Zip(patch.Layout!.Lots).Sum(p => p.First.Cells.Zip(p.Second.Cells).Count(c => c.First != c.Second));
             TestContext.Out.WriteLine($"{prefix} {ground.Key}: built in {buildMs} ms, {patch.Mesh.TriangleCount} triangles, {patch.GroundTriangles} of ground, "
-                + $"{patch.WayTriangles} of ways, top {patch.TopM:0.0} m; {moved} of {cells} cells moved, runway at ({patch.Strip?.EastM:0}, {patch.Strip?.NorthM:0}), ways: "
+                + $"{patch.WayTriangles} of ways, top {patch.TopM:0.0} m, runway at ({patch.Strip?.EastM:0}, {patch.Strip?.NorthM:0}), ways: "
                 + string.Join(", ", patch.Ways.GroupBy(w => w.Kind).Select(g => $"{g.Count()} {g.Key}")));
             (byte, byte, byte) planet = (120, 110, 90);
             ColonyGroundTextures.Shared.Wait(patch, planet);

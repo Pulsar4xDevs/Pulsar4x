@@ -202,7 +202,7 @@ public class ColonyLayoutTests
     {
         var layout = Layout();
         var cut = ColonySideCut.Of(layout);
-        var side = ColonyLayoutViews.Of(layout).Side!;
+        var side = ColonyLayoutViews.Of(layout, _colony.Manager!.Game!.StartingGameData).Side!;
         Assert.That(side.LengthM, Is.EqualTo(cut.LengthM));
         Assert.That((side.TopM, side.BottomM), Is.EqualTo((cut.TopM, cut.BottomM)));
         Assert.That(side.GroundDepthM, Is.EqualTo(ColonySceneBuilder.GroundDepthM(cut)));
@@ -219,7 +219,7 @@ public class ColonyLayoutTests
     public void View_CarriesEveryLotAndItsZones_AndTheSignatureFollowsTheCounts()
     {
         var layout = Layout();
-        var view = ColonyLayoutViews.Of(layout);
+        var view = ColonyLayoutViews.Of(layout, _colony.Manager!.Game!.StartingGameData);
         Assert.That(view.Lots, Has.Count.EqualTo(layout.Lots.Count));
         for (int i = 0; i < layout.Lots.Count; i++)
         {
