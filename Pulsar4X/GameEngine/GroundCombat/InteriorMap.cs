@@ -25,6 +25,12 @@ public readonly record struct RoomAir(double OxygenKPa, double InertKPa, double 
 /// <summary>A piece of a colony's road, or its river, top-down in metres in the colony layout's frame; <see cref="Bridge"/> where the road crosses the river.</summary>
 public sealed record InteriorRoad(double MinX, double MinY, double MaxX, double MaxY, bool Bridge);
 
+/// <summary>A straight bridge deck of an <see cref="InteriorWay"/>, between two dry banks.</summary>
+public sealed record InteriorBridge(Vec2d FromM, Vec2d ToM);
+
+/// <summary>A road of a colony's saved layout (<see cref="Pulsar4X.Colonies.Layout.ColonyLayoutDB"/>): a polyline <see cref="WidthM"/> wide in the colony frame, with its bridges.</summary>
+public sealed record InteriorWay(string Id, IReadOnlyList<Vec2d> PointsM, double WidthM, IReadOnlyList<InteriorBridge> Bridges);
+
 /// <summary>One room of a building, one lot of a colony's facilities, or one component of a ship that people can go into.</summary>
 /// <param name="Id">Its place in <see cref="InteriorMap.Rooms"/>.</param>
 /// <param name="CentreM">In a ship, in the ship's own frame; of a facility, where it stands in the <see cref="Pulsar4X.Colonies.Layout.ColonyLayout"/>.</param>
@@ -47,6 +53,10 @@ public sealed record InteriorRoom(int Id, string Name, double VolumeM3, double C
     /// <summary>The ground that a colony's lot takes up, east to west and south to north; 0 for a ship's or building's room.</summary>
     public double LengthM { get; init; }
     public double WidthM { get; init; }
+    /// <summary>For a facility of a saved colony layout, the heading of <see cref="LengthM"/>, radians counter-clockwise from east; 0 otherwise.</summary>
+    public double HeadingRad { get; init; }
+    /// <summary>The saved layout's plot it stands on (<see cref="Pulsar4X.Colonies.Layout.ColonyPlot.Id"/>); empty without a saved layout.</summary>
+    public string PlotId { get; init; } = "";
 }
 
 /// <summary>A door or a wall between two rooms, or between a room and the outside.</summary>
@@ -76,6 +86,9 @@ public sealed record InteriorMap(IReadOnlyList<InteriorRoom> Rooms, IReadOnlyLis
 
     /// <summary>A colony's roads and bridges, as its colony layout has them, in the frame of the rooms' centres; empty for a ship or a building of the data.</summary>
     public IReadOnlyList<InteriorRoad> Roads { get; init; } = Array.Empty<InteriorRoad>();
+
+    /// <summary>A colony's roads from its saved layout, curved and bridged, colony frame; empty without one (then <see cref="Roads"/> has them).</summary>
+    public IReadOnlyList<InteriorWay> Ways { get; init; } = Array.Empty<InteriorWay>();
 
     /// <summary>The river through the colony, as its colony layout has it, or null.</summary>
     public InteriorRoad? River { get; init; }

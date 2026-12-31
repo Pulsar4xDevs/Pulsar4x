@@ -45,6 +45,30 @@ public class ColonyImpactTests
     public void Setup() => (_game, _colony) = Quickstart();
 
     [Test]
+    public void WithASavedLayout_TheSiteStandsEachCellOnItsSavedFootprint()
+    {
+        var (_, colony) = Quickstart();
+        var before = ColonySite3DBuilder.Build(colony);
+        var saved = ColonyLayouts.Ensure(colony)!;
+        var parts = colony.Blob<ComponentInstancesDB>();
+        var footprints = saved.Plots.Where(p => p.Status == PlotStatus.Built && p.Footprint != null)
+            .ToDictionary(p => parts.AllComponents[p.InstallationId!] is var part ? part.SlotId ?? part.UniqueID : "", p => p.Footprint!.Value);
+        var site = ColonySite3DBuilder.Build(colony);
+
+        Assert.That(site.Cells, Has.Count.EqualTo(before.Cells.Count(c => c.SlotIds.Any(footprints.ContainsKey))), "a cell for each that is built");
+        Assert.That(footprints.Values.Any(f => Math.Abs(Math.Sin(2 * f.HeadingRad)) > 1e-3), Is.True, "some are turned");
+        foreach (var cell in site.Cells)
+        {
+            var box = footprints[cell.SlotIds.First(footprints.ContainsKey)].Bounds();
+            Assert.That((cell.Min.X, cell.Min.Y, cell.Max.X, cell.Max.Y), Is.EqualTo((box.MinX, box.MinY, box.MaxX, box.MaxY)), cell.Name);
+            Assert.That(site.MinX <= cell.Min.X && site.MaxX >= cell.Max.X && site.MinY <= cell.Min.Y && site.MaxY >= cell.Max.Y, Is.True, $"{cell.Name} is on the ground");
+        }
+        // An installation that found no room on the ground is not in the site.
+        double placed = before.Cells.Where(c => c.SlotIds.Any(footprints.ContainsKey)).Sum(c => c.Pieces.Sum(p => p.MassKg));
+        Assert.That(site.Pieces.Sum(p => p.MassKg), Is.EqualTo(placed).Within(1e-6 * placed), "the same installations");
+    }
+
+    [Test]
     public void Site_StandsEveryCellOnItsPlanPlace_WithTheInstallationsMass_AndPartlyBuried()
     {
         var site = ColonySite3DBuilder.Build(_colony);

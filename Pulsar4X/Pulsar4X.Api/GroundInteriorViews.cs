@@ -65,6 +65,10 @@ public sealed record InteriorRoomView(int Id, string Name, double VolumeM3, doub
     public string Kind { get; init; } = "";
     /// <summary>How much there is in it to hide behind, 0 to 1.</summary>
     public double Cover { get; init; }
+    /// <summary>A facility of a saved colony layout is turned: the heading of <see cref="LengthM"/>, radians counter-clockwise from east.</summary>
+    public double HeadingRad { get; init; }
+    /// <summary>The saved layout's plot it stands on; empty without a saved layout.</summary>
+    public string PlotId { get; init; } = "";
 }
 
 /// <summary>A place in the plan of a ship, in metres: X to the bow, Y to port.</summary>
@@ -141,6 +145,12 @@ public sealed record GroundInteriorView(int ColonyId, string ColonyName, string 
 
     /// <summary>The river through the colony from its colony layout, or null.</summary>
     public ColonyRoadView? River { get; init; }
+
+    /// <summary>With a saved colony layout: its curved roads and bridges, colony frame, as the Layout tab draws them (then <see cref="Roads"/> is empty).</summary>
+    public IReadOnlyList<ColonyWayView> Ways { get; init; } = Array.Empty<ColonyWayView>();
+
+    /// <summary>With a saved colony layout: the rivers of its terrain, colony frame.</summary>
+    public IReadOnlyList<ColonyWaterLineView> Rivers { get; init; } = Array.Empty<ColonyWaterLineView>();
 
     /// <summary>What each group did, the attackers' and then the defenders', as far as it has been fought; empty when no fight is known.</summary>
     public IReadOnlyList<GroundSideReport> Report { get; init; } = Array.Empty<GroundSideReport>();

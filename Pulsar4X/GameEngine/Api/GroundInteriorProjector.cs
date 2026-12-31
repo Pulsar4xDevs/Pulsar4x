@@ -147,7 +147,7 @@ internal sealed class GroundInteriorProjector
         var places = groups.Select((g, i) => (g.Id, i)).ToDictionary(g => g.Id, g => g.i);
         var design = colony.TryGetDataBlob<ShipInfoDB>(out var ship) ? DesignOf(map, ship.Design.Layout) : null;
         return new GroundInteriorView(colonyId, siege.ColonyName, siege.Building, siege.SideNames, siege.YourSide, db?.Started ?? ruins!.Since, _game.GroundCombat.Rules.Interior!.BeatSeconds, siege.Over, siege.State,
-            AirOf(map.OutsideAir), map.OutsideAir.PressureKPa, (design?.Rooms ?? map.Rooms.Select(r => new InteriorRoomView(r.Id, r.Name, r.VolumeM3, r.CentreM.X, r.CentreM.Y, r.Objective) { LengthM = r.LengthM, WidthM = r.WidthM }).ToList())
+            AirOf(map.OutsideAir), map.OutsideAir.PressureKPa, (design?.Rooms ?? map.Rooms.Select(r => new InteriorRoomView(r.Id, r.Name, r.VolumeM3, r.CentreM.X, r.CentreM.Y, r.Objective) { LengthM = r.LengthM, WidthM = r.WidthM, HeadingRad = r.HeadingRad, PlotId = r.PlotId }).ToList())
                 .Zip(KindsOf(colony, map), (r, kind) => r with { Kind = kind, Cover = map.Rooms[r.Id].Cover }).ToList(),
             map.Passages.Select(p => new InteriorPassageView(p.Id, p.RoomA, p.RoomB, p.Kind == PassageKind.Door)).ToList(), groups,
             db?.Frames.ToArray().Select(f => Frame(f.Map, f.Groups)).ToList() ?? new(),
@@ -158,6 +158,11 @@ internal sealed class GroundInteriorProjector
             Now = now == null ? null : Frame(now, Array.Empty<InteriorGroup>()), IsShip = siege.IsShip, Hull = design?.Hull,
             Roads = map.Roads.Select(r => new ColonyRoadView(r.MinX, r.MinY, r.MaxX, r.MaxY, r.Bridge)).ToList(),
             River = map.River is { } river ? new ColonyRoadView(river.MinX, river.MinY, river.MaxX, river.MaxY, false) : null,
+            Ways = map.Ways.Select(w => new ColonyWayView(w.Id, "", w.WidthM, w.PointsM.Select(p => new ColonyPointView(p.X, p.Y)).ToList(),
+                w.Bridges.Select(b => new ColonyBridgeView(new ColonyPointView(b.FromM.X, b.FromM.Y), new ColonyPointView(b.ToM.X, b.ToM.Y))).ToList(), null, null)).ToList(),
+            Rivers = map.Ways.Count > 0 && colony.TryGetDataBlob<ColonyLayoutDB>(out var saved)
+                ? saved.Terrain.Rivers.Select(r => new ColonyWaterLineView(r.Kind.ToString(), r.HalfWidthM, r.CentreM.Select(p => new ColonyPointView(p.X, p.Y)).ToList())).ToList()
+                : Array.Empty<ColonyWaterLineView>(),
             Report = fight == null ? Array.Empty<GroundSideReport>() : AfterActionReport.OfInterior(db!, siege.SideNames, groups.ToDictionary(g => g.Id), _game.StartingGameData),
         };
     }
