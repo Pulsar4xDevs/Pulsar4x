@@ -84,6 +84,23 @@ public class ColonyLayoutTests
     }
 
     [Test]
+    public void Shipyard_StandsNextToTheSpaceport_OnTheSameShelf()
+    {
+        var layout = Layout();
+        var spaceport = layout.Lots.SingleOrDefault(l => l.Kind == "spaceport");
+        var yards = layout.Lots.Where(l => l != spaceport && ColonyLayoutBuilder.IsShipyard(l.Design)).ToList();
+        Assert.That(spaceport, Is.Not.Null, "the quickstart colony has a spaceport");
+        Assert.That(yards, Is.Not.Empty, "the quickstart colony has a shipyard");
+
+        int at = layout.Lots.ToList().IndexOf(spaceport!);
+        for (int k = 0; k < yards.Count; k++)
+            Assert.That(layout.Lots[at + 1 + k], Is.SameAs(yards[k]), "shipyards follow the spaceport");
+        var first = yards[0];
+        Assert.That(first.RectM.MinY, Is.EqualTo(spaceport!.RectM.MinY).Within(1e-6), "same shelf");
+        Assert.That(first.RectM.MinX - spaceport.RectM.MaxX, Is.EqualTo(layout.RoadM).Within(1e-6), "one road apart");
+    }
+
+    [Test]
     public void GroundInstallations_GetTheirSiteKindAndGroundArea()
     {
         var layout = Layout();

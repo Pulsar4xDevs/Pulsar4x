@@ -97,6 +97,15 @@ namespace Pulsar4X.Colonies.Layout
                 return new ColonyLayout(0, 0, Array.Empty<ColonyLot>());
 
             drafts = drafts.OrderByDescending(d => d.WidthM).ThenBy(d => d.DesignId, StringComparer.Ordinal).ToList();
+
+            // Shipyards stand next to the spaceport, so a finished hull goes straight onto the pad.
+            var spaceport = drafts.FirstOrDefault(d => d.Kind == "spaceport");
+            var shipyards = drafts.Where(d => d != spaceport && IsShipyard(d.Design)).ToList();
+            if (spaceport != null && shipyards.Count > 0)
+            {
+                drafts.RemoveAll(shipyards.Contains);
+                drafts.InsertRange(drafts.IndexOf(spaceport) + 1, shipyards);
+            }
             double totalArea = drafts.Sum(d => d.LengthM * d.WidthM);
             double road = Math.Max(MinRoadM, RoadShare * Math.Sqrt(totalArea));
             double rowLimit = Math.Max(drafts.Max(d => d.LengthM), Math.Sqrt(totalArea * StripAspect) * 1.15);
@@ -106,7 +115,13 @@ namespace Pulsar4X.Colonies.Layout
             double x = 0, y = 0, rowWidth = 0, length = 0;
             foreach (var d in drafts)
             {
-                if (x > 0 && x + d.LengthM > rowLimit)
+                // The spaceport and its shipyards share a shelf: break before the spaceport when the group does not fit.
+                double need = d.LengthM;
+                if (d == spaceport)
+                    foreach (var yard in shipyards)
+                        need += road + yard.LengthM;
+                bool followsSpaceport = spaceport != null && shipyards.Contains(d);
+                if (x > 0 && !followsSpaceport && x + need > rowLimit)
                 {
                     y += rowWidth + road;
                     x = 0;
@@ -140,6 +155,11 @@ namespace Pulsar4X.Colonies.Layout
             }
             return new ColonyLayout(length, width, lots, road);
         }
+
+        /// <summary>True when the design builds ships: an industry with ship assembly points.</summary>
+        public static bool IsShipyard(ComponentDesign design)
+            => design.TryGetAttribute<Pulsar4X.Industry.IndustryAtb>(out var industry)
+               && industry.IndustryPoints.ContainsKey(Pulsar4X.Industry.IndustryTools.ShipAssemblyIndustryType);
 
         sealed class Draft
         {
