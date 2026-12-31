@@ -340,6 +340,7 @@ public class ColonyLayoutTests
         Assert.That(layout.Terrain.SlopesUnder(runway).Spread, Is.LessThanOrEqualTo(ColonyTerrain.RunwaySlopeLimit), "the runway lies level");
         // Earth HQ's 50 m cells are rougher than 0.18 nearly everywhere: earthworks grade the complex's pads, recorded for the views.
         Assert.That(layout.Terrain.Graded, Is.Not.Empty, "Earth HQ needs earthworks");
+        Assert.That(ColonyLayoutViews.Of(layout).Outlines.Count(o => o.Kind == "Graded"), Is.EqualTo(layout.Terrain.Graded.Count), "the Layout tab draws each graded pad");
         var plots = layout.Plots.Where(p => p.ComplexId == port!.Id).Select(p => p.Envelope).ToList();
         foreach (var graded in layout.Terrain.Graded.Where(g => plots.Contains(g.Pad)))
             Assert.That(layout.Terrain.SlopesUnder(graded.Pad).Spread, Is.LessThanOrEqualTo(ColonyTerrain.RunwaySlopeLimit), "a graded pad lies level");

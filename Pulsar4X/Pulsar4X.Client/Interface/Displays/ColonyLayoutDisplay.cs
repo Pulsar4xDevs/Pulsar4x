@@ -220,6 +220,13 @@ namespace Pulsar4X.Client
                 var poly = Screen(outline.Polygon);
                 if (poly.Length < 3)
                     continue;
+                if (outline.Kind == "Graded")
+                {
+                    // A pad graded flat by earthworks: pale levelled ground inside a brown cut-and-fill embankment.
+                    draw.AddConvexPolyFilled(ref poly[0], poly.Length, U32(new Vector4(0.80f, 0.75f, 0.59f, 0.45f)));
+                    draw.AddPolyline(ref poly[0], poly.Length, U32(new Vector4(0.51f, 0.37f, 0.22f, 0.85f)), ImDrawFlags.Closed, 3f);
+                    continue;
+                }
                 var colour = outline.Kind switch
                 {
                     "Corridor" => new Vector4(0.98f, 0.86f, 0.47f, 0.45f),
