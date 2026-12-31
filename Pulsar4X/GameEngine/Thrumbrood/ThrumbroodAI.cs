@@ -443,7 +443,7 @@ public static class ThrumbroodAI
             : null;
 
     /// <summary>True while a movement order is queued for the creature (it is on its way): no new move is ordered.</summary>
-    static bool Moving(Entity creature)
+    internal static bool Moving(Entity creature)
         => creature.TryGetDataBlob<ActionQueueDB>(out var queue)
            && queue.ActionList.Any(a => (a.ActionLanes & EntityAction.ActionLaneTypes.Movement) != 0 && !a.PollFinished());
 

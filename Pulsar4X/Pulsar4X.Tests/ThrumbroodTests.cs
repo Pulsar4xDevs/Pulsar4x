@@ -300,6 +300,81 @@ public class ThrumbroodTests
         Assert.That(Db(second).IsQueen, Is.True);
     }
 
+    // ----- queen spawning, item 18 run of 1 Jan 2027 -----
+
+    [Test]
+    public void TheQueen_SpawnsOnlyStageOneLarvae_OneAPass_EvenWithAFullReserve()
+    {
+        var s = Build(settings: new ThrumbroodSettings { SpawnInterval_days = 1, ReserveKgPerKWh = 0 });
+        var queen = ThrumbroodFactory.SeedQueen(s.Brood, s.Body);
+        ThrumbroodGrowth.Grow(queen, 20 * s.Settings.SpawnMassCost_kg);
+
+        ThrumbroodProcessor.Step(s.System, s.Day(1));
+        ThrumbroodProcessor.Step(s.System, s.Day(2));
+
+        var larvae = s.Creatures.Where(c => c != queen).ToList();
+        Assert.That(larvae, Has.Count.EqualTo(2), "one larva a pass, however full the reserve");
+        foreach (var larva in larvae)
+        {
+            Assert.That(Db(larva).Stage, Is.EqualTo(1), "she spawns only the smallest");
+            Assert.That(Db(larva).TriggersFired, Is.EqualTo(new[] { 1 }));
+            Assert.That(Db(larva).IsQueen, Is.False);
+            if (!larva.TryGetDataBlob<Pulsar4X.Movement.PositionDB>(out var position)) throw new KeyNotFoundException("PositionDB");
+            Assert.That(position.Parent, Is.SameAs(s.Body), "born round the body she orbits");
+        }
+        Assert.That(s.Creatures.Count(c => Db(c).IsQueen), Is.EqualTo(1));
+    }
+
+    [Test]
+    public void AQueenStillOnTheMove_SpawnsOnlyOnceTheMoveIsOver()
+    {
+        var s = Build(settings: new ThrumbroodSettings { SpawnInterval_days = 1, ReserveKgPerKWh = 0 });
+        var queen = ThrumbroodFactory.SeedQueen(s.Brood, s.Body);
+        ThrumbroodGrowth.Grow(queen, 10 * s.Settings.SpawnMassCost_kg);
+        // As if she was crowned on her way to a rock: a move order is still running.
+        var other = s.System.GetAllEntitiesWithDataBlob<SystemBodyInfoDB>().First(b => b != s.Body);
+        if (!queen.TryGetDataBlob<GameEngine.Engine.Orders.ActionQueueDB>(out var queue))
+        {
+            queue = new GameEngine.Engine.Orders.ActionQueueDB();
+            queen.SetDataBlob(queue);
+        }
+        var move = Pulsar4X.Movement.ThrustToTargetCmd.CreateCommand(s.Brood.Id, queen, s.Day(0), other);
+        queue.Enqueue(move);
+
+        ThrumbroodProcessor.Step(s.System, s.Day(2));
+        Assert.That(s.Creatures, Has.Count.EqualTo(1), "no larva while she is moving");
+
+        queue.ActionList.Remove(move);
+        ThrumbroodProcessor.Step(s.System, s.Day(3));
+        Assert.That(s.Creatures, Has.Count.EqualTo(2), "she spawns once she has settled");
+    }
+
+    [Test]
+    public void ALostQueen_IsRegrownInTheSameSystem_AndAnotherSystemKeepsItsOwn()
+    {
+        var s = Build(settings: new ThrumbroodSettings { NewQueenGrowth_days = 10 });
+        var gate = s.System.GetAllDataBlobsOfType<JumpPointDB>().OrderBy(j => j.TargetStarId).First(j => j.TargetStarId >= 0);
+        s.Game.Galaxy!.RequestBuild(gate.TargetStarId!.Value);
+        s.Game.Galaxy.RunPendingBuilds();
+        var other = s.Game.Galaxy.SystemFor(gate.TargetStarId.Value)!;
+        var otherBody = other.GetAllEntitiesWithDataBlob<SystemBodyInfoDB>().OrderBy(b => b.Id).FirstOrDefault()
+                        ?? other.GetAllEntitiesWithDataBlob<StarInfoDB>().OrderBy(b => b.Id).First();
+        var queenHere = ThrumbroodFactory.SeedQueen(s.Brood, s.Body);
+        var queenThere = ThrumbroodFactory.SeedQueen(s.Brood, otherBody);
+        Assert.That(ThrumbroodFactory.QueenIn(other, s.Brood.Id), Is.SameAs(queenThere), "one queen per system, not per faction");
+        var heir = ThrumbroodFactory.SpawnLarva(s.Brood, s.Body);
+
+        ShipFactory.DestroyShip(queenHere);
+        ThrumbroodProcessor.Step(s.System, s.Day(1));
+        Assert.That(Db(heir).QueenGrowthStartedAt, Is.EqualTo(s.Day(1)));
+        ThrumbroodProcessor.Step(s.System, s.Day(11));
+
+        Assert.That(Db(heir).IsQueen, Is.True, "the lost queen is regrown (the fallback timer here)");
+        Assert.That(Db(heir).Stage, Is.EqualTo(s.Settings.StageCount), "full size");
+        Assert.That(heir.HasDataBlob<JumpDriveAbilityDB>(), Is.False);
+        Assert.That(Db(queenThere).IsQueen, Is.True);
+    }
+
     // ----- the clock and save/load -----
 
     [Test]

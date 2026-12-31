@@ -269,7 +269,11 @@ public class ThrumbroodProcessor : IFullRateHotloopProcessor
         return 1;
     }
 
-    /// <summary>Spawns one larva if the interval, the reserve and the cap allow.</summary>
+    /// <summary>
+    /// Spawns one larva if the interval, the reserve and the cap allow. A queen crowned on her way somewhere (a candidate
+    /// that was grazing) waits until the move is over, so her larvae are born round the body she settles at, not round
+    /// whatever her transfer orbit is parented to.
+    /// </summary>
     static void QueenStep(Entity queen, int countInSystem, DateTime at)
     {
         if (!queen.TryGetDataBlob<ThrumbroodDB>(out var db)) throw new KeyNotFoundException(nameof(ThrumbroodDB));
@@ -277,6 +281,7 @@ public class ThrumbroodProcessor : IFullRateHotloopProcessor
         if (!queen.TryGetDataBlob<PositionDB>(out var queenPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
         var parent = queenPositionDB.Parent;
         if (parent == null
+            || ThrumbroodAI.Moving(queen)
             || at < db.NextSpawnAt
             || db.SpawnReserve_kg < settings.SpawnMassCost_kg
             || countInSystem >= settings.MaxPerSystem)
