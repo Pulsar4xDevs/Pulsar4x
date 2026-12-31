@@ -76,6 +76,10 @@ public interface IGameClient
     /// ship is unknown or has no layout. Slow the first time for a design: call it off the frame.</summary>
     ShipMapModel? GetShipModel(int shipId);
 
+    /// <summary>The 3D model of one of this faction's ship designs (see <see cref="IGameServer.GetDesignModel"/>), for a hull still
+    /// being built (item 62). Null when the design is unknown. Slow the first time: call it off the frame.</summary>
+    ShipMapModel? GetDesignModel(string designId) => null;
+
     Task SetTimeControlAsync(TimeControlRequest request, CancellationToken cancellationToken = default);
 
     /// <summary>Tell the server which system the player is watching (engine processing priority).</summary>

@@ -785,6 +785,8 @@ namespace Pulsar4X.Client.Rendering
             {
                 _traffic.Followed = _state.TrafficFollow.Target;
                 _traffic.Update(trafficSystem, _camera, MapDisplayClock.Shared.Now(trafficGalaxy.Time), _entityIcons, _bodyIcons, _culled, _light);
+                if (_state.GameClient is { } buildClient)
+                    _traffic.UpdateBuilds(buildClient, trafficSystem, _camera, _entityIcons, _bodyIcons, _light);
             }
 
             if (_updateLabels)

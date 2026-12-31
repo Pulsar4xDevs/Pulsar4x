@@ -89,6 +89,10 @@ public interface IGameServer
     /// ship is unknown or its design has no layout. Slow the first time for a design (a few ms): call it off the frame.</summary>
     ShipMapModel? GetShipModel(PlayerSession session, int shipId);
 
+    /// <summary>The 3D model of the session's faction's ship design <paramref name="designId"/>, for a hull still being built
+    /// (item 62). Null when the design is unknown. Slow the first time for a design: call it off the frame.</summary>
+    ShipMapModel? GetDesignModel(PlayerSession session, string designId) => null;
+
     /// <summary>Tell the server which system this session is watching, so the engine can
     /// prioritise its processing (foreground-observer scheduling). Null clears the focus.</summary>
     void SetSystemFocus(PlayerSession session, string? systemId);
