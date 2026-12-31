@@ -100,6 +100,9 @@ namespace Pulsar4X.Colonies.Layout
             var shape = FacilityFootprints.ShapeOf(design, data);
             var footprint = FacilityFootprints.Of(design, data);
             string kind = FacilityFootprints.KindOf(design, shape);
+            // A mine of the seabed layer stands offshore, the one exception to keeping off water.
+            if (design.TryGetAttribute<Pulsar4X.Industry.MineResourcesAtbDB>(out var mine) && mine.Layer == Pulsar4X.GeoSurveys.GeoSurveyLevels.LayerSeabed)
+                kind = ColonyPlacement.OffshoreKind;
             ColonyPlot? plot = null;
             if (data != null)
             {

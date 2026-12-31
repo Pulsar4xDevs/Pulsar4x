@@ -52,6 +52,8 @@ namespace Pulsar4X.Colonies.Layout
             var existing = layout.Plots.FirstOrDefault(p => p.InstallationId == installationId);
             if (existing != null)
                 return existing;
+            if (kind == OffshoreKind)
+                return PlaceOffshore(layout, installationId, designId, footprint, built, seed, out reason);
 
             // A freed lot of an earlier facility, with its road, in the order the lots were made.
             foreach (var free in layout.Plots.Where(p => p.ComplexId == null && p.Status == PlotStatus.Freed && p.InstallationId == null))
@@ -102,6 +104,70 @@ namespace Pulsar4X.Colonies.Layout
             reason = shortlist.Count == 0
                 ? "No room for this facility: no dry, gentle ground is left clear of water, other plots, reservations and roads."
                 : "No room for this facility: no free lot can be reached by a road.";
+            return null;
+        }
+
+        /// <summary>The kind of a seabed mine (<see cref="ColonyLayouts"/>), the one facility built on water.</summary>
+        public const string OffshoreKind = "seabed-mine";
+
+        /// <summary>Size of a seabed mine's shore terminal, metres, and how far from its platform it may stand.</summary>
+        public const double TerminalLengthM = 40, TerminalWidthM = 25, TerminalReachM = 600;
+
+        /// <summary>
+        /// A seabed mine, the explicit exception to keeping off water: its platform stands wholly on the sea (never a river, lake, ice or lava),
+        /// with a small dry shore terminal (a plot of its own, role "<see cref="OffshoreKind"/>-terminal") joined to it by a straight pier, and the
+        /// terminal's road to the network. Null, with the reason, when there is no such site.
+        /// </summary>
+        static ColonyPlot? PlaceOffshore(ColonyLayoutDB layout, string installationId, string designId, FacilityFootprint footprint, bool built, long seed, out string? reason)
+        {
+            reason = null;
+            var terrain = layout.Terrain;
+            int tried = 0;
+            foreach (var rect in Candidates(layout, footprint, seed ^ layout.AllocationCounter * 7919))
+            {
+                var area = terrain.BuildableArea;
+                if (rect.Corners().Any(p => p.X < area.MinX || p.X > area.MaxX || p.Y < area.MinY || p.Y > area.MaxY))
+                    continue;
+                if (terrain.CellsUnder(rect.Expanded(ColonyTerrain.BankMarginM).Corners()).Any(c => terrain.Water[c] != TerrainWater.Sea))
+                    continue;
+                if (!ColonyComplexes.IsFree(layout, rect.Expanded(LotGapM)))
+                    continue;
+                // The terminal: the nearest dry lot to the platform, on rings round it, that a road reaches.
+                for (double radius = Math.Max(rect.Length, rect.Width) / 2 + TerminalWidthM; radius <= TerminalReachM; radius += RingStepM / 2)
+                {
+                    int around = (int)Math.Ceiling(2 * Math.PI * radius / RingStepM);
+                    for (int k = 0; k < around; k++)
+                    {
+                        double a = 2 * Math.PI * k / around;
+                        var at = rect.Centre + new Vec2(Math.Cos(a), Math.Sin(a)) * radius;
+                        var terminal = new RotatedRect(at, TerminalLengthM, TerminalWidthM, a + Math.PI / 2);
+                        if (!Fits(layout, terminal))
+                            continue;
+                        // The pier, from the platform's edge to the terminal's sea side, crosses nothing but water and the shore.
+                        var pierFrom = rect.Centre + (at - rect.Centre) * (Math.Min(rect.Length, rect.Width) / 2 / radius);
+                        var pierTo = terminal.Centre - (at - rect.Centre) * (TerminalWidthM / 2 / radius);
+                        if (Obstacles(layout).Any(s => ColonyGeometry.SegmentHitsPolygon(pierFrom, pierTo, s)))
+                            continue;
+                        if (++tried > Shortlist * 4)
+                            goto none;
+                        var road = RoadTo(layout, terminal);
+                        if (road == null)
+                            continue;
+                        layout.AllocationCounter++;
+                        var plot = new ColonyPlot { Id = $"plot-{layout.AllocationCounter}", Role = OffshoreKind, Envelope = rect };
+                        layout.Plots.Add(plot);
+                        layout.Plots.Add(new ColonyPlot { Id = plot.Id + "-terminal", Role = OffshoreKind + "-terminal", Status = PlotStatus.Built, Envelope = terminal, Footprint = terminal });
+                        road.Id = $"road-{layout.AllocationCounter}";
+                        road.Bridges.Insert(0, new ColonyBridge(pierFrom, pierTo));
+                        road.Points.InsertRange(0, new[] { pierFrom, pierTo });
+                        layout.Roads.Add(road);
+                        Claim(layout, plot, installationId, designId, built, rect);
+                        return plot;
+                    }
+                }
+            }
+            none:
+            reason = "No room for a seabed mine: no open sea inside the colony's ground has a dry shore within reach for its terminal.";
             return null;
         }
 

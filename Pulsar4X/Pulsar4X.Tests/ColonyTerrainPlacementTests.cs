@@ -279,6 +279,35 @@ public class ColonyTerrainPlacementTests
     }
 
     [Test]
+    public void ASeabedMine_StandsOnTheSea_WithADryShoreTerminal_AndOtherLotsStayOffTheSea()
+    {
+        // Sea over the east of the map, from colony x 700; the rest dry and flat.
+        var heights = new float[Columns * Rows];
+        var ground = new SurfaceKind[Columns * Rows];
+        var wet = new TerrainWater[Columns * Rows];
+        for (int r = 0; r < Rows; r++)
+            for (int c = 0; c < Columns; c++)
+            {
+                int i = r * Columns + c;
+                wet[i] = (c + 0.5) * Cell - Origin.X > 700 ? TerrainWater.Sea : TerrainWater.None;
+                ground[i] = wet[i] == TerrainWater.None ? SurfaceKind.Lowland : SurfaceKind.Ocean;
+            }
+        var terrain = new ColonyTerrain("test", new ColonyFrame(null, null, Origin), Cell, Columns, Rows, heights, ground, wet, new GroundWay[Columns * Rows]);
+        var layout = new ColonyLayoutDB(terrain);
+        Place(layout, "works");
+        var mine = Place(layout, "mine", 120, 80, ColonyPlacement.OffshoreKind);
+        foreach (int cell in terrain.CellsUnder(mine.Envelope.Corners()))
+            Assert.That(terrain.Water[cell], Is.EqualTo(TerrainWater.Sea), "the platform is on the sea");
+        var shore = layout.Plots.Single(p => p.Id == mine.Id + "-terminal");
+        Assert.That(terrain.Check(shore.Envelope, ColonyTerrain.BuildingSlopeLimit).Fits, "the terminal is on dry ground");
+        var road = layout.Roads.Last();
+        Assert.That(road.Bridges[0], Is.EqualTo(new ColonyBridge(road.Points[0], road.Points[1])), "a pier from the platform to the shore");
+        // Every other lot keeps off the water.
+        for (int i = 0; i < 6; i++)
+            Assert.That(terrain.Check(Place(layout, "more-" + i).Envelope, ColonyTerrain.BuildingSlopeLimit).Fits);
+    }
+
+    [Test]
     public void NoRoom_RefusesAndChangesNothing()
     {
         var layout = new ColonyLayoutDB(Riverside(flat: true, dry: true));
