@@ -44,6 +44,8 @@ namespace Pulsar4X.Modding
         public Dictionary<string, NpcCompanySettingsBlueprint> NpcCompanySettings { get; set; } = new ();
         /// <summary>The splitting doom asteroid's interior, fracture and tracking data (basemod asteroidInterior.json).</summary>
         public Dictionary<string, AsteroidInteriorBlueprint> AsteroidInteriors { get; set; } = new ();
+        /// <summary>Facility complexes such as the spaceport complex (basemod facilityComplexes.json).</summary>
+        public Dictionary<string, FacilityComplexBlueprint> FacilityComplexes { get; set; } = new ();
         // Ground combat (basemod groundCombat.json).
         public Dictionary<string, BodyPlanBlueprint> BodyPlans { get; set; } = new ();
         public Dictionary<string, GroundRoundBlueprint> GroundRounds { get; set; } = new ();

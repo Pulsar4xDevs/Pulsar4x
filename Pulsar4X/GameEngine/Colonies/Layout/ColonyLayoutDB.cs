@@ -43,6 +43,9 @@ namespace Pulsar4X.Colonies.Layout
     /// <summary>A straight bridge deck between two dry banks, colony frame.</summary>
     public readonly record struct ColonyBridge(Vec2 FromM, Vec2 ToM);
 
+    /// <summary>A launch pad, colony frame, and the heading launches leave it on, radians counter-clockwise from east.</summary>
+    public readonly record struct ColonyLaunchPad(Vec2 PositionM, double DownrangeRad);
+
     /// <summary>
     /// One placed facility complex (such as the spaceport complex): its definition, where and how it is turned and mirrored, which variant,
     /// the ground it reserves and the growth corridor kept free beyond it on its outward side.
@@ -58,11 +61,16 @@ namespace Pulsar4X.Colonies.Layout
         public List<Vec2> ReservedBoundary { get; set; } = new();
         /// <summary>Kept free for upgrades past the reserved tier, which extend the plot into it; null when there is none.</summary>
         public RotatedRect? GrowthCorridor { get; set; }
+        /// <summary>Whether it was reserved when the colony was founded; that reservation is kept when its members are gone.</summary>
+        public bool Founding { get; set; }
+        /// <summary>The spaceport's launch pads, each with its stored downrange heading (away from the runway).</summary>
+        public List<ColonyLaunchPad> LaunchPads { get; set; } = new();
 
         public ColonyComplex Clone() => new()
         {
             Id = Id, DefinitionId = DefinitionId, Transform = Transform, Mirrored = Mirrored, Variant = Variant,
-            ReservedBoundary = new List<Vec2>(ReservedBoundary), GrowthCorridor = GrowthCorridor,
+            ReservedBoundary = new List<Vec2>(ReservedBoundary), GrowthCorridor = GrowthCorridor, Founding = Founding,
+            LaunchPads = new List<ColonyLaunchPad>(LaunchPads),
         };
     }
 

@@ -1,0 +1,62 @@
+[
+  {
+    "Type": "FacilityComplex",
+    "Payload": {
+      "UniqueID": "spaceport-complex",
+      "Name": "Spaceport Complex",
+      "ReservedAtFounding": true,
+      "AllowMirror": true,
+      "Full": {
+        "Name": "full",
+        "GrowthDepth": 400,
+        "Runway": { "X": -50, "Y": 222.5, "StartLength": 600, "StartWidth": 30, "MaxLength": 900, "MaxWidth": 45, "ApproachLength": 300, "ApproachFarWidth": 120, "SlopeLimit": 0.03 },
+        "Members": [
+          {
+            "Role": "airfield", "TemplateIds": [ "airfield" ], "Kind": "airfield",
+            "Envelopes": [ { "X": 200, "Y": 100, "Length": 400, "Width": 200 } ],
+            "MaxLengthM": 400, "MaxWidthM": 200, "SlopeLimit": 0.18, "Adjoins": [ "runway" ]
+          },
+          {
+            "Role": "spaceport", "TemplateIds": [ "spaceport", "planetary-spaceport-crate" ], "Kind": "spaceport",
+            "Envelopes": [ { "X": -180, "Y": 425, "Length": 640, "Width": 320 } ],
+            "MaxLengthM": 640, "MaxWidthM": 320, "SlopeLimit": 0.18, "Adjoins": [ "runway", "shipyard" ]
+          },
+          {
+            "Role": "shipyard", "TemplateIds": [ "shipyard" ], "Kind": "shipyard",
+            "Envelopes": [ { "X": -315, "Y": 670, "Length": 370, "Width": 130 }, { "X": 65, "Y": 670, "Length": 370, "Width": 130 } ],
+            "MaxLengthM": 370, "MaxWidthM": 130, "SlopeLimit": 0.18, "Adjoins": [ "spaceport" ]
+          }
+        ],
+        "LaunchPads": [ { "X": -440, "Y": 330 }, { "X": -440, "Y": 425 }, { "X": -440, "Y": 520 } ],
+        "Ways": [
+          { "Kind": "Taxiway", "FromX": -500, "FromY": 255, "ToX": 400, "ToY": 255, "Width": 20 },
+          { "Kind": "Service", "FromX": -500, "FromY": 595, "ToX": 250, "ToY": 595, "Width": 20 }
+        ]
+      },
+      "Compact": {
+        "Name": "compact",
+        "GrowthDepth": 200,
+        "Runway": { "X": 0, "Y": 15, "StartLength": 600, "StartWidth": 30, "MaxLength": 600, "MaxWidth": 30, "ApproachLength": 300, "ApproachFarWidth": 90, "SlopeLimit": 0.03 },
+        "Members": [
+          {
+            "Role": "spaceport", "TemplateIds": [ "spaceport", "planetary-spaceport-crate" ], "Kind": "spaceport",
+            "Envelopes": [ { "X": -100, "Y": 200, "Length": 400, "Width": 320 } ],
+            "MaxLengthM": 400, "MaxWidthM": 320, "SlopeLimit": 0.18, "Adjoins": [ "runway" ]
+          },
+          {
+            "Role": "airfield", "TemplateIds": [ "airfield" ], "Kind": "airfield",
+            "Envelopes": [ { "X": 210, "Y": 130, "Length": 200, "Width": 180 } ],
+            "MaxLengthM": 200, "MaxWidthM": 180, "SlopeLimit": 0.18, "Adjoins": [ "runway" ]
+          },
+          {
+            "Role": "shipyard", "TemplateIds": [ "shipyard" ], "Kind": "shipyard",
+            "Envelopes": [ { "X": -100, "Y": 435, "Length": 370, "Width": 130 } ],
+            "MaxLengthM": 370, "MaxWidthM": 130, "SlopeLimit": 0.18, "Adjoins": [ "spaceport" ]
+          }
+        ],
+        "LaunchPads": [ { "X": -250, "Y": 200 } ],
+        "Ways": [ { "Kind": "Service", "FromX": -300, "FromY": 365, "ToX": 100, "ToY": 365, "Width": 10 } ]
+      }
+    }
+  }
+]
