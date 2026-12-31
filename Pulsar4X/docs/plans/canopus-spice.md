@@ -2,8 +2,9 @@
 
 Status: plan 2026-12-07; slice 1 built 2026-12-07 with placeholder numbers (tests: `CanopusSpiceTests`). Slice 3 (UI)
 built 2026-12-09 (tests: `CanopusSpiceUiTests`). Slice 2 partly built 2026-12-19: Warp Tech Start (and so Early Tech, the
-Quickstart) includes the pack, with the small-galaxy guard (tests: `QuickstartCanopusThrumbroodTests`); events, worm damage,
-NPCs and market rows are still open. A curiosity, not a game-changer.
+Quickstart) includes the pack, with the small-galaxy guard (tests: `QuickstartCanopusThrumbroodTests`). Slice 4 (ground-unit
+harvester and sandworms, agreed 30 Dec 2026) partly built 2026-12-31: the "spice found" event and a market-row test; the
+ground units, the worm-attack event and NPCs are still open. A curiosity, not a game-changer.
 
 Jon's design (5 Dec 2026): a Canopus blueprint system with Arrakis. Spice is a deposit only Arrakis has, hidden until the
 planet is geo-surveyed. The survey unlocks a "Spice Harvesting" tech that is off the tech tree until then. A spice
@@ -91,6 +92,45 @@ Spice is a tradeable luxury that populations consume for a small satisfaction bo
      The satisfaction tooltip already showed the engine's "Spice" breakdown line.
    - Api: `ColonyNeedsView` gains `SpiceKnown`, `SpicePerDay`, `SpiceStock`, `SpiceDaysOfStock`, `SpiceMet`,
      `SpiceBonus`, `WormsHere`, `WormChancePerDay`, `WormOutputLoss`, `WormHarvestFactorToday` (read-only, additive).
+
+4. **Ground-unit harvester and sandworms (agreed with Jon 30 Dec 2026).** Built 2026-12-31: the "spice found" event
+   (`EventType.SpiceFound`, published once by `Spice.RevealTech` when it unlocks the tech; Surveys topic in the game
+   log; test `CanopusSpiceTests.FindingSpice_LogsOneSpiceFoundEvent_ForTheFaction`) and a market test (spice is
+   offered and lists as a normal row once unlocked; no market code was needed;
+   `ApiMarketViewTests.Spice_IsAddableOnceUnlocked_AndListsAsAMarketRow`). **Not built yet** (no time left on that run):
+   1. *Harvester as a ground unit.* A `spice-harvester` ground design (a vehicle built from stock truck parts) and
+      group in basemod `groundCombat.json`, raised at a colony on Arrakis like any army (`GroundArmies.Raise`). Daily,
+      an army on Arrakis that is out of battle and has harvester members works the spice deposit: members that are
+      not lost x a rate setting x the deposit's accessibility, taken from the deposit and put in the home colony's
+      stock (`ArmyDB.HomeColonyId`). It replaces the fixed `spice-harvester` facility and the daily output-loss roll.
+   2. *Sandworms.* Drawn by harvesting: the seeded daily roll (`Spice.WormsStrike`, kept) is tried only on a day an
+      army harvested. A strike hits an army that harvested that day, never a colony.
+   3. *Escorts.* Other groups in the same army (or an army standing with it) guard the harvesters: with escorts the
+      worm is driven off at the cost of an escort member; without, a harvester is lost.
+   4. *Worm-attack event.* A new appended `EventType` beside `SpiceFound`, Combat topic, naming the army, what it lost
+      and whether escorts drove the worm off.
+   Clean-up when it is built (the old fixed harvester and its remnants): the `spice-harvester` template
+   (`installations.json`) and its id in `tech-spice-harvesting`'s unlocks; `Spice.HarvesterTemplateId` /
+   `CoreIds.SpiceHarvester`; `Spice.WormFactor` and its use in `MineResourcesProcessor` (spice hazard line);
+   `GameSettings.SpiceWormOutputLoss`; `ColonyNeedsView.WormOutputLoss` / `WormHarvestFactorToday` and the colony
+   "Worms" row in `ColonyWorkforceDisplay`; tests `SpiceHarvester_GathersOnlySpice`,
+   `AWormStrike_CutsThatDaysSpiceHarvest_AndNothingElse`, and the designer and harvester checks in
+   `CanopusSpiceUiTests`. Saves that already have a built facility need it marked obsolete on load, as the Regolith
+   Mine was.
+   Questions for Jon before that run (defaults in brackets):
+   a. Sandworms as real ground units (a hazard faction's army that fights a clash in the battle engine), or a
+      simple loss roll on the army? [simple roll first; a worm army later if the roll feels flat]
+   b. Who can raise a harvester? [only a faction that has researched Spice Harvesting, and only at a colony on a body
+      with spice; there is no per-design tech gate for ground designs today, so this needs a small raising check]
+   c. Harvest rate per crawler? [1,000 kg/day, the old facility's default output]
+   d. Does a worm strike also hurt an escort's army in a nearby, separate army? [no: only the army that harvested]
+   e. Retire the fixed facility in old saves (obsolete on load), or leave built ones working? [obsolete on load]
+
+Overlaps found on 2026-12-31 (not duplicates, but spice code in more than one place): the luxury-goods origin tag
+`"<body> Spice Delicacies"` (`Blends.cs`, `BlendMath.SpiceTag` / `SpiceOriginBonus`) is a second spice feature,
+keyed on spice cargo plus a spice deposit, separate from the harvester; `GoodSources` and `Sifting` both exclude spice
+by id so no sifter or ordinary miner is offered as a source of it; `WarehouseAdmin` reserves a colony's daily spice
+use. The ground-unit harvester should add itself as a spice source in `GoodSources` when built.
 
 ## Open questions for Jon
 
