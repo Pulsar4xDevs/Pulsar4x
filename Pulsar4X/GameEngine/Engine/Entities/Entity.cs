@@ -151,6 +151,7 @@ public class Entity : IDataBlobContainer, IEquatable<Entity>
             atbkvp.Value.OnComponentInstallation(this, componentInstance);
         }
 
+        Pulsar4X.Colonies.Layout.ColonyLayouts.Installed(this, componentInstance);
         ReCalcProcessor.ReCalcAbilities(this);
     }
 
@@ -189,6 +190,7 @@ public class Entity : IDataBlobContainer, IEquatable<Entity>
         }
 
         instancesDB.RemoveComponentInstance(instance);
+        Pulsar4X.Colonies.Layout.ColonyLayouts.Removed(this, instance);
 
         // Re-sum what depends on the installations (infrastructure, the power grid, max population).
         ReCalcProcessor.ReCalcAbilities(this);

@@ -364,7 +364,7 @@ namespace Pulsar4X.Colonies.Layout
                         for (int k = 0; k <= n; k++)
                         {
                             int cell = _terrain.CellAt(a + (b - a) * (k / (double)n));
-                            if (cell >= 0 && !_closed[cell])
+                            if (cell >= 0)
                                 _onRoad[cell] = true;
                         }
                     }
@@ -390,8 +390,9 @@ namespace Pulsar4X.Colonies.Layout
                 int goal = to is { } g ? _terrain.CellAt(g) : -1;
                 if (start < 0 || to != null && goal < 0)
                     return null;
-                // The ends of a regional road are at the map's edge and may be inside closed ground; they are opened.
-                bool Open(int cell) => !_closed[cell] || cell == start || cell == goal;
+                // The ends of a regional road are at the map's edge and may be inside closed ground; they are opened. A branch may end on a
+                // road cell that is closed (one shared with a small lot): the search stops there, so it never goes on through it.
+                bool Open(int cell) => !_closed[cell] || cell == start || cell == goal || to == null && _onRoad[cell];
                 if (!Open(start))
                     return null;
                 var cost = new Dictionary<int, double> { [start] = 0 };

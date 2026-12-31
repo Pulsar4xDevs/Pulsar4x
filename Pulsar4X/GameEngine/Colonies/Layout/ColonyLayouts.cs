@@ -1,0 +1,117 @@
+using System;
+using System.Linq;
+using Pulsar4X.Components;
+using Pulsar4X.Datablobs;
+using Pulsar4X.Engine;
+
+namespace Pulsar4X.Colonies.Layout
+{
+    /// <summary>
+    /// Keeps a surface colony's saved layout (<see cref="ColonyLayoutDB"/>) in step with its installations, inside the simulation. The layout is
+    /// attached by <see cref="Ensure"/>: the terrain, then the founding complexes reserved before any facility, then the regional roads taken in
+    /// and routed round them, then a plot for every installed copy in the order they were installed. From then on each installation gets its own
+    /// plot when it is added (<see cref="Installed"/>) and frees it when removed (<see cref="Removed"/>). Orbital stations have no surface layout.
+    /// </summary>
+    public static class ColonyLayouts
+    {
+        [ThreadStatic] static int _held;
+
+        /// <summary>
+        /// While held, adding and removing installations leaves the layout alone: for a swap that passes a plot from one instance to another
+        /// itself (<see cref="ColonyComplexes.Upgrade"/>).
+        /// </summary>
+        public static IDisposable Hold()
+        {
+            _held++;
+            return new Release();
+        }
+
+        sealed class Release : IDisposable
+        {
+            bool _done;
+
+            public void Dispose()
+            {
+                if (_done)
+                    return;
+                _done = true;
+                _held--;
+            }
+        }
+
+        /// <summary>The colony's saved layout, attached and filled the first time it is asked for. Null for an orbital station or a non-colony.</summary>
+        public static ColonyLayoutDB? Ensure(Entity colony)
+        {
+            if (colony.TryGetDataBlob<ColonyLayoutDB>(out var existing))
+                return existing;
+            if (!colony.HasDataBlob<ColonyInfoDB>())
+                return null;
+            var terrain = ColonyTerrain.For(colony);
+            if (terrain == null)
+                return null;
+            var layout = new ColonyLayoutDB(terrain);
+            if (colony.Manager?.Game?.StartingGameData is { } data)
+                ColonyComplexes.ReserveAtFounding(layout, data);
+            ColonyPlacement.RerouteRegionalRoads(layout);
+            colony.SetDataBlob(layout);
+            if (colony.TryGetDataBlob<ComponentInstancesDB>(out var instances))
+                foreach (var (_, list) in instances.ComponentsByDesign)
+                    foreach (var instance in list.ToList())
+                        Place(colony, layout, instance, true, out _);
+            return layout;
+        }
+
+        /// <summary>An installation was added to a colony with a saved layout: its plot, as a built one.</summary>
+        public static void Installed(Entity colony, ComponentInstance instance)
+        {
+            if (_held > 0 || !colony.TryGetDataBlob<ColonyLayoutDB>(out var layout))
+                return;
+            Place(colony, layout, instance, true, out _);
+        }
+
+        /// <summary>An installation was removed: its plot is freed, kept for a later facility that fits.</summary>
+        public static void Removed(Entity colony, ComponentInstance instance)
+        {
+            if (_held > 0 || !colony.TryGetDataBlob<ColonyLayoutDB>(out var layout))
+                return;
+            ColonyComplexes.Remove(layout, instance.UniqueID);
+            ColonyPlacement.Free(layout, instance.UniqueID);
+        }
+
+        /// <summary>
+        /// The plot of one installation: the one it already holds (now built, if it was queued), else a member envelope of its complex, else a
+        /// standalone lot by the terrain. Null, with the reason, when there is no room.
+        /// </summary>
+        public static ColonyPlot? Place(Entity colony, ColonyLayoutDB layout, ComponentInstance instance, bool built, out string? reason)
+        {
+            reason = null;
+            var held = layout.Plots.FirstOrDefault(p => p.InstallationId == instance.UniqueID);
+            if (held != null)
+            {
+                if (built && held.Status != PlotStatus.Built)
+                {
+                    held.Status = PlotStatus.Built;
+                    layout.LayoutRevision++;
+                }
+                return held;
+            }
+            var data = colony.Manager?.Game?.StartingGameData;
+            var design = instance.Design;
+            var shape = FacilityFootprints.ShapeOf(design, data);
+            var footprint = FacilityFootprints.Of(design, data);
+            string kind = FacilityFootprints.KindOf(design, shape);
+            ColonyPlot? plot = null;
+            if (data != null)
+            {
+                int complexes = layout.Complexes.Count;
+                plot = ColonyComplexes.Claim(layout, data, instance.UniqueID, design.UniqueID, design.TemplateID ?? "", kind, footprint, built, out reason);
+                if (layout.Complexes.Count != complexes)
+                    ColonyPlacement.RerouteRegionalRoads(layout);
+                if (plot != null || reason != null)
+                    return plot;
+            }
+            long seed = (colony.Manager?.Game?.Settings?.MasterSeed ?? 0) * 1_000_003L + colony.Id;
+            return ColonyPlacement.PlaceStandalone(layout, instance.UniqueID, design.UniqueID, kind, footprint, built, seed, out reason);
+        }
+    }
+}
