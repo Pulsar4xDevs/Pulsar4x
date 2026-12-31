@@ -143,6 +143,9 @@ public sealed class InProcessAdapter : IGameClient
     public ShipMapModel? GetShipModel(int shipId)
         => IsConnected ? _server.GetShipModel(Session, shipId) : null;
 
+    public ShipMapModel? GetDesignModel(string designId)
+        => IsConnected ? _server.GetDesignModel(Session, designId) : null;
+
     public Task SetSystemFocusAsync(string? systemId, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();

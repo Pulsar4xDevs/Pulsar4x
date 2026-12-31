@@ -441,6 +441,15 @@ namespace Pulsar4X.Engine.Api
             return Pulsar4X.Damage.ShipMapModels.Of(info.Design, _game.StartingGameData);
         }
 
+        public ShipMapModel? GetDesignModel(PlayerSession session, string designId)
+        {
+            if (!_game.Factions.TryGetValue(session.FactionId, out var faction)
+                || !faction.TryGetDataBlob<FactionInfoDB>(out var info) || !info.ShipDesigns.TryGetValue(designId, out var design))
+                return null;
+            design.GetOrCreateLayout(_game.StartingGameData);
+            return Pulsar4X.Damage.ShipMapModels.Of(design, _game.StartingGameData);
+        }
+
         public TransferWindowTable PreviewTransferWindows(PlayerSession session, string systemId, int? originBodyId = null)
         {
             int asked = originBodyId ?? -1;
