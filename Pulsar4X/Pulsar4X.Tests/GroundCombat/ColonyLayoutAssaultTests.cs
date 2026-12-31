@@ -99,6 +99,10 @@ public class ColonyLayoutAssaultTests
                 if (lot.Kind is "admin" or "habitat")
                     Assert.That(room.Objective, Is.True, $"{of}: {lot.Design.Name}");
             }
+            // The roads and bridges are the layout's own, in the rooms' frame.
+            Assert.That(map.Roads, Is.Not.Empty, of);
+            Assert.That(map.Roads, Is.EqualTo(layout.RoadsOrEmpty.Select(r => new InteriorRoad(r.RectM.MinX, r.RectM.MinY, r.RectM.MaxX, r.RectM.MaxY, r.Bridge))), of);
+            Assert.That(map.River, Is.Null, of);
             Assert.That(JsonConvert.SerializeObject(InteriorMaps.OfColony(colony, Vacuum)), Is.EqualTo(JsonConvert.SerializeObject(map)), "the same every time");
         }
     }
@@ -214,6 +218,8 @@ public class ColonyLayoutAssaultTests
             var view = screen.Client.GetGroundInterior(loaded.Id);
             Assert.That((view.Reason, view.IsShip, view.Hull, view.Now != null), Is.EqualTo(("", false, (InteriorHullView?)null, true)));
             Assert.That(view.Rooms.All(r => r.LengthM > 0 && r.WidthM > 0), Is.True);
+            // The siege view has the roads and bridges of the colony layout, as the Layout tab has them.
+            Assert.That(view.Roads, Is.EqualTo(ColonyLayoutViews.Of(Layout(loaded)).Roads), "the siege view has the layout's roads");
             var window = GroundSiegeWindow.GetInstance();
             window.Open(loaded.Id);
             screen.Frame(3);

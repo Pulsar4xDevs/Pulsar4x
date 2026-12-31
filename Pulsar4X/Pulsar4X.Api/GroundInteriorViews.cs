@@ -133,6 +133,15 @@ public sealed record GroundInteriorView(int ColonyId, string ColonyName, string 
     /// <summary>The building as it is now, repairs and all (null for a ship), with the owner's groups gone back to their armies; null while the fight lasts, when the colony has other facilities since, and for one who has no part in the colony now.</summary>
     public InteriorFrame? Now { get; init; }
 
+    /// <summary>
+    /// A colony's roads and bridges from its colony layout, in the frame of <see cref="InteriorRoomView.XM"/>/<see cref="InteriorRoomView.YM"/>; the same
+    /// <see cref="ColonyRoadView"/> pieces the colony window's Layout tab draws. Empty for a ship.
+    /// </summary>
+    public IReadOnlyList<ColonyRoadView> Roads { get; init; } = Array.Empty<ColonyRoadView>();
+
+    /// <summary>The river through the colony from its colony layout, or null.</summary>
+    public ColonyRoadView? River { get; init; }
+
     /// <summary>What each group did, the attackers' and then the defenders', as far as it has been fought; empty when no fight is known.</summary>
     public IReadOnlyList<GroundSideReport> Report { get; init; } = Array.Empty<GroundSideReport>();
 

@@ -156,6 +156,8 @@ internal sealed class GroundInteriorProjector
             fight == null ? new List<InteriorLogLine>() : Log(db!, groups, places), "")
         {
             Now = now == null ? null : Frame(now, Array.Empty<InteriorGroup>()), IsShip = siege.IsShip, Hull = design?.Hull,
+            Roads = map.Roads.Select(r => new ColonyRoadView(r.MinX, r.MinY, r.MaxX, r.MaxY, r.Bridge)).ToList(),
+            River = map.River is { } river ? new ColonyRoadView(river.MinX, river.MinY, river.MaxX, river.MaxY, false) : null,
             Report = fight == null ? Array.Empty<GroundSideReport>() : AfterActionReport.OfInterior(db!, siege.SideNames, groups.ToDictionary(g => g.Id), _game.StartingGameData),
         };
     }
