@@ -21,6 +21,15 @@ namespace Pulsar4X.Engine.Auth
             return authorizedPlayer == game.SpaceMaster || CheckAuthorization(authorizedPlayer, entity);
         }
 
+        /// <summary>
+        /// True only for the space master's token. SM commands (spawning and editing ships) check this, not
+        /// <see cref="IsAuthorized"/>, because a player's own entities pass that one.
+        /// </summary>
+        public static bool IsSpaceMaster(Game game, AuthenticationToken? authToken)
+        {
+            return game != null && authToken != null && game.SpaceMaster.IsTokenValid(authToken);
+        }
+
         private static bool CheckAuthorization(Player authorizedPlayer, Entity entity)
         {
             // Get the datablob mask to avoid unnecessary validation checks on method calls.
