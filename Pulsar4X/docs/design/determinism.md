@@ -136,7 +136,7 @@ The dead-end share is close to the share of stars whose target is 1 (0.7^5 ≈ 1
 
 ### Not wired yet
 
-- No galaxy map draws the cosmetic positions or the shape.
+- The Galaxy Browser's Map tab (2026-12-31, **not played**) draws the faction's known systems at their cosmetic positions (`SystemSnapshot.GalaxyX/Y`, copied onto `SystemSummary`). An anchored system has no position of its own and sits at the mean of its procedural neighbours. The SM view is still a list.
 - NPC factions only start in the scenario's systems. Additional starting systems (a second player, an NPC elsewhere) would be more starting anchors, and nothing creates them yet.
 
 ### Still open
