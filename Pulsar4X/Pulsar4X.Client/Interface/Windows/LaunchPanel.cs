@@ -251,6 +251,10 @@ namespace Pulsar4X.Client
                     ImGui.SetCursorPosY(ImGui.GetCursorPosY() - 6);
                     Kit.Wrapped(stuck ? hull.Reason : "Goes on the next free pad.", colour, Kit.SmallPx);
                     ImGui.EndGroup();
+                    ImGui.SameLine(0, 10);
+                    if (Kit.IconButton($"replay-{hull.DesignId}-{hull.Name}", Kit.Glyph.Play, "Replay the build: watch it assembled at the colony, quickly."))
+                        Rendering.ShipBuildReplay.Start(place.Entity.Id, hull.DesignId,
+                            System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency);
                 }
             }
             Kit.EndCard();

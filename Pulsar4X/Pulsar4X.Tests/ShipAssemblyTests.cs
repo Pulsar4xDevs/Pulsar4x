@@ -177,6 +177,17 @@ public class ShipAssemblyTests
         }
     }
 
+    [Test]
+    public void Replay_RunsTheBuildOnceQuickly_ThenStops()
+    {
+        ShipBuildReplay.Start(7, "freighter", 100);
+        Assert.That(ShipBuildReplay.Progress(100), Is.EqualTo(0));
+        Assert.That(ShipBuildReplay.Progress(100 + ShipBuildReplay.Seconds / 2), Is.EqualTo(0.5).Within(1e-9));
+        Assert.That(ShipBuildReplay.Playing!.ColonyId, Is.EqualTo(7));
+        Assert.That(ShipBuildReplay.Progress(100 + ShipBuildReplay.Seconds + 0.1), Is.Null);
+        Assert.That(ShipBuildReplay.Playing, Is.Null);
+    }
+
     static Mesh3D Original(Mesh3D m, Func<int, bool> keep)
     {
         var tris = Enumerable.Range(0, m.TriangleCount).Where(keep).ToList();
