@@ -1,6 +1,6 @@
 # Colony layouts, round 3: terrain and reserved facility complexes
 
-Plan for burn item 64, based on DevBranch `c848a90ef`. Status: proposal, no code changed. All new sizes and limits below are defaults.
+Plan for burn item 64, based on DevBranch `c848a90ef`. Status: built; where the text below differs from Decisions 7-11 at the end, those are what was built (packed further complexes and lazily made layouts were removed in round 5). What is left is in `docs/agent-notes.md` under "Colony layout round 5".
 
 ## Agreed direction
 
