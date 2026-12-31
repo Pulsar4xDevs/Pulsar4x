@@ -213,7 +213,7 @@ public class HullMouldingTests
         Assert.That(HullPokeThrough.Outside(lozenge, corner), Is.GreaterThan(HullPokeThrough.Outside(oval, corner)));
 
         // The wrap grows each shape round a box as wide as the hull: hardly at all in a box, much in an oval.
-        var block = new ZoneSolid3D(SolidForm.Column, new Vec3d(0, 0, 0), new Vec3d(1, 0, 0), 4, 3.6, 3.6, 51.84);
+        var block = new ZoneSolid3D(SolidForm.Cuboid, new Vec3d(0, 0, 0), new Vec3d(1, 0, 0), 4, 3.6, 3.6, 51.84);
         foreach (var hull in new[] { oval, round, box, lozenge })
         {
             var wrapped = ShipSceneBuilder.Wrap(hull, new[] { block }, 0.1);

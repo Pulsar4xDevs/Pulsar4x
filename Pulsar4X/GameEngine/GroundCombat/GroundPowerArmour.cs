@@ -141,7 +141,7 @@ public static class GroundPowerArmour
         // The back of the pilot is where the body is deepest, and the pack is between that and the shell.
         double deepest = inShell.Stations.Max(s => s.HalfHeightM), top = inShell.Stations.Last(s => s.HalfHeightM == deepest).XM, back = deepest - RoundM(parts);
         if (parts.FirstOrDefault(p => p.Kind == GroundComponentKind.PowerPack) is { } pack)
-            machines.Add(new Machine(PackSlot, pack, 1, SolidForm.Column, new Vec3d(top - pack.SizeM[0] / 2, 0, pack.SizeM[2] / 2 - back), new Vec3d(pack.SizeM[0], pack.SizeM[1], pack.SizeM[2])));
+            machines.Add(new Machine(PackSlot, pack, 1, SolidForm.Cuboid, new Vec3d(top - pack.SizeM[0] / 2, 0, pack.SizeM[2] / 2 - back), new Vec3d(pack.SizeM[0], pack.SizeM[1], pack.SizeM[2])));
         if (parts.FirstOrDefault(p => p.Kind == GroundComponentKind.Actuators) is { } servos)
         {
             const double thick = 0.055;

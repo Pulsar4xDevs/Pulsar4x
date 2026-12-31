@@ -47,7 +47,7 @@ namespace Pulsar4X.Damage
                 near.Add(new ShipMapModels.Part(new[] { new ReplaySolid3D(solid with { ZoneId = zone }, 0, 1, null, false) }, CategoryOf(kind), kind));
             }
             void Box(ExternalPartKind kind, double x, double y, double z, double lx, double ly, double lz)
-                => Add(SolidForm.Column, kind, new Vec3d(x, y, z), Vec3d.Fore, lx, ly, lz);
+                => Add(SolidForm.Cuboid, kind, new Vec3d(x, y, z), Vec3d.Fore, lx, ly, lz);
 
             var port = new Vec3d(0, 1, 0);
             var up = new Vec3d(0, 0, 1);
@@ -176,15 +176,15 @@ namespace Pulsar4X.Damage
                 double from = 0.9 * hubR, middle = (from + to) / 2;
                 foreach (int x in new[] { 1, -1 })
                     foreach (int across in new[] { 1, -1 })
-                        Add(SolidForm.Column, ExternalPartKind.Truss, At(middle, x * armW / 2, across * armW / 2), axis, to - from, bar, bar);
+                        Add(SolidForm.Cuboid, ExternalPartKind.Truss, At(middle, x * armW / 2, across * armW / 2), axis, to - from, bar, bar);
                 int frames = Math.Clamp((int)((to - from) / (1.6 * armW)), 1, 16);
                 for (int i = 1; i <= frames; i++)
                 {
                     double along = from + (to - from) * i / frames;
                     foreach (int end in new[] { 1, -1 })
                     {
-                        Add(SolidForm.Column, ExternalPartKind.Truss, At(along, 0, end * armW / 2), Vec3d.Fore, armW, bar, bar);
-                        Add(SolidForm.Column, ExternalPartKind.Truss, At(along, end * armW / 2, 0), level ? up : port, armW, bar, bar);
+                        Add(SolidForm.Cuboid, ExternalPartKind.Truss, At(along, 0, end * armW / 2), Vec3d.Fore, armW, bar, bar);
+                        Add(SolidForm.Cuboid, ExternalPartKind.Truss, At(along, end * armW / 2, 0), level ? up : port, armW, bar, bar);
                     }
                 }
             }

@@ -108,7 +108,7 @@ public readonly record struct HullPose(Vec3d Position, Vec3d Fore, Vec3d Up)
                 HollowWidthM = solid.WidthM > 0 ? solid.HollowWidthM * solid.HeightM / solid.WidthM : 0,
                 Section = Turned(solid.Section),
             };
-        if (solid.Form is not (SolidForm.Column or SolidForm.Cylinder))
+        if (solid.Form is not (SolidForm.Cuboid or SolidForm.Cylinder))
             return moved;
         double hw = solid.WidthM / 2, hh = solid.HeightM / 2;
         var outline = Turned(solid.Section ?? (solid.Form == SolidForm.Cylinder || solid.Elliptic

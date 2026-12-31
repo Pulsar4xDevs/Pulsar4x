@@ -509,7 +509,7 @@ namespace Pulsar4X.Client
                         break;
                     }
                     default:
-                        // A Column or a Cylinder along the part's length both show as a rectangle from the side.
+                        // A Cuboid or a Cylinder along the part's length both show as a rectangle from the side.
                         draw.AddRectFilled(min, max, fill);
                         draw.AddRect(min, max, edge);
                         if (side.Form == ZoneForm.Cylinder)
@@ -802,7 +802,7 @@ namespace Pulsar4X.Client
                 _dirty = true;
             }
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("How the zones stand up in the damage scene's 3D, unless a zone names its own. Default: Column, a Cylinder for a thruster.");
+                ImGui.SetTooltip("How the zones stand up in the damage scene's 3D, unless a zone names its own. Default: Cuboid, a Cylinder for a thruster.");
             var exposure = spec.Placement.Exposure;
             if (EnumCombo("Placement.Exposure", ref exposure))
             {

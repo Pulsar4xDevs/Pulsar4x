@@ -98,11 +98,11 @@ public sealed class SolarArrayModel
         {
             // Round a hull section there is no hub: its works are in the foot of the first panel.
             CollarM > 0
-                ? Panel(AnglesDeg[0]).Apply(new ZoneSolid3D(SolidForm.Column, new Vec3d(0, (CollarM + FootM) / 2, 0), Vec3d.Fore, HubLengthM, FootM, FootWidthM, (1 - PanelShare) * _volumeM3) { ZoneId = ShipPartFigures.SolarHub })
+                ? Panel(AnglesDeg[0]).Apply(new ZoneSolid3D(SolidForm.Cuboid, new Vec3d(0, (CollarM + FootM) / 2, 0), Vec3d.Fore, HubLengthM, FootM, FootWidthM, (1 - PanelShare) * _volumeM3) { ZoneId = ShipPartFigures.SolarHub })
                 : new ZoneSolid3D(SolidForm.Cylinder, HubM, Vec3d.Fore, HubLengthM, HubDiameterM, HubDiameterM, (1 - PanelShare) * _volumeM3) { ZoneId = ShipPartFigures.SolarHub },
         };
         foreach (double deg in AnglesDeg)
-            solids.Add(Panel(deg).Apply(new ZoneSolid3D(SolidForm.Column, new Vec3d(0, HubDiameterM / 2 + Array.PanelLengthM / 2, 0), Vec3d.Fore,
+            solids.Add(Panel(deg).Apply(new ZoneSolid3D(SolidForm.Cuboid, new Vec3d(0, HubDiameterM / 2 + Array.PanelLengthM / 2, 0), Vec3d.Fore,
                 Array.PanelWidthM, Array.PanelLengthM, PanelThicknessM, PanelShare * _volumeM3 / Array.Panels) { ZoneId = ShipPartFigures.SolarCells }));
         return solids;
     }
@@ -130,10 +130,10 @@ public sealed class SolarArrayModel
         foreach (double deg in AnglesDeg)
         {
             var pose = Panel(deg);
-            Add(ShipPartFigures.SolarBoom, pose, SolidForm.Column, new Vec3d(0, HubDiameterM / 2 + length / 2 - 0.05 * FootWidthM, 0), Vec3d.Fore, boom, length + 0.1 * FootWidthM, 2 * thick);
+            Add(ShipPartFigures.SolarBoom, pose, SolidForm.Cuboid, new Vec3d(0, HubDiameterM / 2 + length / 2 - 0.05 * FootWidthM, 0), Vec3d.Fore, boom, length + 0.1 * FootWidthM, 2 * thick);
             for (int i = 0; i < rows; i++)
                 foreach (int side in new[] { 1, -1 })
-                    Add(ShipPartFigures.SolarCells, pose, SolidForm.Column, new Vec3d(side * (boom / 2 + gap + sheetWidth / 2), HubDiameterM / 2 + root + (i + 0.5) * row, 0), Vec3d.Fore, sheetWidth, Math.Max(0.7 * row, row - gap), thick);
+                    Add(ShipPartFigures.SolarCells, pose, SolidForm.Cuboid, new Vec3d(side * (boom / 2 + gap + sheetWidth / 2), HubDiameterM / 2 + root + (i + 0.5) * row, 0), Vec3d.Fore, sheetWidth, Math.Max(0.7 * row, row - gap), thick);
         }
         return solids;
     }
@@ -158,7 +158,7 @@ public sealed class SolarArrayModel
         {
             Envelope = new ShapeEnvelope { Aspect = size.X / size.Y, Height = size.Z / size.Y },
             Placement = wing?.Placement ?? new ShapePlacement(),
-            Form = ZoneForm.Column,
+            Form = ZoneForm.Cuboid,
             Hardpoints = wing?.Hardpoints ?? new List<ShapeHardpoint>(),
         };
         spec.Zones.Add(new ShapeZone { Id = HubZone, Side = Array.Panels == 1 ? ShapeSide.Starboard : ShapeSide.Center, H = HubDiameterM / size.Y, Form = ZoneForm.Cylinder, Resources = hub });

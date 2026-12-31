@@ -235,7 +235,7 @@ namespace Pulsar4X.Damage
             public float S => Math.Min(W, H);
             /// <summary>Along it, 0 at the aft end to 1 at the fore end.</summary>
             public float At(float share) => Aft + share * L;
-            public bool Round => Solid.Section == null && (Solid.Form != SolidForm.Column || Solid.Elliptic);
+            public bool Round => Solid.Section == null && (Solid.Form != SolidForm.Cuboid || Solid.Elliptic);
 
             public void AddKey(StringBuilder key)
             {

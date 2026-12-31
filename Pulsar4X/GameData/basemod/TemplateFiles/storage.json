@@ -504,7 +504,7 @@
           "ClearArcDeg": 0,
           "SideDoors": true
         },
-        "Form": "Column",
+        "Form": "Cuboid",
         "Zones": [
           {
             "Id": "wall",
@@ -1111,7 +1111,7 @@
           "ClearArcDeg": 0,
           "SpansBeam": true
         },
-        "Form": "Column",
+        "Form": "Cuboid",
         "Zones": [
           {
             "Id": "hangar",
@@ -1387,7 +1387,7 @@
           "ClearArcDeg": 0,
           "SpansBeam": true
         },
-        "Form": "Column",
+        "Form": "Cuboid",
         "Zones": [
           {
             "Id": "bay",
@@ -1493,7 +1493,7 @@
           "ClearArcDeg": 0,
           "SpansBeam": true
         },
-        "Form": "Column",
+        "Form": "Cuboid",
         "Zones": [
           {
             "Id": "truss",

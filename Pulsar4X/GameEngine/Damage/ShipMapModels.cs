@@ -276,7 +276,7 @@ namespace Pulsar4X.Damage
                 if (!kinds.ContainsKey(module.SlotId))
                     continue;
                 foreach (var s in module.Solids)
-                    if (!s.IsContents && s.Solid.Form is SolidForm.Column or SolidForm.Cylinder && !s.Solid.Dish)
+                    if (!s.IsContents && s.Solid.Form is SolidForm.Cuboid or SolidForm.Cylinder && !s.Solid.Dish)
                         bodies.Add((s.Solid, figured ? Core(s.Solid) : s.Solid));
             }
             foreach (var module in model.Modules)
@@ -475,7 +475,7 @@ namespace Pulsar4X.Damage
                 }
                 u /= _halfW;
                 v /= _halfH;
-                return _solid.Form == SolidForm.Column && !_solid.Elliptic ? Math.Abs(u) < 1 && Math.Abs(v) < 1 : u * u + v * v < 0.97;
+                return _solid.Form == SolidForm.Cuboid && !_solid.Elliptic ? Math.Abs(u) < 1 && Math.Abs(v) < 1 : u * u + v * v < 0.97;
             }
         }
 

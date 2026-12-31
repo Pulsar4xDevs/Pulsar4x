@@ -30,7 +30,7 @@
           "Faces": "Fore, Port, Starboard",
           "ClearArcDeg": 270
         },
-        "Form": "Column",
+        "Form": "Cuboid",
         "Zones": [
           {
             "Id": "magazine",
@@ -272,7 +272,7 @@
           "Faces": "Fore, Port, Starboard",
           "ClearArcDeg": 270
         },
-        "Form": "Column",
+        "Form": "Cuboid",
         "Zones": [
           {
             "Id": "magazine",

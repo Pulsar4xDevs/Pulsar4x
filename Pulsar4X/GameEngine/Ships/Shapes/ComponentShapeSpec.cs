@@ -19,7 +19,7 @@ namespace Pulsar4X.Ships.Shapes
         public List<ShapeHardpoint> Hardpoints { get; set; } = new();
 
         /// <summary>
-        /// The 3D form of every zone that does not name its own (<see cref="ShapeZone.Form"/>). Null: Column, except for a
+        /// The 3D form of every zone that does not name its own (<see cref="ShapeZone.Form"/>). Null: Cuboid, except for a
         /// thruster (Cylinder); a Bell zone is always a Bell unless it names another form. See <see cref="ComponentShapes.FormOf"/>.
         /// </summary>
         public ZoneForm? Form { get; set; }
@@ -67,7 +67,7 @@ namespace Pulsar4X.Ships.Shapes
         public double Aspect { get; set; } = 1.0;
 
         /// <summary>
-        /// Height (Z, out of the plan) over width of the part's <see cref="ZoneForm.Column"/> zones: the part's own proportions in 3D,
+        /// Height (Z, out of the plan) over width of the part's <see cref="ZoneForm.Cuboid"/> zones: the part's own proportions in 3D,
         /// with <see cref="Aspect"/>. Null: 1 (as tall as wide). Round forms (Cylinder, Sphere, Bell) are always as tall as they are
         /// wide. The part is sized from its design volume with these proportions (<see cref="Pulsar4X.Damage.ZoneSolids.OwnSize"/>),
         /// and the ship's layout fits round it: it is never squashed or stretched to fit the ship.
@@ -159,13 +159,13 @@ namespace Pulsar4X.Ships.Shapes
 
     /// <summary>
     /// How a ship component's zone stands up in 3D (the damage scene's solids, <c>ZoneSolids</c>): the part's own shape type. A box is
-    /// a Column (with the envelope's Aspect and Height), a cylinder a Cylinder, a capsule a Cylinder with Domed ends, a ball a Round
+    /// a Cuboid (with the envelope's Aspect and Height), a cylinder a Cylinder, a capsule a Cylinder with Domed ends, a ball a Round
     /// Sphere; a warp drive's torus is its ring. The part is sized from its design volume in these proportions.
     /// </summary>
     public enum ZoneForm
     {
-        /// <summary>The zone's plan shape stood straight up (a box for a rect or shell, an elliptic prism for a disc or bell).</summary>
-        Column,
+        /// <summary>The zone's plan shape stood straight up (a box for a rect or shell, an elliptic prism for a disc or bell). "Column" before item 47 R2.</summary>
+        Cuboid,
         /// <summary>A cylinder along the component's own length (fore-aft for a part laid out unturned): elliptic section, flat ends.</summary>
         Cylinder,
         /// <summary>An ellipsoid in the zone's box (a spherical tank).</summary>

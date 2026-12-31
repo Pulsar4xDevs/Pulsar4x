@@ -240,7 +240,7 @@ public partial class HullSectionTests
         var node = Section("hull-node");
         var ship = Built(new ShipHullSpec(new[] { Root(0, node), End(1, Short, "aft", 0, point, roll) }), node, Short);
         var pose = ship.Parts[1].Pose;
-        var box = new ZoneSolid3D(SolidForm.Column, new Vec3d(1, 2, 3), Vec3d.Fore, 8, 4, 2, 64);
+        var box = new ZoneSolid3D(SolidForm.Cuboid, new Vec3d(1, 2, 3), Vec3d.Fore, 8, 4, 2, 64);
         var moved = pose.Apply(box);
         var tris = new List<SolidMeshes.SolidTri>();
         SolidMeshes.Tessellate(new ReplaySolid3D(moved, 0, 1, null, false), 0, tris, new());

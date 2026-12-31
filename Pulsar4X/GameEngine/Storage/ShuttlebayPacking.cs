@@ -128,7 +128,7 @@ public sealed record ShuttlebayPack(int Count, ShuttleClass Class, int Rows, int
     /// The bay's shape for this pack (replacing the template's fixed Shape block): its envelope the pack's length over width, its
     /// height the pack's over width; the hangar's shell, the cargo handling at the spare length's aft end, a shuttle per row and column
     /// (seen from above; the decks stack them), and a door zone per column on each side (port and starboard: with one row the shuttles
-    /// can leave either way). Every zone is a Column, so all stand the bay's height (<see cref="SolidVolumeM3"/>).
+    /// can leave either way). Every zone is a Cuboid, so all stand the bay's height (<see cref="SolidVolumeM3"/>).
     /// </summary>
     public ComponentShapeSpec Shape(ComponentShapeSpec template)
     {
@@ -170,7 +170,7 @@ public sealed record ShuttlebayPack(int Count, ShuttleClass Class, int Rows, int
                     H = Rows == 1 ? ShuttleLengthM / width : (ShuttleLengthM + GapM / 2 + DoorDepthShare * width) / width,
                     Resources = shuttle?.Resources ?? new Dictionary<string, double> { ["aluminium"] = 1.0 },
                     Bond = shuttle?.Bond ?? ZoneBond.Loose,
-                    Form = ZoneForm.Column,
+                    Form = ZoneForm.Cuboid,
                 });
         }
         var portDoor = template.Zones.FirstOrDefault(z => BayDoorSpans.IsDoorZone(z.Id));
@@ -200,7 +200,7 @@ public sealed record ShuttlebayPack(int Count, ShuttleClass Class, int Rows, int
             },
             Zones = zones,
             Hardpoints = hardpoints,
-            Form = ZoneForm.Column,
+            Form = ZoneForm.Cuboid,
         };
     }
 
@@ -208,7 +208,7 @@ public sealed record ShuttlebayPack(int Count, ShuttleClass Class, int Rows, int
     public const double DoorDepthShare = 0.03;
 
     /// <summary>
-    /// The volume the bay's solids hold so every zone (all Columns) stands the bay's height: the zones' plan areas (shell rim, handling,
+    /// The volume the bay's solids hold so every zone (all Cuboids) stands the bay's height: the zones' plan areas (shell rim, handling,
     /// shuttles, doors) times <see cref="HeightM"/>. The design's own volume (<see cref="VolumeM3"/>) is unchanged.
     /// </summary>
     public double SolidVolumeM3(ComponentShapeSpec shape)

@@ -24,7 +24,7 @@ namespace Pulsar4X.Damage
 
         /// <summary>
         /// One solid (<see cref="ZoneSolid3D"/>, the part between its span's cuts) as triangles with outward normals, and the rims
-        /// of its two ends as lines. A Column is a box (an elliptic prism when <see cref="ZoneSolid3D.Elliptic"/>), a Cylinder a
+        /// of its two ends as lines. A Cuboid is a box (an elliptic prism when <see cref="ZoneSolid3D.Elliptic"/>), a Cylinder a
         /// prism of <see cref="RingSegments"/> sides (with <see cref="DomeRings"/> rings in each rounded end when domed), a Sphere <see cref="SphereRings"/> rings, a Bell a ring at each profile
         /// station; <paramref name="segments"/> sides round a round section (fewer for the map). A hollow is not drawn: the X-ray sees the outside, and a tank's contents are solids of their own.
         /// </summary>
@@ -52,7 +52,7 @@ namespace Pulsar4X.Damage
                 TessellateBend(centre, axis, V(bend), length, halfW, from, to, contents, tris, rims, segments);
                 return;
             }
-            if (z.Section is { Count: >= 3 } section && z.Form is SolidForm.Column or SolidForm.Cylinder && length > 0)
+            if (z.Section is { Count: >= 3 } section && z.Form is SolidForm.Cuboid or SolidForm.Cylinder && length > 0)
             {
                 TessellateSection(centre, axis, across, up, length, section, from, to, contents, tris, rims);
                 return;
@@ -119,7 +119,7 @@ namespace Pulsar4X.Damage
                 stations.Add((to, 1f));
             }
 
-            bool box = z.Form == SolidForm.Column && !z.Elliptic;
+            bool box = z.Form == SolidForm.Cuboid && !z.Elliptic;
             int n = box ? 4 : segments;
             Vector3 Point(float s, float scale, int k)
             {

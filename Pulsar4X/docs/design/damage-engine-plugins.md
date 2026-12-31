@@ -139,7 +139,7 @@ which Auto uses only when its `MachineFingerprint` (OS, architecture, core count
   Modules tabs (the X-ray is a port of DamageSim3D's `XRayRenderer`, `Pulsar4X.Client.Host/DevTools/XRayRenderer.cs`); without them
   it is unchanged. DamageSim3D fills them; Simple and SandSim leave them null.
 * Zone solids and contents loss (contract 1.6.0, [DamageSim3D full integration](../plans/damagesim3d-full-integration.md) §9): every
-  scene block's `ModuleVolume3D` carries its zone's `ZoneSolid3D` (form Column, Cylinder, Sphere or Bell, sized by the fit rule
+  scene block's `ModuleVolume3D` carries its zone's `ZoneSolid3D` (form Cuboid, Cylinder, Sphere or Bell, sized by the fit rule
   so a component's solids hold its design volume, none taller than the hull's diameter), `ZoneId`, `VolumeM3`, and for a split
   store's blocks their span of the shared solid. An engine may report `DamageResult.ContentsLost` (slot, material key, kg lost);
   Pulsar takes it off ships' stores by the limiting share. SandSim 0.9.0 and DamageSim3D 0.6.0 and later report it (DamageSim3D

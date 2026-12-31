@@ -28,7 +28,7 @@ public class SupportTrussTests
 
         // 8 m long and 2 m wide: four bays; at each of the five bay ends two rungs and two posts, two diagonals a bay.
         int bars = 5 * 2 + 5 * 2 + 4 * 2;
-        Assert.That(truss.Count(s => s.Solid.Form == SolidForm.Column), Is.EqualTo(bars));
+        Assert.That(truss.Count(s => s.Solid.Form == SolidForm.Cuboid), Is.EqualTo(bars));
         var runs = truss.Where(s => s.Solid.Form == SolidForm.Cylinder).OrderByDescending(s => s.Solid.WidthM).ToList();
         Assert.That(runs, Has.Count.EqualTo(3), "a crew tube and two lines");
         Assert.That(runs[0].Solid.CenterM.Y, Is.EqualTo(0).Within(1e-9), "the tube runs down the middle");

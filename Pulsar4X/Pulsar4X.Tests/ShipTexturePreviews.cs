@@ -443,7 +443,7 @@ public class ShipTexturePreviews
         return new ShipDamage(71, ShipArmorBreaches.Of(outline, Array.Empty<BayDoorSpan>(), hit), health);
     }
 
-    static void Ship(IntPtr r, ShipMapModel model, string name, int x, int y, int w, int h, int? faction, ShipDamage? damage = null, double lengthPx = 0, double focus = 0.5)
+    internal static void Ship(IntPtr r, ShipMapModel model, string name, int x, int y, int w, int h, int? faction, ShipDamage? damage = null, double lengthPx = 0, double focus = 0.5)
     {
         // A ship with no armour has no hull: the size of all its parts together, as if round.
         (double MinX, double Length, double Girth) hull;
@@ -505,7 +505,7 @@ public class ShipTexturePreviews
         Label(r, x + 14, y + 10, name, 1.5f);
     }
 
-    static void Clip(IntPtr r, int x, int y, int w, int h, Action draw)
+    internal static void Clip(IntPtr r, int x, int y, int w, int h, Action draw)
     {
         SDL.SetRenderClipRect(r, new SDL.Rect { X = x, Y = y, W = w, H = h });
         draw();
@@ -563,7 +563,7 @@ public class ShipTexturePreviews
         }
     }
 
-    static void SavePixels(string path, byte[] rgba, int width, int height)
+    internal static void SavePixels(string path, byte[] rgba, int width, int height)
     {
         var handle = GCHandle.Alloc(rgba, GCHandleType.Pinned);
         try
