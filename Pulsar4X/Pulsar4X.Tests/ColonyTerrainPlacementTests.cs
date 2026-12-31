@@ -69,7 +69,7 @@ public class ColonyTerrainPlacementTests
 
     static ColonyPlot Place(ColonyLayoutDB layout, string id, double length = 60, double width = 40, string kind = "factory")
     {
-        var plot = ColonyPlacement.PlaceStandalone(layout, id, kind + "-design", kind, new FacilityFootprint(length, width, 10), true, 1234, out string? reason);
+        var plot = ColonyPlacement.PlaceStandalone(layout, id, kind + "-design", kind, new FacilityFootprint(length, width, 10), true, out string? reason);
         Assert.That(plot, Is.Not.Null, reason);
         return plot!;
     }
@@ -98,24 +98,35 @@ public class ColonyTerrainPlacementTests
     static bool OnBridge(ColonyLayoutRoad road, Vec2 a, Vec2 b)
         => road.Bridges.Any(x => (x.FromM - a).Length < 1e-6 && (x.ToM - b).Length < 1e-6);
 
+    /// <summary>The street or regional road a plot's front runs along: parallel to it and a verge away.</summary>
+    static ColonyLayoutRoad? StreetOf(ColonyLayoutDB layout, ColonyPlot plot)
+    {
+        var door = FacilityPlot.Entrance(plot.Envelope);
+        return layout.Roads.FirstOrDefault(r => r.Points.Zip(r.Points.Skip(1)).Any(s =>
+            Math.Abs(Distance(s.First, s.Second, door) - r.WidthM / 2 - ColonyTown.VergeM) < 0.1
+            && AxisDifference(Math.Atan2(s.Second.Y - s.First.Y, s.Second.X - s.First.X), plot.Envelope.HeadingRad, Math.PI) < 1e-3));
+    }
+
     [Test]
-    public void Lots_FollowTheContours_InSeveralHeadings_AndRoadsCurve()
+    public void EveryPlot_HasItsFrontOnAStreet_AndTheTownIsBlocksOfThem()
     {
         var layout = Grown(40);
-        var terrain = layout.Terrain;
         var lots = layout.Plots.Where(p => p.ComplexId == null).ToList();
-        Assert.That(lots, Has.Count.EqualTo(40), "more copies than the old 36-cell lot, each its own plot");
-
-        int following = lots.Count(p => terrain.ContourHeadingRad(p.Envelope.Centre) is { } c && AxisDifference(p.Envelope.HeadingRad, c, Math.PI / 2) < 16 * Math.PI / 180);
-        Assert.That(following, Is.GreaterThan(lots.Count / 2), "most lots follow the local contour");
-        int headings = lots.Select(p => (int)Math.Round(Mod(p.Envelope.HeadingRad, Math.PI / 2) / (5 * Math.PI / 180))).Distinct().Count();
-        Assert.That(headings, Is.GreaterThanOrEqualTo(4), "several distinct headings");
-
-        var segments = layout.Roads.Where(r => r.Kind == LayoutRoadKind.Local)
-            .SelectMany(r => r.Points.Zip(r.Points.Skip(1), (a, b) => b - a)).Where(d => d.Length > 1).ToList();
-        int axis = segments.Count(d => Math.Abs(d.X) < 1e-6 || Math.Abs(d.Y) < 1e-6);
-        Assert.That(segments, Is.Not.Empty);
-        Assert.That(axis, Is.LessThan(segments.Count / 2), "roads are not mostly axis-aligned");
+        Assert.That(lots, Has.Count.EqualTo(40), "every copy has its own plot");
+        var streets = lots.Select(p => StreetOf(layout, p)).ToList();
+        Assert.That(streets, Has.None.Null, "every plot's entrance is on a street, facing it");
+        Assert.That(streets.GroupBy(s => s!.Id).Max(g => g.Count()), Is.GreaterThanOrEqualTo(6), "plots stand side by side along a street");
+        // Building, yard and forecourt are the size the design gives, however it is placed.
+        var size = FacilityPlot.Of(new FacilityFootprint(60, 40, 10));
+        foreach (var lot in lots)
+        {
+            Assert.That((lot.Envelope.Length, lot.Envelope.Width), Is.EqualTo((size.LengthM, size.WidthM)));
+            Assert.That(lot.Footprint!.Value.Corners().All(lot.Envelope.Contains), "its building stands on its own plot");
+        }
+        // Compact: the plots fill a good part of the ground they are spread over.
+        var middle = new Vec2(lots.Average(p => p.Envelope.Centre.X), lots.Average(p => p.Envelope.Centre.Y));
+        double radius = lots.Select(p => (p.Envelope.Centre - middle).Length).OrderBy(d => d).ElementAt(lots.Count * 9 / 10);
+        Assert.That(lots.Sum(p => p.Envelope.Area) / (Math.PI * radius * radius), Is.GreaterThan(0.2), $"within {radius:0} m");
     }
 
     [Test]
@@ -170,12 +181,11 @@ public class ColonyTerrainPlacementTests
             Assert.That(terrain.WaterAt(bridge.ToM), Is.EqualTo(TerrainWater.None), "a bridge ends on a dry bank");
             Assert.That((bridge.ToM - bridge.FromM).Length, Is.LessThanOrEqualTo(ColonyPlacement.MaxBridgeM + Cell * 2));
         }
-        // Every lot's road reaches the network: its last point lies on another road.
+        // Every street reaches the network: one of its ends lies on another road.
         foreach (var road in layout.Roads.Where(r => r.Kind == LayoutRoadKind.Local))
         {
-            var end = road.Points[^1];
-            bool joins = layout.Roads.Where(o => o != road).Any(o => o.Points.Zip(o.Points.Skip(1)).Any(s => Distance(s.First, s.Second, end) < Cell * 1.5));
-            Assert.That(joins, $"{road.Id} ends at {end}, off the network");
+            bool joins = new[] { road.Points[0], road.Points[^1] }.Any(end => layout.Roads.Where(o => o != road).Any(o => o.Points.Zip(o.Points.Skip(1)).Any(s => Distance(s.First, s.Second, end) < 1)));
+            Assert.That(joins, $"{road.Id} is off the network");
         }
     }
 
@@ -265,20 +275,6 @@ public class ColonyTerrainPlacementTests
     }
 
     [Test]
-    public void OnFlatGround_LotsFaceTheNearestRoad_WithASmallSeededTurn()
-    {
-        var dry = Riverside(flat: true, dry: true);
-        var layout = new ColonyLayoutDB(Riverside(flat: true, dry: true, roads: new List<ColonyRegionalRoad> { AcrossTheMap(dry, 0) }));
-        ColonyPlacement.RerouteRegionalRoads(layout);
-        var lots = Enumerable.Range(0, 8).Select(i => Place(layout, "lot-" + i)).ToList();
-        // The first lot has only the regional road to face, which runs east-west: it lies along it, within the seeded turn (or the other
-        // axis). Later lots may face the branch roads of earlier ones.
-        foreach (var lot in lots.Take(1))
-            Assert.That(AxisDifference(lot.Envelope.HeadingRad, 0, Math.PI / 2), Is.LessThanOrEqualTo(26 * Math.PI / 180), lot.Envelope.ToString());
-        Assert.That(lots.Select(l => Math.Round(l.Envelope.HeadingRad, 3)).Distinct().Count(), Is.GreaterThan(1), "seeded variation");
-    }
-
-    [Test]
     public void ASeabedMine_StandsOnTheSea_WithADryShoreTerminal_AndOtherLotsStayOffTheSea()
     {
         // Sea over the east of the map, from colony x 700; the rest dry and flat.
@@ -312,7 +308,7 @@ public class ColonyTerrainPlacementTests
     {
         var layout = new ColonyLayoutDB(Riverside(flat: true, dry: true));
         string before = Json(layout);
-        var plot = ColonyPlacement.PlaceStandalone(layout, "huge", "d", "mine", new FacilityFootprint(5000, 5000, 10), true, 1, out string? reason);
+        var plot = ColonyPlacement.PlaceStandalone(layout, "huge", "d", "mine", new FacilityFootprint(5000, 5000, 10), true, out string? reason);
         Assert.That(plot, Is.Null);
         Assert.That(reason, Does.Contain("No room"));
         Assert.That(Json(layout), Is.EqualTo(before));

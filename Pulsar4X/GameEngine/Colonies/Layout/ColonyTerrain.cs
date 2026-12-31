@@ -281,7 +281,8 @@ namespace Pulsar4X.Colonies.Layout
                 for (int c = c0; c <= c1; c++)
                 {
                     var corner = ToColony(new Vec2(c * CellM, r * CellM));
-                    if (ColonyGeometry.SquareHitsPolygon(corner.X, corner.Y, CellM, polygon))
+                    // Most have their middle inside: no need to test their edges.
+                    if (ColonyGeometry.Contains(polygon, new Vec2(corner.X + CellM / 2, corner.Y + CellM / 2)) || ColonyGeometry.SquareHitsPolygon(corner.X, corner.Y, CellM, polygon))
                         cells.Add(r * Columns + c);
                 }
             return cells;
@@ -321,9 +322,10 @@ namespace Pulsar4X.Colonies.Layout
             double local = 0;
             foreach (int cell in CellsUnder(corners))
                 local = Math.Max(local, SteepnessAt(cell));
-            // Heights at the corners, along the edges every half cell, and over the inside on a grid of half cells.
+            // Heights at the corners, along the edges and over the inside on a grid of half cells, wider on a very large footprint.
+            double step = Math.Max(CellM / 2, Math.Max(footprint.Length, footprint.Width) / 24);
             double low = double.PositiveInfinity, high = double.NegativeInfinity;
-            int along = Math.Max(1, (int)Math.Ceiling(footprint.Length / (CellM / 2))), across = Math.Max(1, (int)Math.Ceiling(footprint.Width / (CellM / 2)));
+            int along = Math.Max(1, (int)Math.Ceiling(footprint.Length / step)), across = Math.Max(1, (int)Math.Ceiling(footprint.Width / step));
             for (int i = 0; i <= along; i++)
                 for (int j = 0; j <= across; j++)
                 {
@@ -335,12 +337,12 @@ namespace Pulsar4X.Colonies.Layout
         }
 
         /// <summary>
-        /// Earthworks: every cell under <paramref name="pad"/> is set to the pad's mean height, so cut and fill balance, and the pad is recorded
+        /// Earthworks: every dry cell under <paramref name="pad"/> is set to the pad's mean height, so cut and fill balance, and the pad is recorded
         /// in <see cref="Graded"/>. Returns that elevation.
         /// </summary>
         public double Grade(RotatedRect pad)
         {
-            var cells = CellsUnder(pad.Corners());
+            var cells = CellsUnder(pad.Corners()).Where(c => _water[c] == TerrainWater.None).ToList();
             if (cells.Count == 0)
                 return HeightAt(pad.Centre);
             double elevation = cells.Average(c => (double)_height[c]);
@@ -402,7 +404,7 @@ namespace Pulsar4X.Colonies.Layout
         {
             if (Pulsar4X.Ships.Stations.IsStation(colony))
                 return null;
-            if (colony.TryGetDataBlob<ColonyLayoutDB>(out var layout) && !layout.Pending)
+            if (colony.TryGetDataBlob<ColonyLayoutDB>(out var layout))
                 return layout.Terrain;
             if (!colony.TryGetDataBlob<ColonyInfoDB>(out var info))
                 return null;

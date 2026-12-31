@@ -65,19 +65,11 @@ namespace Pulsar4X.Colonies.Layout
         public bool Founding { get; set; }
         /// <summary>The spaceport's launch pads, each with its stored downrange heading (away from the runway).</summary>
         public List<ColonyLaunchPad> LaunchPads { get; set; } = new();
-        /// <summary>
-        /// Whether its members are packed together in rows from its gate as they are built (every complex not reserved at founding), rather
-        /// than each standing in a fixed envelope of the blueprint. Its plots are then made as members come, each its footprint.
-        /// </summary>
-        public bool Packed { get; set; }
-        /// <summary>For a packed complex, the lanes after the first (the blueprint's way), as distances out from its anchor edge, metres.</summary>
-        public List<double> Lanes { get; set; } = new();
-
         public ColonyComplex Clone() => new()
         {
             Id = Id, DefinitionId = DefinitionId, Transform = Transform, Mirrored = Mirrored, Variant = Variant,
             ReservedBoundary = new List<Vec2>(ReservedBoundary), GrowthCorridor = GrowthCorridor, Founding = Founding,
-            LaunchPads = new List<ColonyLaunchPad>(LaunchPads), Packed = Packed, Lanes = new List<double>(Lanes),
+            LaunchPads = new List<ColonyLaunchPad>(LaunchPads),
         };
     }
 
@@ -154,14 +146,11 @@ namespace Pulsar4X.Colonies.Layout
         /// <summary>One more with each change to the layout.</summary>
         [JsonProperty] public int LayoutRevision { get; set; }
 
-        /// <summary>
-        /// Attached when the colony was founded (<see cref="ColonyLayouts.Found"/>) but not made yet: no terrain, complexes or plots. The first
-        /// read through <see cref="ColonyLayouts.Saved"/> or <see cref="ColonyLayouts.Ensure"/> makes it, so founding and game start stay cheap.
-        /// </summary>
-        [JsonProperty] public bool Pending { get; set; }
-
-        /// <summary>One more with each allocation; seeds variation and new ids.</summary>
+        /// <summary>One more with each allocation; makes new ids.</summary>
         [JsonProperty] public long AllocationCounter { get; set; }
+
+        /// <summary>What the roads have left to build on (<see cref="ColonyTown"/>), worked out when a plot is placed; never saved.</summary>
+        [JsonIgnore] internal ColonyTown.Frontage? Frontage;
 
         /// <summary>The base terrain, saved with the colony. It never changes, so copies share it.</summary>
         [JsonProperty] public ColonyTerrain Terrain { get; set; } = ColonyTerrain.Flat();
@@ -181,7 +170,6 @@ namespace Pulsar4X.Colonies.Layout
         {
             GeneratorVersion = db.GeneratorVersion;
             LayoutRevision = db.LayoutRevision;
-            Pending = db.Pending;
             AllocationCounter = db.AllocationCounter;
             Terrain = db.Terrain;
             Complexes = db.Complexes.Select(c => c.Clone()).ToList();

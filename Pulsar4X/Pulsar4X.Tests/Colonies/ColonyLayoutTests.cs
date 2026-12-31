@@ -265,25 +265,11 @@ public class ColonyLayoutTests
     /// gets the saved layout with its reserved outlines, growth corridors and approach zones; a second player's client gets none of it.
     /// </summary>
     [Test]
-    public void TheSavedLayout_FillsTheStockComplexes_AndItsReservedOutlinesGoToTheOwnerOnly()
+    public void TheSavedLayoutsReservedOutlines_GoToTheOwnerOnly()
     {
         var second = FactionFactory.CreateBasicFaction(_game, "Second Player", "SP", 0);
         var layout = ColonyLayouts.Ensure(_colony)!;
         Assert.That(layout, Is.Not.Null);
-        var data = _game.StartingGameData;
-        // Every member of a further complex has a plot: in a complex of its own kind, or alone where no such complex fits the ground.
-        // (The founding spaceport's members are refused when it has no room; that is its own rule.)
-        foreach (var instance in Instances.AllComponents.Values)
-        {
-            var bp = data.FacilityComplexes.Values.FirstOrDefault(b => b.Full.Members.Any(m => m.TemplateIds.Contains(instance.Design.TemplateID ?? "")));
-            if (bp == null || bp.ReservedAtFounding)
-                continue;
-            var plot = layout.Plots.SingleOrDefault(p => p.InstallationId == instance.UniqueID);
-            Assert.That(plot, Is.Not.Null, $"{instance.Design.TemplateID} has a plot");
-            if (plot!.ComplexId != null)
-                Assert.That(layout.Complexes.Single(c => c.Id == plot.ComplexId).DefinitionId, Is.EqualTo(bp.UniqueID), instance.Design.TemplateID);
-        }
-        Assert.That(layout.Complexes.Any(c => c.DefinitionId != "spaceport-complex"), "some further complex is reserved");
         Assert.That(layout.Plots.Any(p => p.Status == PlotStatus.Reserved && p.InstallationId == null), "the colony has reserved empty ground");
 
         var projector = new GameProjector(_game);
@@ -301,31 +287,22 @@ public class ColonyLayoutTests
 
     /// <summary>
     /// Item 64 round 3, follow-up 3 (Decision 2), and round 4 fix 2: every surface colony of the start gets its saved layout at game start.
-    /// The player's are made by the end of game start, on their own ground; another faction's stays pending (nothing generated) until first
-    /// use, and reading it makes it in place.
+    /// They are made by the end of game start, on their own ground, by the same rules for every faction.
     /// </summary>
     [Test]
-    public void GameStart_MakesThePlayersColonyLayouts_AndAttachesTheOthersPending()
+    public void GameStart_MakesEveryColonysLayout_ByTheSameRules()
     {
         var colonies = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).Where(c => !Pulsar4X.Ships.Stations.IsStation(c)).ToList();
         Assert.That(colonies, Is.Not.Empty);
+        Assert.That(colonies, Has.Member(EarthHq));
+        Assert.That(colonies.Any(c => !_game.IsHumanFaction(c.FactionOwnerID)), "another faction's too");
         foreach (var colony in colonies)
-            Assert.That(colony.HasDataBlob<ColonyLayoutDB>(), colony.GetDataBlob<NameDB>().DefaultName);
-        var players = colonies.Where(c => _game.IsHumanFaction(c.FactionOwnerID)).ToList();
-        Assert.That(players, Has.Member(EarthHq));
-        foreach (var colony in players)
         {
-            var made = ColonyLayouts.Made(colony);
+            var made = ColonyLayouts.Saved(colony);
             Assert.That(made, Is.Not.Null, $"{colony.GetDataBlob<NameDB>().DefaultName} is made at game start");
-            Assert.That(made!.Terrain.IsFlat, Is.False, "on its own ground");
-            Assert.That(made.Plots.Any(p => p.Status == PlotStatus.Built), Is.True, "with its installations placed");
+            Assert.That(made!.Plots.Any(p => p.Status == PlotStatus.Built), Is.True, "with its installations placed");
         }
-        var other = colonies.First(c => !_game.IsHumanFaction(c.FactionOwnerID));
-        var stub = other.GetDataBlob<ColonyLayoutDB>();
-        Assert.That(stub.Pending, Is.True, "another faction's waits for first use");
-        var saved = ColonyLayouts.Saved(other)!;
-        Assert.That(saved, Is.SameAs(stub), "made in place");
-        Assert.That(saved.Pending, Is.False);
+        Assert.That(ColonyLayouts.Saved(EarthHq)!.Terrain.IsFlat, Is.False, "on its own ground");
     }
 
     /// <summary>
@@ -424,12 +401,12 @@ public class ColonyLayoutTests
     /// </summary>
     [TestCase(false)]
     [TestCase(true)]
-    public void EveryBuiltPlot_IsReachedByTheRoadNetwork_AndAComplexsMembersStandTogether(bool generated)
+    public void EveryBuiltPlot_IsReachedByTheRoadNetwork_AndNoRoadRunsThroughOne(bool generated)
     {
         var layout = new ColonyLayoutDB(generated ? ColonyTerrain.For(_colony)! : ColonyTerrain.Flat());
         Assert.That(ColonyComplexes.ReserveAtFounding(layout, _game.StartingGameData), Is.Null);
         ColonyPlacement.RerouteRegionalRoads(layout);
-        foreach (var complex in layout.Complexes.Where(c => c.Founding))
+        foreach (var complex in layout.Complexes)
             ColonyPlacement.ConnectComplex(layout, complex);
         var all = Instances.ComponentsByDesign.SelectMany(kv => kv.Value).ToList();
         foreach (var instance in all.Concat(all).Take(80))
@@ -459,25 +436,12 @@ public class ColonyLayoutTests
             Assert.That(networked, Has.Count.EqualTo(1), "one network where there is no regional road");
         foreach (var plot in built)
         {
-            var f = plot.Footprint!.Value;
+            // A plot on a street has its front on it; its building stands back behind the forecourt.
+            var f = plot.ComplexId == null ? plot.Envelope : plot.Footprint!.Value;
             var at = Enumerable.Range(0, roads.Count).Where(i => Enumerable.Range(1, roads[i].Points.Count - 1)
                 .Any(k => ColonyGeometry.SegmentHitsPolygon(roads[i].Points[k - 1], roads[i].Points[k], f.Expanded(ColonyPlacement.LotGapM + roads[i].WidthM / 2 + 1.5).Corners()))).ToList();
             Assert.That(ColonyPlacement.Reached(layout, f), $"{plot.Id} ({plot.Role}) has a road at its side");
             Assert.That(at.Any(i => networked.Contains(Find(i))), $"{plot.Id} ({plot.Role}): its road is joined to the network");
-        }
-
-        // A further complex's members stand together.
-        foreach (var complex in layout.Complexes.Where(c => c.Packed))
-        {
-            var members = built.Where(p => p.ComplexId == complex.Id).Select(p => p.Footprint!.Value).ToList();
-            if (members.Count < 2)
-                continue;
-            // A gap each side of a lane: the lane is the blueprint's way, 10 m wide; across the spine, a lane's width again.
-            double near = ColonyPlacement.LotGapM * 2 + 20;
-            var reached = new HashSet<int> { 0 };
-            while (Enumerable.Range(0, members.Count).Where(i => !reached.Contains(i) && reached.Any(j => members[i].Expanded(near / 2).Overlaps(members[j].Expanded(near / 2)))).ToList() is { Count: > 0 } next)
-                reached.UnionWith(next);
-            Assert.That(reached, Has.Count.EqualTo(members.Count), $"{complex.DefinitionId}: its {members.Count} members stand together: {string.Join("; ", members)}");
         }
 
         // No road through a built plot or a runway, but its own complex's ways.

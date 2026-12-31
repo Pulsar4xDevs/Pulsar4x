@@ -378,7 +378,7 @@
           "Kind": "storage",
           "Albedo": 0.4,
           "Hardness": "Medium",
-          "HeightM": 12
+          "HeightM": 30
         },
         "Zones": [
           {

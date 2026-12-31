@@ -41,7 +41,9 @@ public class ColonyLayoutPreviews
     /// <summary>The colonies of the pictures: small, medium, large, by a river, on constrained ground and on the hilliest ground found.</summary>
     internal static List<Scene> Scenes()
     {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
         var created = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.WarpTechStart", 12345);
+        TestContext.Out.WriteLine($"game: laid out in {watch.ElapsedMilliseconds} ms with every colony");
         var game = created.Game;
         var colony = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
             .Where(c => c.FactionOwnerID == created.Faction.Id).MaxBy(c => c.GetDataBlob<ComponentInstancesDB>().AllComponents.Count)!;
@@ -125,7 +127,7 @@ public class ColonyLayoutPreviews
         return new Scene(name, colony, terrain, layout, refused);
     }
 
-    static void Write(Scene scene)
+    internal static void Write(Scene scene)
     {
         var (name, _, terrain, layout, refused) = scene;
         string dir = Environment.GetEnvironmentVariable("ITEM64_PREVIEW_DIR") ?? "/tmp";

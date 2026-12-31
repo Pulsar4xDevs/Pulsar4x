@@ -129,7 +129,7 @@ public static class ColonySite3DBuilder
         var data = colony.Manager?.Game?.StartingGameData ?? new ModDataStore();
         colony.TryGetDataBlob<CargoStorageDB>(out var cargo);
         Dictionary<string, RotatedRect>? built = null;
-        if (ColonyLayouts.Made(colony) is { } saved)
+        if (ColonyLayouts.Saved(colony) is { } saved)
         {
             built = new Dictionary<string, RotatedRect>(StringComparer.Ordinal);
             foreach (var plot in saved.Plots.Where(p => p.Status == PlotStatus.Built && p.Footprint != null && p.InstallationId != null))

@@ -2461,7 +2461,7 @@ namespace Pulsar4X.Engine.Api
             string signature = Pulsar4X.Colonies.Layout.ColonyLayoutViews.Signature(ci);
             // The saved layout, read only: a view never attaches, makes or changes it (one founding left pending is not shown yet). Its revision
             // is part of the cache key.
-            var saved = Pulsar4X.Colonies.Layout.ColonyLayouts.Made(entity);
+            var saved = Pulsar4X.Colonies.Layout.ColonyLayouts.Saved(entity);
             if (saved != null)
                 signature += "|layout revision " + saved.LayoutRevision;
             lock (cache)
@@ -2496,7 +2496,7 @@ namespace Pulsar4X.Engine.Api
             if (surface.Params.Style is not (Pulsar4X.Api.Surfaces.SurfaceStyle.Rocky or Pulsar4X.Api.Surfaces.SurfaceStyle.Small))
                 return null;
             // The ground goes by hundredths of a degree, and uses the colony's saved 12x8 km layout terrain when it has one.
-            bool hasSaved = Pulsar4X.Colonies.Layout.ColonyLayouts.Made(entity) != null;
+            bool hasSaved = Pulsar4X.Colonies.Layout.ColonyLayouts.Saved(entity) != null;
             string key = $"{surface.Params}|{Math.Round(lat * 100)}|{Math.Round(lon * 100)}|{(hasSaved ? "saved" : "site")}";
             lock (ColonyGrounds)
             {

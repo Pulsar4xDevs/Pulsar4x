@@ -67,7 +67,7 @@ public class ColonyImpactTests
     {
         var (_, colony) = Quickstart();
         var before = StripSite(colony);
-        var saved = ColonyLayouts.Made(colony)!;
+        var saved = ColonyLayouts.Saved(colony)!;
         Assert.That(saved, Is.Not.Null, "a player's colony has its saved layout from game start");
         var parts = colony.Blob<ComponentInstancesDB>();
         var footprints = saved.Plots.Where(p => p.Status == PlotStatus.Built && p.Footprint != null)

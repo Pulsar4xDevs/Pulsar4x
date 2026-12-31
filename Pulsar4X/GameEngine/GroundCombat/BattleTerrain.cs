@@ -70,7 +70,7 @@ public sealed class BattleTerrain
     /// </summary>
     public static BattleTerrain? AtColony(Entity colony, BodySurface surface, GroundClashRulesBlueprint rules)
     {
-        if (Pulsar4X.Colonies.Layout.ColonyLayouts.Made(colony) is not { } layout || layout.Terrain is not { IsFlat: false, Frame: { SiteLatitudeDeg: { } lat, SiteLongitudeDeg: { } lon } } saved)
+        if (Pulsar4X.Colonies.Layout.ColonyLayouts.Saved(colony) is not { } layout || layout.Terrain is not { IsFlat: false, Frame: { SiteLatitudeDeg: { } lat, SiteLongitudeDeg: { } lon } } saved)
             return null;
         var made = new BattleTerrainMaker(surface, lat, lon, rules, sizeM: (saved.LengthM, saved.WidthM)).Make();
         if (made.Columns != saved.Columns || made.Rows != saved.Rows || Math.Abs(made.CellM - saved.CellM) > 1e-9)

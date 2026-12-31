@@ -516,9 +516,6 @@ public class FacilityUpgradeTests
         var works = Facility(world, "Works Mk1", "works", rate: 10, siteOnly: false);
         string yardId = Install(colony, yard);
         var ids = Enumerable.Range(0, 38).Select(_ => Install(colony, works)).ToList();
-        // Founding attaches it pending (nothing generated yet); a hand-built colony has none until asked for.
-        Assert.That(colony.TryGetDataBlob<Pulsar4X.Colonies.Layout.ColonyLayoutDB>(out var pending) ? pending.Pending : true, Is.True, "nothing is made until asked for");
-
         var layout = Pulsar4X.Colonies.Layout.ColonyLayouts.Ensure(colony)!;
         Assert.That(layout, Is.Not.Null);
         Assert.That(layout.Complexes.Single(c => c.Founding).DefinitionId, Is.EqualTo("spaceport-complex"));

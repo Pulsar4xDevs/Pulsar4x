@@ -500,9 +500,6 @@ public static class GroundArmies
             .Where(c => c.IsValid && c.TryGetDataBlob<ColonyInfoDB>(out var info) && info.PlanetEntity == body)
             .Select(c => (Colony: c, Km: SiteOf(c) is { } place ? LandRoutes.DistanceKm(site, place, radius) : double.PositiveInfinity))
             .Where(c => c.Km <= rules.ColonyReachKm).OrderBy(c => c.Km).ThenBy(c => c.Colony.Id).Select(c => c.Colony).FirstOrDefault();
-        // Made now if founding left it pending.
-        if (colony != null)
-            Pulsar4X.Colonies.Layout.ColonyLayouts.Saved(colony);
         var terrain = (colony == null ? null : BattleTerrain.AtColony(colony, BodySurfaces.SurfaceFor(body), game.GroundCombat.Rules.Clash!))
             ?? BattleTerrain.Generate(BodySurfaces.SurfaceFor(body), site.LatitudeDeg, site.LongitudeDeg, game.GroundCombat.Rules.Clash!, seaDeg,
             caught == null ? null : Math.Max(rules.Types.PursuitFieldM, 3 * rules.LeastDeploymentGapM));

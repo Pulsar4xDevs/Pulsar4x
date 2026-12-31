@@ -177,9 +177,7 @@ public static class FacilityUpgrade
             || !industry.ProductionLines.TryGetValue(lineId, out var oldLine))
             return false;
 
-        // The new design must still fit the old one's plot (checked when it was queued, and again now). A pending layout is made first,
-        // while the old facility still holds its plot.
-        ColonyLayouts.Saved(colony);
+        // The new design must still fit the old one's plot (checked when it was queued, and again now).
         if (LayoutRefusal(colony, lineId, job.Design) != null)
             return false;
 
@@ -227,7 +225,7 @@ public static class FacilityUpgrade
             ok = back == units;
         }
         // The plot passes to the new instance last, all or nothing, so a failed swap leaves the old mapping.
-        if (ok && ColonyLayouts.Made(colony) is { } layout)
+        if (ok && ColonyLayouts.Saved(colony) is { } layout)
             ok = ColonyComplexes.Upgrade(layout, lineId, fresh.UniqueID, fresh.Design.UniqueID, FacilityFootprints.Of(fresh.Design, colony.Manager?.Game?.StartingGameData)) == null;
 
         if (!ok)
@@ -256,7 +254,7 @@ public static class FacilityUpgrade
     /// </summary>
     static string? LayoutRefusal(Entity colony, string lineId, ComponentDesign design)
     {
-        if (ColonyLayouts.Made(colony) is not { } layout)
+        if (ColonyLayouts.Saved(colony) is not { } layout)
             return null;
         return ColonyComplexes.CheckUpgrade(layout, lineId, FacilityFootprints.Of(design, colony.Manager?.Game?.StartingGameData));
     }

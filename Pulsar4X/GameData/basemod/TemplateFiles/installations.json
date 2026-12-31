@@ -2326,7 +2326,7 @@
           "Kind": "fuel",
           "Albedo": 0.4,
           "Hardness": "Medium",
-          "HeightM": 15
+          "HeightM": 24
         },
         "Zones": [
           {
