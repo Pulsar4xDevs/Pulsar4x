@@ -40,12 +40,20 @@ This section is the current state. Everything below it is the history of slices 
 4. **A queen crowned while on the move** spawns wherever her transfer has her parented (the star, mid-transfer), not at the body she was heading for.
 5. Not missing, but noted: the 12-trigger rule has tests for order and once-only, but no test that each trigger brings its stage's ability.
 
+Found while building slice 4 (all fixed in that slice):
+
+6. **The stores weighed nothing.** `ThrumbroodGrowth.UpdateMass` set a new `MassVolumeDB` whose total mass was the dry mass alone, and a meal stored as biomass never updated it. The drive's Δv was therefore worked out as if the propellant weighed nothing. Once the stores outweighed the body, it came out NaN and the planner refused every move ("have NaN m/s"). Now the total adds the stores' cargo.
+7. **Rivals far apart never met.** The combat pass dropped any target beyond `HuntRange_km`, so two rival candidates further apart than that (round different planets) went back to their daily "hunt" every day and never closed. A rival candidate is now followed across the system.
+8. **A refusal for one body blocked moves to another.** A carrier whose grazing move to a rock was refused could not set off for the candidate, because the target id (the candidate) had not changed. A note now holds only for the body it was refused for (`MoveNoteBodyId`).
+
+**Still Kepler's (request 1, not changed here):** the ordinary planner refuses a creature's low-thrust spiral to another body. From Earth orbit it says "the spiral misses" both an asteroid and Mercury (`LowThrustPlanner.TryHandoverDown`). So grazers and carriers ask for the right body, note the refusal and retry, but in today's engine they do not actually fly between bodies. Intercepts of ships, wrecks and rivals (`ThrustToTargetCmd`) are ordered.
+
 ### Slices for this run (item 18, 1 Jan 2027)
 
 1. **Queen spawning.** Verify and test: one queen, never jumps, spawns only stage-1 larvae and at most one per pass, the cap, regrowth. Fix: she does not spawn while a move order is still running (gap 4).
 2. **Growth.** Larval grazing (gap 1): a creature with no living mandibles grazes the rock it is at with `LarvaGraze_kgPerDay`. The ion drive follows its organ (gap 2): the Thrumbrood code recomputes the creature's thrust ability from its installed drive organs at each growth step, so nothing is counted twice. `NewtonionThrustAtb` itself is not changed, so normal ships behave as before.
 3. **The 12 triggers.** A test that walks the stages and checks that each trigger brings its organ's ability and that nothing new appears between triggers.
-4. **Movement.** A refused move is retried after `MoveRetry_days` (gap 3). Tests: a grazer with no food in reach is ordered to a rock; a full carrier is ordered to the candidate.
+4. **Movement.** A refused move is retried after `MoveRetry_days` (gap 3), plus gaps 6–8. Tests (`ThrumbroodMovementTests`): a grazer with no food in reach asks the planner for the best rock; a refused move is tried again after the retry time; a full carrier asks for the candidate's body; rival candidates round different planets close on each other with an intercept.
 5. **Numbers.** Review the placeholders and defaults; questions below ("Questions for Jon, 1 Jan 2027").
 
 **Not in this run:** jump-drive and reactor harvesting wait on item 19. **Discrepancy:** combat slice D already built harvesting (`ThrumbroodProcessor.Harvest`, `CanGrowJumpDrive`/`CanGrowReactor`, the jump and reactor organs, tests in `ThrumbroodSliceDTests`), although the burn backlog says it waits on item 19. It is left as it is and not extended. Portraits are Bonestell's and are unchanged.

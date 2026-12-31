@@ -59,9 +59,16 @@ public static class ThrumbroodAI
             var (mode, target) = Choose(creature, db, mine, queen, settings, ref food);
             db.Mode = mode;
             db.TargetId = target?.Id ?? -1;
-            if (db.TargetId != oldTarget)
+            // A refused move waits for a new target, or MoveRetry_days: a creature that had nothing to burn may have eaten since.
+            if (db.TargetId != oldTarget || (db.MoveNoteAt is { } noted && (at - noted).TotalDays >= settings.MoveRetry_days))
+            {
                 db.MoveNote = "";
+                db.MoveNoteAt = null;
+                db.MoveNoteBodyId = -1;
+            }
             Act(creature, db, target, queen, settings, at);
+            if (db.MoveNote != "" && db.MoveNoteAt == null)
+                db.MoveNoteAt = at;
         }
     }
 
@@ -314,7 +321,8 @@ public static class ThrumbroodAI
     {
         double leash = settings.HuntRange_km * 1000;
         var current = ShipById(creature, db.TargetId);
-        if (current != null && IsPrey(creature, current) && Distance(creature, current) <= leash)
+        // A rival candidate is followed across the system (Jon: rivals seek each other out); other prey only within the hunt range.
+        if (current != null && IsPrey(creature, current) && (ThrumbroodQueens.AreRivals(creature, current) || Distance(creature, current) <= leash))
             return current;
         if (db.Mode == ThrumbroodMode.Guard)
         {
@@ -450,11 +458,12 @@ public static class ThrumbroodAI
     /// <summary>
     /// Orders the creature to a body (a rock, the queen's body, a jump point) with the ordinary move planner, as an NPC planner does
     /// (not through the player's command path). A move that cannot be planned leaves its reason in <see cref="ThrumbroodDB.MoveNote"/>
-    /// and is not tried again until the target changes.
+    /// and is not tried again for that body until the target changes or <see cref="ThrumbroodSettings.MoveRetry_days"/> have passed
+    /// (<see cref="Plan"/>). A move to another body (a carrier that was grazing and now goes to the candidate) is tried at once.
     /// </summary>
     internal static void MoveToBody(Entity creature, ThrumbroodDB db, Entity? body)
     {
-        if (body == null || body == creature || db.MoveNote != "" || Moving(creature))
+        if (body == null || body == creature || (db.MoveNote != "" && db.MoveNoteBodyId == body.Id) || Moving(creature))
             return;
         try
         {
@@ -462,16 +471,27 @@ public static class ThrumbroodAI
                 NewtonionMovementProcessor.UpdateNewtonThrustAbilityDB(creature);
             if (!MovePlanner.TryBuildMoveActions(creature, body, out var actions, out var reason))
             {
-                db.MoveNote = string.IsNullOrEmpty(reason) ? "no move" : reason;
+                Refused(db, body, string.IsNullOrEmpty(reason) ? "no move" : reason);
                 return;
             }
+            db.MoveNote = "";
+            db.MoveNoteAt = null;
+            db.MoveNoteBodyId = -1;
             foreach (var action in actions)
                 creature.Manager!.Game.OrderHandler.HandleOrder(action);
         }
         catch (Exception e)
         {
-            db.MoveNote = "move failed: " + e.Message;
+            Refused(db, body, "move failed: " + e.Message);
         }
+    }
+
+    static void Refused(ThrumbroodDB db, Entity body, string why)
+    {
+        if (db.MoveNoteBodyId != body.Id)
+            db.MoveNoteAt = null; // a new refusal: Plan stamps it, and the retry time starts there
+        db.MoveNote = why;
+        db.MoveNoteBodyId = body.Id;
     }
 
     /// <summary>

@@ -359,6 +359,12 @@ public class ThrumbroodSettings
     /// <summary>A creature this close (km) to a jump point jumps through it.</summary>
     public double JumpGateRange_km = 1_000;
 
+    /// <summary>
+    /// Days before a move that could not be ordered (<see cref="ThrumbroodDB.MoveNote"/>) is tried again for the same target
+    /// (item 18, 1 Jan 2027). Before this it waited for a new target, so a grazer with no biomass to burn never set off.
+    /// </summary>
+    public double MoveRetry_days = 5;
+
     // ----- slice G: queen rivalry, migration and the start setting (thrumbrood.md section 3, Q15-Q21) -----
 
     /// <summary>Q19/Q21: the share of each meal a creature feeding the candidate sets aside for her; it grows from the rest.</summary>

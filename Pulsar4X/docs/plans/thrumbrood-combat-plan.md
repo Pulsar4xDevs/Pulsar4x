@@ -414,6 +414,7 @@ All placeholders, all in `ThrumbroodSettings` (per faction; the two pairs marked
 | `MigrateMinStage` | `6` | E |
 | `MigrateFoodFloor_kg` | `100_000` | E |
 | `JumpGateRange_km` | `1_000` | E |
+| `MoveRetry_days` | `5` | item 18 (1 Jan 2027) |
 | `CandidateShare` | `0.5` | G |
 | `CarryLoad_kg` | `500` | G |
 | `FeedRange_km` | `100` | G |
