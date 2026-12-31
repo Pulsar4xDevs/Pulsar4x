@@ -471,6 +471,41 @@ public class FacilityUpgradeTests
         Assert.That(MountedDesigns(colony), Is.EqualTo(new[] { better.UniqueID }));
     }
 
+    [Test]
+    public void AnUpgrade_KeepsItsPlotOnTheSavedLayout_AndOneThatDoesNotFitIsRefusedBeforeQueueing()
+    {
+        var world = NewSystem();
+        var colony = Colony(world, pointsPerDay: 100);
+        var current = Facility(world, "Yard Mk1", "shipyard", rate: 10, siteOnly: false);
+        var better = Facility(world, "Yard Mk2", "shipyard", rate: 30, siteOnly: false);
+        var huge = Facility(world, "Yard Huge", "shipyard", rate: 50, siteOnly: false);
+        huge.VolumePerUnit = 1e9;
+        var oldCrate = new ComponentInstance(current);
+        colony.AddComponent(oldCrate);
+        var layout = new Pulsar4X.Colonies.Layout.ColonyLayoutDB(Pulsar4X.Colonies.Layout.ColonyTerrain.Flat());
+        Assert.That(Pulsar4X.Colonies.Layout.ColonyComplexes.ReserveAtFounding(layout, Game.StartingGameData), Is.Null);
+        var footprint = Pulsar4X.Colonies.Layout.FacilityFootprints.Of(current, Game.StartingGameData);
+        var plot = Pulsar4X.Colonies.Layout.ColonyComplexes.Claim(layout, Game.StartingGameData, oldCrate.UniqueID, current.UniqueID, "shipyard", "shipyard", footprint, true, out _)!;
+        colony.SetDataBlob(layout);
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var storage)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        // The huge design's refusal comes from its plot, before any crate is looked for.
+        var newCrate = new ComponentInstance(better);
+        Assert.That(storage.AddCargoByUnit(newCrate, 1), Is.EqualTo(1));
+
+        var refused = Translate(world, colony, new UpgradeFacilityCommand(colony.Id, oldCrate.UniqueID, huge.UniqueID));
+        Assert.That(refused.Accepted, Is.False);
+        Assert.That(refused.RejectionReason, Does.Contain("another complex"));
+
+        var queued = Translate(world, colony, new UpgradeFacilityCommand(colony.Id, oldCrate.UniqueID, better.UniqueID));
+        Assert.That(queued.Accepted, Is.True, queued.RejectionReason);
+        new LocalConstructionProcessor().ProcessEntity(colony, 0);
+
+        Assert.That(MountedDesigns(colony), Is.EqualTo(new[] { better.UniqueID }));
+        Assert.That(plot.InstallationId, Is.EqualTo(newCrate.UniqueID), "the same plot, keyed to the new instance");
+        Assert.That(plot.DesignId, Is.EqualTo(better.UniqueID));
+        Assert.That(layout.Plots.Any(p => p.InstallationId == oldCrate.UniqueID), Is.False);
+    }
+
     static CommandResult Translate(World world, Entity colony, GameCommand command)
         => new CommandTranslator(Game).Translate(world.Faction, colony, command);
 
