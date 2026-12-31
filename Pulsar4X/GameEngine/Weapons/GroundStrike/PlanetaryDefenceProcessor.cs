@@ -20,7 +20,7 @@ namespace Pulsar4X.Weapons;
 /// ship's guns ignore their range against the ground. The weapons then fire through the
 /// usual <see cref="GenericFiringWeaponsDB"/> pass, as a ship's do. Ships are left alone: their fire control is the player's.
 /// </summary>
-public class PlanetaryDefenceProcessor : IHotloopProcessor
+public class PlanetaryDefenceProcessor : IFullRateHotloopProcessor
 {
     public TimeSpan RunFrequency { get; } = TimeSpan.FromSeconds(5);
     public TimeSpan FirstRunOffset { get; } = TimeSpan.FromSeconds(1);

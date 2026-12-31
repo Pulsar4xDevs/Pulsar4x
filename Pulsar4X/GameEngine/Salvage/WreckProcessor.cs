@@ -13,7 +13,7 @@ namespace Pulsar4X.Salvage;
 /// lowest id) lose <see cref="WreckRules.ExcessDecayPerDay"/> of their mass a day and are removed when nothing is left.
 /// At the cap or under it no wreck decays. Runs at a 12 h offset, as the other daily passes.
 /// </summary>
-public class WreckProcessor : IHotloopProcessor
+public class WreckProcessor : IFullRateHotloopProcessor
 {
     public TimeSpan RunFrequency { get; } = TimeSpan.FromDays(1);
     public TimeSpan FirstRunOffset { get; } = TimeSpan.FromHours(12);
@@ -61,7 +61,7 @@ public class WreckProcessor : IHotloopProcessor
 }
 
 /// <summary>Removes dumped cargo crates <see cref="WreckRules.CrateLifetimeDays"/> after they were thrown clear (spec item 5). Daily.</summary>
-public class CrateExpiryProcessor : IHotloopProcessor
+public class CrateExpiryProcessor : IFullRateHotloopProcessor
 {
     public TimeSpan RunFrequency { get; } = TimeSpan.FromDays(1);
     public TimeSpan FirstRunOffset { get; } = TimeSpan.FromHours(12);

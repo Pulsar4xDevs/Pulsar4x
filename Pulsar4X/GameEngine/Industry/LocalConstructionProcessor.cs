@@ -22,7 +22,7 @@ namespace Pulsar4X.Industry;
 /// A colony mounts on itself, and so does a station (<see cref="Stations.Extend"/>). A ship mounts on the colony named by the job.
 /// Cargo and resources come from the actor. The colony does not need a warehouse or its own rate.
 /// </summary>
-public class LocalConstructionProcessor : IHotloopProcessor
+public class LocalConstructionProcessor : IFullRateHotloopProcessor
 {
     public TimeSpan RunFrequency
     {

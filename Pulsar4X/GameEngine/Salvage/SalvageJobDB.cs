@@ -36,7 +36,7 @@ public class SalvageJobDB : BaseDataBlob
 }
 
 /// <summary>Runs every ship's salvage job once a day (<see cref="SalvageOps.Work"/>).</summary>
-public class SalvageProcessor : IHotloopProcessor
+public class SalvageProcessor : IFullRateHotloopProcessor
 {
     public TimeSpan RunFrequency { get; } = TimeSpan.FromDays(1);
     public TimeSpan FirstRunOffset { get; } = TimeSpan.FromHours(6);

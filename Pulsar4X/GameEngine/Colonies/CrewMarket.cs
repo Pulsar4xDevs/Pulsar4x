@@ -189,7 +189,7 @@ namespace Pulsar4X.Colonies
     }
 
     /// <summary>Daily crew market pass (multi-faction phase 8), keyed on the crew pool.</summary>
-    public class CrewMarketProcessor : IHotloopProcessor
+    public class CrewMarketProcessor : IFullRateHotloopProcessor
     {
         public TimeSpan RunFrequency => TimeSpan.FromDays(1);
         public TimeSpan FirstRunOffset => TimeSpan.FromHours(0.5);

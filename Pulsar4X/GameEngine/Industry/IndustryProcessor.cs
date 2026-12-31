@@ -5,7 +5,7 @@ using Pulsar4X.Factions;
 
 namespace Pulsar4X.Industry
 {
-    public class IndustryProcessor : IHotloopProcessor
+    public class IndustryProcessor : IFullRateHotloopProcessor
     {
         public TimeSpan RunFrequency
         {

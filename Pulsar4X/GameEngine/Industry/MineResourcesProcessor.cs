@@ -15,7 +15,7 @@ using Pulsar4X.Storage;
 
 namespace Pulsar4X.Industry
 {
-    internal class MineResourcesProcessor : IHotloopProcessor, IRecalcProcessor
+    internal class MineResourcesProcessor : IFullRateHotloopProcessor, IRecalcProcessor
     {
         private Dictionary<int, Mineral> _minerals;
         public TimeSpan RunFrequency => TimeSpan.FromDays(1);

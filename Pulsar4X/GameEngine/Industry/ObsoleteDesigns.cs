@@ -315,7 +315,7 @@ namespace Pulsar4X.Industry
     /// launches and installation work. Keyed on ComponentInstancesDB (ships and colonies with parts) only so the hotloop
     /// schedules it, one processor per datablob type; it sweeps every faction once a day, whichever system runs it first.
     /// </summary>
-    public class ObsoleteDesignProcessor : IHotloopProcessor
+    public class ObsoleteDesignProcessor : IFullRateHotloopProcessor
     {
         public TimeSpan RunFrequency => TimeSpan.FromDays(1);
 

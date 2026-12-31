@@ -1234,7 +1234,7 @@ namespace Pulsar4X.Energy
     /// Daily colony grid pass: burns fuel and sets tier satisfaction, before research (0.5 h),
     /// mining (1 h) and industry (3 h) read it.
     /// </summary>
-    public class ColonyPowerHotloopProcessor : IHotloopProcessor
+    public class ColonyPowerHotloopProcessor : IFullRateHotloopProcessor
     {
         public TimeSpan RunFrequency => TimeSpan.FromDays(1);
 

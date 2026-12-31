@@ -18,7 +18,7 @@ namespace Pulsar4X.GeoSurveys;
 /// for its owner faction. Unpowered or uncrewed stations stall (power and crew shares
 /// multiply the day's points, the same way mines do).
 /// </summary>
-public class GroundSurveyProcessor : IHotloopProcessor
+public class GroundSurveyProcessor : IFullRateHotloopProcessor
 {
     public TimeSpan RunFrequency => TimeSpan.FromDays(1);
 

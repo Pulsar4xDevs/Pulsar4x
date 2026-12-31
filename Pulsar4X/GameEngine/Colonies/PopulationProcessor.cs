@@ -11,7 +11,7 @@ using Pulsar4X.People;
 
 namespace Pulsar4X.Colonies
 {
-    public class PopulationProcessor : IHotloopProcessor
+    public class PopulationProcessor : IFullRateHotloopProcessor
     {
         public TimeSpan RunFrequency { get; } = TimeSpan.FromDays(TickDays);
         public TimeSpan FirstRunOffset { get; } = TimeSpan.FromDays(30);

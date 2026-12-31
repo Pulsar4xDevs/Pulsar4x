@@ -246,7 +246,7 @@ public static class FreeAgentPool
 }
 
 /// <summary>Daily: retires free agents whose hang-around window has passed.</summary>
-public class FreeAgentExpiryProcessor : IHotloopProcessor
+public class FreeAgentExpiryProcessor : IFullRateHotloopProcessor
 {
     public TimeSpan RunFrequency { get; } = TimeSpan.FromDays(1);
     public TimeSpan FirstRunOffset { get; } = TimeSpan.FromHours(6);
