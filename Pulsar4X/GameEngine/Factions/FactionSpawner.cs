@@ -1323,7 +1323,7 @@ namespace Pulsar4X.Factions
                 return;
             foreach (var (id, listing) in book.Listings.ToList())
             {
-                if (listing.Relocation || listing.SellQuantity <= 0 || StockRules.Get(colony, id)?.Max is not long max)
+                if (listing.SellQuantity <= 0 || StockRules.Get(colony, id)?.Max is not long max)
                     continue;
                 if (!info.Data.CargoGoods.Contains(id))
                     continue;
