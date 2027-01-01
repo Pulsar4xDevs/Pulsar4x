@@ -58,6 +58,8 @@ internal sealed class ShipSceneCache
         shaped = ShipSceneBuilder.Slopes(shaped, plan, layout.Ends.SideSlope, doorParts);
         // Lateral moulding (armour-standoff-1219): the section comes in round the parts across the ship, as the plan's sides do along it.
         shaped = ShipSceneBuilder.Mould(shaped, layout, live, volumes, insideSlots, marginM, layout.Ends, doorParts);
+        // Item 47 R4: smooth nose waists on the shared hull itself so drawn and damage hulls agree.
+        shaped = ShipSceneBuilder.SmoothNose(shaped);
 
         var slots = layout.Slots.ToArray();
         var solids = new List<(string, string?, ZoneSolid3D)>(volumes.Count);

@@ -794,31 +794,162 @@ namespace Pulsar4X.Damage
                 Habitat(room, true);
                 var bridge = _zones.FirstOrDefault(o => o.Id == "bridge") ?? z;
                 float top = z.Z + z.H / 2, roof = room.Z + room.H / 2, up = top - roof;
-                float x = bridge.X, l = Math.Min(bridge.L, 0.45f * z.L), w = z.W;
-                // The stalk, then the cab on it: its floor, its glass in panes with a gap (a post) between each, and the core behind the
-                // glass in the room's colour, which the map sorts behind the panes.
-                float stalk = roof + 0.2f * up, floor = stalk + 0.08f * up, lid = top - 0.14f * up;
-                Block(x, z.Y, (roof + stalk) / 2, 0.55f * l, 0.38f * w, stalk - roof, ShipPartPaint.SideDark);
-                Block(x, z.Y, (stalk + floor) / 2, 0.92f * l, 0.66f * w, floor - stalk, ShipPartPaint.Metal);
-                Block(x, z.Y, (floor + lid) / 2, 0.84f * l, 0.58f * w, lid - floor, ShipPartPaint.Side);
-                float cabL = 0.9f * l, cabW = 0.64f * w, glass = 0.025f * Math.Min(cabL, cabW);
-                int along = _fine ? 4 : 2, across = _fine ? 3 : 2;
-                for (int i = 0; i < along; i++)
+                // Item 47 R4: industrial faceted polygonal bridge cab with wide chunky-framed wraparound windows
+                // and a subtle open-plan deck with console shapes visible through the glass. Stays strictly inside z's box.
+                float maxHalfL = Math.Min(z.Fore - bridge.X, bridge.X - z.Aft);
+                float hl = Math.Min(Math.Min(0.48f * bridge.L, 0.30f * z.L), Math.Max(0.1f, maxHalfL - 0.02f * z.L));
+                float hw = 0.44f * z.W;
+                float cx = bridge.X, cy = z.Y;
+
+                // 8-sided chamfered industrial polygon (angled prow + wide side wings + flat armoured aft bulkhead).
+                static Vector2[] CabPoly(float halfL, float halfW) => new[]
                 {
-                    float px = x - cabL / 2 + cabL * (i + 0.5f) / along, pl = cabL / along - 0.12f * cabL / along;
-                    foreach (int side in new[] { -1, 1 })
-                        Block(px, z.Y + side * (cabW / 2 - glass / 2), (floor + lid) / 2, pl, glass, 0.86f * (lid - floor), i % 2 == 1 ? ShipPartPaint.Lit : ShipPartPaint.Glass);
-                }
-                for (int j = 0; j < across; j++)
+                    new Vector2( halfL,        -0.46f * halfW), // 0: front-starboard corner
+                    new Vector2( halfL,         0.46f * halfW), // 1: front-port corner
+                    new Vector2( 0.42f * halfL, halfW),         // 2: mid-fore port wing
+                    new Vector2(-0.46f * halfL, halfW),         // 3: mid-aft port wing
+                    new Vector2(-halfL,         0.56f * halfW), // 4: aft-port corner
+                    new Vector2(-halfL,        -0.56f * halfW), // 5: aft-starboard corner
+                    new Vector2(-0.46f * halfL,-halfW),         // 6: mid-aft starboard wing
+                    new Vector2( 0.42f * halfL,-halfW),         // 7: mid-fore starboard wing
+                };
+
+                void Prism(Vector2[] poly, float z0, float z1, ShipPartPaint sidePaint, ShipPartPaint capPaint, bool caps = true)
                 {
-                    float py = z.Y - cabW / 2 + cabW * (j + 0.5f) / across, pw = cabW / across - 0.12f * cabW / across;
-                    foreach (int end in new[] { -1, 1 })
-                        Block(x + end * (cabL / 2 - glass / 2), py, (floor + lid) / 2, glass, pw, 0.86f * (lid - floor), j % 2 == 0 ? ShipPartPaint.Lit : ShipPartPaint.Glass);
+                    int n = poly.Length;
+                    for (int k = 0; k < n; k++)
+                    {
+                        var p0 = poly[k];
+                        var p1 = poly[(k + 1) % n];
+                        Quad(
+                            new Vector3(cx + p0.X, cy + p0.Y, z0),
+                            new Vector3(cx + p1.X, cy + p1.Y, z0),
+                            new Vector3(cx + p1.X, cy + p1.Y, z1),
+                            new Vector3(cx + p0.X, cy + p0.Y, z1),
+                            sidePaint);
+                    }
+                    if (!caps) return;
+                    var botC = new Vector3(cx, cy, z0);
+                    var topC = new Vector3(cx, cy, z1);
+                    for (int k = 0; k < n; k++)
+                    {
+                        var p0 = poly[k];
+                        var p1 = poly[(k + 1) % n];
+                        Tri(botC, new Vector3(cx + p1.X, cy + p1.Y, z0), new Vector3(cx + p0.X, cy + p0.Y, z0), capPaint);
+                        Tri(topC, new Vector3(cx + p0.X, cy + p0.Y, z1), new Vector3(cx + p1.X, cy + p1.Y, z1), capPaint);
+                    }
                 }
-                // The roof, a little wider than the cab, and the mast with its beacon.
-                Block(x, z.Y, lid + 0.03f * up, 0.96f * l, 0.68f * w, 0.06f * up, ShipPartPaint.SideDark);
-                Rod(new Vector3(x - 0.25f * l, z.Y, lid + 0.1f * up), new Vector3(x - 0.25f * l, z.Y, top - 0.04f * up), 0.05f * l, 0.03f * l, ShipPartPaint.Metal, 5);
-                Block(x - 0.25f * l, z.Y, top - 0.03f * up, 0.06f * l, 0.06f * l, 0.06f * up, ShipPartPaint.Lit);
+
+                float stalkTop = roof + 0.16f * up;
+                float sillTop = stalkTop + 0.14f * up;
+                float headerBot = top - 0.22f * up;
+                float roofTop = top - 0.11f * up;
+
+                // 1. Chamfered octagonal pedestal stalk + metal collar
+                Prism(CabPoly(0.54f * hl, 0.52f * hw), roof, stalkTop, ShipPartPaint.SideDark, ShipPartPaint.SideDark, caps: false);
+                Prism(CabPoly(0.62f * hl, 0.60f * hw), stalkTop - 0.04f * up, stalkTop, ShipPartPaint.Metal, ShipPartPaint.Metal, caps: true);
+
+                // 2. Polygonal lower deck bulkhead & chunky overhanging metal sill
+                var deckPoly = CabPoly(hl, hw);
+                var sillPoly = CabPoly(Math.Min(maxHalfL, 1.03f * hl), Math.Min(0.495f * z.W, 1.03f * hw));
+                Prism(deckPoly, stalkTop, sillTop - 0.035f * up, ShipPartPaint.Side, ShipPartPaint.SideDark, caps: true);
+                Prism(sillPoly, sillTop - 0.035f * up, sillTop, ShipPartPaint.Metal, ShipPartPaint.Metal, caps: true);
+
+                // 3. Open-plan interior deck + subtle console shapes (no room dividers) visible behind the wraparound glass
+                var innerPoly = CabPoly(0.84f * hl, 0.84f * hw);
+                Prism(innerPoly, sillTop, sillTop + 0.04f * up, ShipPartPaint.SidePale, ShipPartPaint.SidePale, caps: true);
+                // Small aft-centre tactical core / lift shaft (open plan around front and sides)
+                Block(cx - 0.42f * hl, cy, (sillTop + headerBot) / 2, 0.36f * hl, 0.42f * hw, headerBot - sillTop, ShipPartPaint.SideDark);
+                if (_fine)
+                {
+                    // Central command dais + 3 angled forward console shapes on the open deck
+                    float conH = 0.36f * (headerBot - sillTop);
+                    float conZ = sillTop + 0.04f * up + conH / 2;
+                    Block(cx + 0.02f * hl, cy, conZ, 0.24f * hl, 0.34f * hw, conH, ShipPartPaint.SideDark);
+                    Block(cx + 0.05f * hl, cy, sillTop + 0.04f * up + conH + 0.015f * up, 0.18f * hl, 0.28f * hw, 0.03f * up, ShipPartPaint.Lit);
+                    foreach (var (fx, fy) in new[] { (0.48f, 0f), (0.34f, 0.46f), (0.34f, -0.46f) })
+                    {
+                        Block(cx + fx * hl, cy + fy * hw, conZ, 0.16f * hl, 0.20f * hw, conH * 0.85f, ShipPartPaint.SideDark);
+                        Block(cx + fx * hl, cy + fy * hw, sillTop + 0.04f * up + conH * 0.88f, 0.12f * hl, 0.16f * hw, 0.03f * up, ShipPartPaint.Lit);
+                    }
+                }
+
+                // 4. Wide wraparound window band with chunky angled frames (non-overlapping posts and panes for clean painter's sort)
+                float winH = headerBot - sillTop;
+                float postDepth = 0.08f * Math.Min(hl, hw);
+                var glassPoly = CabPoly(0.95f * hl, 0.95f * hw);
+                var postOutPoly = CabPoly(hl, hw);
+                int pn = deckPoly.Length;
+                for (int k = 0; k < pn; k++)
+                {
+                    var p0 = postOutPoly[k];
+                    var p1 = postOutPoly[(k + 1) % pn];
+                    var g0 = glassPoly[k];
+                    var g1 = glassPoly[(k + 1) % pn];
+                    var edge = p1 - p0;
+                    float edgeLen = edge.Length();
+                    if (edgeLen < 1e-4f) continue;
+
+                    // Edge 4 is the aft bulkhead: solid armoured wall with heavy ribs
+                    if (k == 4)
+                    {
+                        Quad(
+                            new Vector3(cx + p0.X, cy + p0.Y, sillTop),
+                            new Vector3(cx + p1.X, cy + p1.Y, sillTop),
+                            new Vector3(cx + p1.X, cy + p1.Y, headerBot),
+                            new Vector3(cx + p0.X, cy + p0.Y, headerBot),
+                            ShipPartPaint.Side);
+                        continue;
+                    }
+
+                    // Wide front/port/starboard facets get 2 window bays with a chunky centre mullion; angled chamfers get 1 wide bay.
+                    int bays = (_fine && (k == 0 || k == 2 || k == 6)) ? 2 : 1;
+                    float postFrac = Math.Clamp(0.14f / bays, 0.06f, 0.18f);
+                    for (int b = 0; b <= bays; b++)
+                    {
+                        float tMid = (float)b / bays;
+                        float tA = Math.Max(0f, tMid - postFrac * (b == 0 || b == bays ? 1.15f : 0.7f));
+                        float tB = Math.Min(1f, tMid + postFrac * (b == 0 || b == bays ? 1.15f : 0.7f));
+                        var aOut = Vector2.Lerp(p0, p1, tA);
+                        var bOut = Vector2.Lerp(p0, p1, tB);
+                        var aIn = Vector2.Lerp(g0, g1, tA);
+                        var bIn = Vector2.Lerp(g0, g1, tB);
+                        // Outer face of chunky post + side jambs (no face behind the glass)
+                        Quad(new Vector3(cx + aOut.X, cy + aOut.Y, sillTop), new Vector3(cx + bOut.X, cy + bOut.Y, sillTop),
+                             new Vector3(cx + bOut.X, cy + bOut.Y, headerBot), new Vector3(cx + aOut.X, cy + aOut.Y, headerBot),
+                             ShipPartPaint.SideDark);
+                        if (b < bays)
+                            Quad(new Vector3(cx + bOut.X, cy + bOut.Y, sillTop), new Vector3(cx + bIn.X, cy + bIn.Y, sillTop),
+                                 new Vector3(cx + bIn.X, cy + bIn.Y, headerBot), new Vector3(cx + bOut.X, cy + bOut.Y, headerBot),
+                                 ShipPartPaint.Metal);
+                        if (b > 0)
+                            Quad(new Vector3(cx + aIn.X, cy + aIn.Y, sillTop), new Vector3(cx + aOut.X, cy + aOut.Y, sillTop),
+                                 new Vector3(cx + aOut.X, cy + aOut.Y, headerBot), new Vector3(cx + aIn.X, cy + aIn.Y, headerBot),
+                                 ShipPartPaint.Metal);
+                    }
+                    for (int b = 0; b < bays; b++)
+                    {
+                        float t0 = (float)b / bays + postFrac * (b == 0 ? 1.15f : 0.7f);
+                        float t1 = (float)(b + 1) / bays - postFrac * (b == bays - 1 ? 1.15f : 0.7f);
+                        if (t1 <= t0 + 0.02f) continue;
+                        var w0 = Vector2.Lerp(g0, g1, t0);
+                        var w1 = Vector2.Lerp(g0, g1, t1);
+                        var paint = (k == 0 || (k + b) % 3 == 1) ? ShipPartPaint.Lit : ShipPartPaint.Lens;
+                        Quad(new Vector3(cx + w0.X, cy + w0.Y, sillTop + 0.04f * winH),
+                             new Vector3(cx + w1.X, cy + w1.Y, sillTop + 0.04f * winH),
+                             new Vector3(cx + w1.X, cy + w1.Y, headerBot - 0.04f * winH),
+                             new Vector3(cx + w0.X, cy + w0.Y, headerBot - 0.04f * winH),
+                             paint);
+                    }
+                }
+
+                // 5. Overhanging chamfered armoured brow/roof + top equipment plate + comms mast & beacon
+                var browPoly = CabPoly(Math.Min(maxHalfL, 1.04f * hl), Math.Min(0.495f * z.W, 1.04f * hw));
+                Prism(browPoly, headerBot, roofTop, ShipPartPaint.SideDark, ShipPartPaint.SideDark, caps: true);
+                Prism(CabPoly(0.66f * hl, 0.64f * hw), roofTop, roofTop + 0.035f * up, ShipPartPaint.Steel, ShipPartPaint.Steel, caps: true);
+                float mastX = cx - 0.42f * hl;
+                Rod(new Vector3(mastX, cy, roofTop + 0.03f * up), new Vector3(mastX, cy, top - 0.03f * up), 0.07f * hl, 0.04f * hl, ShipPartPaint.Metal, 5);
+                Block(mastX, cy, top - 0.025f * up, 0.08f * hl, 0.08f * hl, 0.045f * up, ShipPartPaint.Lit);
             }
 
             /// <summary>
