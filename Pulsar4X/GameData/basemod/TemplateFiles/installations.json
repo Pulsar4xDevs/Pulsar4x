@@ -3104,7 +3104,7 @@
           "DescriptionFormula": "''",
           "GuiHint": "None",
           "GuiIsEnabledFormula": "if(PropertyValue('Power Source') = 'solar', true, false)",
-          "PropertyFormula": "AtbConstrArgs(550, 300, TechData('tech-panel-efficiency') * ((TechData('tech-panel-bandwidth') * 0.5) / 300), TechData('tech-panel-efficiency') * ((TechData('tech-panel-bandwidth') * 0.5) / 300) * 0.5, PropertyValue('Power Output') * 100)",
+          "PropertyFormula": "AtbConstrArgs(550, 300, Min(100, 2.03 * TechData('tech-panel-efficiency') * ((TechData('tech-panel-bandwidth') * 0.5) / 300)), Min(100, 2.03 * TechData('tech-panel-efficiency') * ((TechData('tech-panel-bandwidth') * 0.5) / 300)) * 0.5, PropertyValue('Power Output') * 100, 0.5 + 0.016 * TechLevel('tech-panel-efficiency'))",
           "AttributeType": "Pulsar4X.Energy.EnergySolarGenerationAtb"
         },
         {
@@ -3934,7 +3934,7 @@
           "DescriptionFormula": "''",
           "GuiHint": "None",
           "GuiIsEnabledFormula": "if(PropertyValue('Power Source') = 'solar', true, false)",
-          "PropertyFormula": "AtbConstrArgs(550, 300, TechData('tech-panel-efficiency') * ((TechData('tech-panel-bandwidth') * 0.5) / 300), TechData('tech-panel-efficiency') * ((TechData('tech-panel-bandwidth') * 0.5) / 300) * 0.5, PropertyValue('Power Output') * 100)",
+          "PropertyFormula": "AtbConstrArgs(550, 300, Min(100, 2.03 * TechData('tech-panel-efficiency') * ((TechData('tech-panel-bandwidth') * 0.5) / 300)), Min(100, 2.03 * TechData('tech-panel-efficiency') * ((TechData('tech-panel-bandwidth') * 0.5) / 300)) * 0.5, PropertyValue('Power Output') * 100, 0.5 + 0.016 * TechLevel('tech-panel-efficiency'))",
           "AttributeType": "Pulsar4X.Energy.EnergySolarGenerationAtb"
         },
         {

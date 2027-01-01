@@ -265,7 +265,7 @@ Raised by Jon's answers of 9 Dec 2026 (new-queen growth, section 3; none of thes
 | `OrganTemplates` (slice 2) | the map in section 2 |
 | `SolarArea_m2PerKg` | 1 |
 | `SolarPeakWavelength_nm` / `SolarBandwidth_nm` | 550 / 300 |
-| `SolarBestEfficiency_pct` / `SolarWorstEfficiency_pct` | 12 / 6 (the solarArray template at tech level 0) |
+| `SolarBestEfficiency_pct` / `SolarWorstEfficiency_pct` | 24.4 / 12.2 (makes 12 % of the Sun's light, with a flat top of 0.5) |
 | `StoreKJPerKg` / `StoreCRate` / `StoreEfficiency` | 500 / 1 / 0.9 (the battery-bank template) |
 | `IonExhaustVelocity_ms` / `IonFuelBurn_kgPerSPerKg` / `IonFuelType` / `IonEfficiency` | 40 000 / 0.000004 / `xenon-propellant` / 0.7 (the ion-engine template) |
 | `SensorArea_m2PerKg` / `SensorSensitivity_W` | 0.05 / 8e-12 (0.01 × the 8e-10 sensor scale, [sensor-rework.md](sensor-rework.md)) |
