@@ -220,8 +220,8 @@ public class ColonyComplexTests
         double corridorBefore = complex.GrowthCorridor!.Value.Width;
         int revision = layout.LayoutRevision;
 
-        Assert.That(ColonyComplexes.CheckUpgrade(layout, "port-1", new FacilityFootprint(640, 440, 10)), Is.Null);
-        Assert.That(ColonyComplexes.Upgrade(layout, "port-1", "port-2", "big-port", new FacilityFootprint(640, 440, 10)), Is.Null);
+        Assert.That(ColonyComplexes.CheckUpgrade(layout, "port-1", new FacilityFootprint(640, 420, 10)), Is.Null);
+        Assert.That(ColonyComplexes.Upgrade(layout, "port-1", "port-2", "big-port", new FacilityFootprint(640, 420, 10)), Is.Null);
 
         Assert.That(port.InstallationId, Is.EqualTo("port-2"), "same plot, new instance");
         Assert.That(layout.Plots.Any(p => p.InstallationId == "port-1"), Is.False);
