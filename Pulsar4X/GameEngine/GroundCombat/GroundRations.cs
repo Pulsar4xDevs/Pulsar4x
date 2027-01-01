@@ -98,6 +98,10 @@ internal static class GroundRations
     public static double AfterRest(double morale, double rested, double hungryDays, GroundBattleRulesBlueprint? rules)
         => rules != null && rested > morale && IsStarving(hungryDays, rules) ? Math.Max(morale, Math.Min(rested, rules.HungerMoraleFloor)) : rested;
 
+    /// <summary>The morale of a group after a beat of a clash, in the open or inside, that changes it by <paramref name="change"/>.</summary>
+    public static double AfterBeat(double morale, double change, double hungryDays, GroundBattleRulesBlueprint? rules)
+        => AfterRest(morale, Math.Clamp(morale + change, 0, 100), hungryDays, rules);
+
     /// <summary>After so many days without food hunger takes no more, and they are not counted any further.</summary>
     static double MostHungryDays(GroundBattleRulesBlueprint rules) => rules.RationDays + (rules.HungerMoralePerDay > 0 ? (100 - rules.HungerMoraleFloor) / rules.HungerMoralePerDay : 0);
 
