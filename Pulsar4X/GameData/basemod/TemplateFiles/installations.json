@@ -1526,38 +1526,38 @@
             "Id": "slipway",
             "Side": "Center",
             "Op": "rect",
-            "X": 0.03,
-            "W": 0.7,
-            "H": 0.44,
+            "X": 0.0,
+            "W": 0.75,
+            "H": 0.46,
             "Resources": {
               "space-crete": 1.0,
               "structural-steel": 1.0
             },
-            "Rise": { "Form": "Block", "Top": 0.08 }
+            "Rise": { "Form": "Block", "Top": 0.06 }
           },
           {
             "Id": "gantry-north",
             "Side": "Port",
             "Op": "rect",
-            "X": 0.03,
-            "W": 0.7,
-            "H": 0.08,
+            "X": 0.04,
+            "W": 0.69,
+            "H": 0.07,
             "Resources": {
               "structural-steel": 1.0
             },
-            "Rise": { "Form": "Mast", "Top": 1 }
+            "Rise": { "Form": "Mast", "Top": 0.72 }
           },
           {
             "Id": "gantry-south",
             "Side": "Starboard",
             "Op": "rect",
-            "X": 0.03,
-            "W": 0.7,
-            "H": 0.08,
+            "X": 0.04,
+            "W": 0.69,
+            "H": 0.07,
             "Resources": {
               "structural-steel": 1.0
             },
-            "Rise": { "Form": "Mast", "Top": 1 }
+            "Rise": { "Form": "Mast", "Top": 0.72 }
           },
           {
             "Id": "fabrication-hall",

@@ -125,7 +125,7 @@ public class ColonyComplexTests
             Assert.That(runway.Envelope.Expanded(50).Contains(pad.PositionM), Is.False, "clear of the runway");
             Assert.That(approaches.Any(z => ColonyGeometry.Contains(z.Polygon, pad.PositionM)), Is.False, "clear of the approaches");
             var downrange = new Vec2(Math.Cos(pad.DownrangeRad), Math.Sin(pad.DownrangeRad));
-            Assert.That(Dot(downrange, pad.PositionM - runway.Envelope.Centre), Is.GreaterThan(0), "leads away from the runway");
+            Assert.That(Dot(downrange, outward), Is.GreaterThan(0.99), "climbs out over open country, away from the town");
         }
         // Nothing of the complex sits in its own approach zones.
         foreach (var plot in layout.Plots)
@@ -373,5 +373,33 @@ public class ColonyComplexTests
             Assert.That(plot, Is.Not.Null, reason);
             Assert.That(plot!.Envelope.Corners().Max(c => Dot(c - Founding(layout).Transform.OriginM, outward)), Is.LessThanOrEqualTo(1e-6), "the town grows away from the complex");
         }
+    }
+
+    [Test]
+    public void ClaimingSpaceport_SyncsLaunchPadsToModelPads_AndFacesOpenCountry()
+    {
+        var layout = Founded();
+        var complex = Founding(layout);
+        var outward = OutwardOf(complex);
+        var data = Data();
+        foreach (var item in JArray.Parse(File.ReadAllText("Data/basemod/TemplateFiles/storage.json")).OfType<JObject>())
+        {
+            if (item["Payload"]?["UniqueID"]?.ToString() == "spaceport")
+                data.ComponentTemplates["spaceport"] = item["Payload"]!.ToObject<ComponentTemplateBlueprint>()!;
+        }
+        var fp = new FacilityFootprint(240, 120, 36);
+        var plot = ColonyComplexes.Claim(layout, data, "inst-port", "design-port", "spaceport", "spaceport", fp, true, out var reason);
+        Assert.That(reason, Is.Null);
+        Assert.That(plot, Is.Not.Null);
+        Assert.That(complex.LaunchPads, Has.Count.EqualTo(2), "spaceport model has pad-west and pad-east");
+        foreach (var pad in complex.LaunchPads)
+        {
+            Assert.That(plot!.Footprint!.Value.Contains(pad.PositionM), "pad sits on the built spaceport footprint");
+            var dir = new Vec2(Math.Cos(pad.DownrangeRad), Math.Sin(pad.DownrangeRad));
+            Assert.That(Dot(dir, outward), Is.GreaterThan(0.99), "launch downrange points straight out over open country");
+        }
+        // Both pads sit on the outward (+Y) half of the spaceport footprint.
+        foreach (var pad in complex.LaunchPads)
+            Assert.That(Dot(pad.PositionM - plot!.Footprint!.Value.Centre, outward), Is.GreaterThan(0), "pads sit on the outward side of the spaceport");
     }
 }

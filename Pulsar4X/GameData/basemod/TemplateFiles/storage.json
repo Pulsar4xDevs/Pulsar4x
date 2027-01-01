@@ -844,7 +844,7 @@
           "Kind": "spaceport",
           "Albedo": 0.35,
           "Hardness": "Heavy",
-          "HeightM": 20,
+          "HeightM": 36,
           "AreaProperty": "Ground Area"
         },
         "Zones": [
@@ -853,33 +853,45 @@
             "Side": "Port",
             "Op": "disc",
             "X": 0.02,
-            "W": 0.3,
+            "W": 0.29,
             "H": 0.55,
             "Resources": {
               "space-crete": 1.0,
               "structural-steel": 1.0
             },
-            "Rise": { "Form": "Block", "Top": 0.04 }
+            "Rise": { "Form": "Block", "Top": 0.03 }
+          },
+          {
+            "Id": "launch-tower",
+            "Side": "Port",
+            "Op": "rect",
+            "X": 0.315,
+            "W": 0.04,
+            "H": 0.16,
+            "Resources": {
+              "structural-steel": 1.0
+            },
+            "Rise": { "Form": "Mast", "Top": 1.0 }
           },
           {
             "Id": "pad-east",
             "Side": "Port",
             "Op": "disc",
-            "X": 0.34,
-            "W": 0.3,
+            "X": 0.36,
+            "W": 0.29,
             "H": 0.55,
             "Resources": {
               "space-crete": 1.0,
               "structural-steel": 1.0
             },
-            "Rise": { "Form": "Block", "Top": 0.04 }
+            "Rise": { "Form": "Block", "Top": 0.03 }
           },
           {
             "Id": "apron",
             "Side": "Starboard",
             "Op": "rect",
             "X": 0.02,
-            "W": 0.62,
+            "W": 0.63,
             "H": 0.38,
             "Resources": {
               "space-crete": 0.5
@@ -899,7 +911,7 @@
               "fluid-system": 1.0,
               "control-unit": 1.0
             },
-            "Rise": { "Form": "Hall", "Top": 0.6 }
+            "Rise": { "Form": "Hall", "Top": 0.34 }
           },
           {
             "Id": "cargo-shed",
@@ -912,7 +924,7 @@
             "Resources": {
               "structural-steel": 1.0
             },
-            "Rise": { "Form": "Hall", "Top": 0.8 }
+            "Rise": { "Form": "Hall", "Top": 0.44 }
           },
           {
             "Id": "cargo",
@@ -923,7 +935,7 @@
             "H": 0.44,
             "Resources": {  },
             "Contents": "cargo",
-            "Rise": { "Form": "Block", "Top": 0.7 }
+            "Rise": { "Form": "Block", "Top": 0.38 }
           }
         ],
         "Hardpoints": []

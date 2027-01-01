@@ -255,4 +255,64 @@ public class ShipBuildSceneTests
         Assert.That(Math.Atan2(mf.Y, mf.X), Is.EqualTo(mid).Within(1e-9));
         Assert.That(mf.X * ms.X + mf.Y * ms.Y, Is.EqualTo(0).Within(1e-9));
     }
+
+    [Test]
+    public void YardPose_UsesSavedFootprintHeading_AndSequenceFlowsEndToEndFromSlipwayToOpenCountry()
+    {
+        double heading = 0.65;
+        double cos = Math.Cos(heading), sin = Math.Sin(heading);
+        var yardCentre = new ColonyPointView(100, -40);
+        var yardPlot = new ColonyPlotView("c-yard", "Built", "shipyard", "c", "i-yard", "d-yard", yardCentre, 370, 130, heading, yardCentre, 240, 80);
+        var outwardRad = Math.Atan2(cos, -sin);
+        var padPos = new ColonyPointView(yardCentre.X - sin * 220, yardCentre.Y + cos * 220);
+        var pad = new ColonyPadAnchor(padPos.X, padPos.Y, 5, ColonyPadSource.SpaceportPad);
+        var lot = new ColonyLotView("d-yard", "Shipyard", "Shipyard", "shipyard", 1, 1, 240, 80, 60, 1000, -120, -40, 240, 80,
+            new[] { new ColonyCellView(0, 0, 1) },
+            new[] { new ColonyZoneView("slipway", "rect", -120, -18, 60, 18, 0, null, "space-crete", 0.5) })
+        {
+            Solids = new[] { new ColonySolidView(0, "Box", -120, -18, 0, 60, 18, 3.6, 0) },
+        };
+        var saved = new ColonySavedLayoutView(1, new[] { yardPlot }, Array.Empty<ColonyWayView>(), Array.Empty<ColonyWaterLineView>(), Array.Empty<ColonyOutlineView>())
+        {
+            LaunchPads = new[] { new ColonyLaunchPadView("c", padPos, outwardRad) },
+        };
+        var view = new ColonyLayoutView(500, 500, new[] { lot }) { Saved = saved };
+
+        var yardPose = ShipBuildScene.YardPoseOf(view, pad);
+        // Slipway centre is at local (-30, 0), rotated by heading.
+        Assert.That(yardPose.Anchor.EastM, Is.EqualTo(yardCentre.X - 30 * cos).Within(1e-6));
+        Assert.That(yardPose.Anchor.NorthM, Is.EqualTo(yardCentre.Y - 30 * sin).Within(1e-6));
+        Assert.That(yardPose.SlipwayHeadingRad, Is.EqualTo(heading).Within(1e-9));
+        Assert.That(yardPose.ExitHeadingRad, Is.EqualTo(heading + Math.PI).Within(1e-9));
+
+        double downrange = ShipBuildScene.DownrangeOf(view, pad, yardPose.Anchor);
+        Assert.That(downrange, Is.EqualTo(outwardRad).Within(1e-9));
+
+        var path = HullLaunchFlight.TransferPath((yardPose.Anchor.EastM, yardPose.Anchor.NorthM), yardPose.ExitHeadingRad, yardPose.ClearDistanceM,
+            (pad.EastM, pad.NorthM), downrange);
+        Assert.That(path.Count, Is.GreaterThanOrEqualTo(5));
+        Assert.That(path[0].EastM, Is.EqualTo(yardPose.Anchor.EastM).Within(1e-6));
+        Assert.That(path[^1].EastM, Is.EqualTo(pad.EastM).Within(1e-6));
+        Assert.That(path[^1].NorthM, Is.EqualTo(pad.NorthM).Within(1e-6));
+
+        var roll = HullLaunchFlight.SequencePose(0.10, 120, 8, pad.UpM, path, downrange);
+        Assert.That(roll.Stage, Is.EqualTo(HullLaunchStage.Rollout));
+        Assert.That(roll.At.UpM, Is.EqualTo(pad.UpM + 8).Within(1e-6));
+        Assert.That(roll.Heading.UpM, Is.EqualTo(0).Within(1e-6));
+
+        var erect = HullLaunchFlight.SequencePose(HullLaunchFlight.RolloutShare + 0.05, 120, 8, pad.UpM, path, downrange);
+        Assert.That(erect.Stage, Is.EqualTo(HullLaunchStage.Erect));
+        Assert.That(erect.Heading.UpM, Is.GreaterThan(0.1).And.LessThan(0.99));
+
+        var ign = HullLaunchFlight.SequencePose(HullLaunchFlight.TransferShare + 0.01, 120, 8, pad.UpM, path, downrange);
+        Assert.That(ign.Stage, Is.EqualTo(HullLaunchStage.Ignition));
+
+        var climb = HullLaunchFlight.SequencePose(0.55, 120, 8, pad.UpM, path, downrange);
+        Assert.That(climb.Stage, Is.EqualTo(HullLaunchStage.Climb));
+
+        var sep = HullLaunchFlight.SequencePose(0.90, 120, 8, pad.UpM, path, downrange);
+        Assert.That(sep.Stage, Is.EqualTo(HullLaunchStage.Separated));
+        double movedOut = (sep.At.EastM - pad.EastM) * Math.Cos(downrange) + (sep.At.NorthM - pad.NorthM) * Math.Sin(downrange);
+        Assert.That(movedOut, Is.GreaterThan(100), "pitches over downrange toward open country");
+    }
 }

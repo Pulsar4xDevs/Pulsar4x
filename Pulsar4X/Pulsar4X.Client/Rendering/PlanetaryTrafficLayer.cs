@@ -1010,7 +1010,8 @@ namespace Pulsar4X.Client.Rendering
             ShipBuildScene.Watch(entity.Id, industry, wall);
             var layout = entity.GetView<ColonyLayoutView>();
             var pad = ColonyGroundPatchCache.Shared.PadOf(entity.Id, layout, site.SpaceportStyle, entity.GetView<ColonyGroundView>());
-            var yard = ShipBuildScene.YardOf(layout, pad);
+            var yardPose = ShipBuildScene.YardPoseOf(layout, pad);
+            var yard = yardPose.Anchor;
             var surface = body.SurfaceInWorld(lat, lon);
             var centre = Flat(body.WorldPosition_m);
             var ground = new GroundView(camera, frame, centre, radiusM);
@@ -1018,17 +1019,18 @@ namespace Pulsar4X.Client.Rendering
             {
                 var (minX, maxX, half) = Extent(built.Fine);
                 var at = centre + surface.OffsetM(yard.EastM, yard.NorthM, yard.UpM + half);
-                DrawCradle(camera, ground, built.Fine, job.Progress, at, surface.East, surface.North, surface.Up, minX, maxX, half, light);
+                double yc = Math.Cos(yardPose.ExitHeadingRad), ys = Math.Sin(yardPose.ExitHeadingRad);
+                var yForward = surface.East * (float)yc + surface.North * (float)ys;
+                var ySide = surface.East * (float)(-ys) + surface.North * (float)yc;
+                DrawCradle(camera, ground, built.Fine, job.Progress, at, yForward, ySide, surface.Up, minX, maxX, half, light);
             }
             if (ShipBuildScene.LaunchPhase(entity.Id, wall) is { } launch)
             {
                 var hull = DesignModel(client, launch.Run.DesignId)?.Fine;
-                var padM = centre + surface.OffsetM(pad);
-                // Downrange is the pad's stored heading in the saved complex (away from the runway), else away from the yard.
+                // Downrange is the pad's stored outward heading in the saved complex (over open country, away from town).
                 double heading = ShipBuildScene.DownrangeOf(layout, pad, yard);
-                var downrange = surface.East * (float)Math.Cos(heading) + surface.North * (float)Math.Sin(heading);
-                DrawLaunch(camera, ground, hull, launch.Phase, padM, downrange, surface.Up, body.PressureAtm > PlanetaryTraffic.AtmosphereMinAtm,
-                    radiusM, wall, light);
+                DrawLaunch(camera, ground, hull, launch.Phase, centre, surface, yardPose, pad, heading,
+                    body.PressureAtm > PlanetaryTraffic.AtmosphereMinAtm, radiusM, wall, light);
             }
         }
 
@@ -1137,55 +1139,80 @@ namespace Pulsar4X.Client.Rendering
             DrawCradle(camera, new GroundView(camera, default, Vector3.Zero, 0) { Project = Of }, model, progress, atM, forward, side, up, minX, maxX, half, light);
         }
 
-        // A hull launching from the pad at `padM` on its strap-on boosters: the boosters' bodies and plumes, the hull's own model and
-        // plume once they separate, and the cloud on the pad at ignition.
-        void DrawLaunch(Camera camera, GroundView ground, Mesh3D? hull, double phase, Vector3 padM, Vector3 downrange, Vector3 up,
-            bool atmosphere, double radiusM, double wall, MapLight? light)
+        // A hull rolling out from its shipyard slipway onto the launchpad, erecting to vertical, and launching on its strap-on boosters:
+        // crawlerway bed during rollout/erect, boosters' bodies and plumes, the hull's own model and plume once they separate, and the pad cloud.
+        void DrawLaunch(Camera camera, GroundView ground, Mesh3D? hull, double phase, Vector3 centre, ColonySurfaceFrame surface,
+            ShipBuildScene.YardPose yardPose, ColonyPadAnchor pad, double downrangeRad, bool atmosphere, double radiusM, double wall, MapLight? light)
         {
             var (minX, maxX, half) = hull != null ? Extent(hull) : (-30, 30, 4);
             double lengthM = maxX - minX;
-            var pose = HullLaunchFlight.Pose(phase, lengthM, half);
+            var path = HullLaunchFlight.TransferPath((yardPose.Anchor.EastM, yardPose.Anchor.NorthM), yardPose.ExitHeadingRad, yardPose.ClearDistanceM,
+                (pad.EastM, pad.NorthM), downrangeRad);
+            var seq = HullLaunchFlight.SequencePose(phase, lengthM, half, pad.UpM, path, downrangeRad);
+
+            var padM = centre + surface.OffsetM(pad);
+            var downrange = surface.East * (float)Math.Cos(downrangeRad) + surface.North * (float)Math.Sin(downrangeRad);
+            var up = surface.Up;
             var side = new Vector3(up.Y * downrange.Z - up.Z * downrange.Y, up.Z * downrange.X - up.X * downrange.Z, up.X * downrange.Y - up.Y * downrange.X);
-            Vector3 W((double X, double Y, double Z) p) => padM + downrange * p.X + side * p.Y + up * p.Z;
-            Vector3 D((double X, double Y, double Z) p) => downrange * p.X + side * p.Y + up * p.Z;
+            Vector3 WPad((double X, double Y, double Z) p) => padM + downrange * p.X + side * p.Y + up * p.Z;
+            Vector3 DPad((double X, double Y, double Z) p) => downrange * p.X + side * p.Y + up * p.Z;
+            Vector3 WCol((double EastM, double NorthM, double UpM) p) => centre + surface.OffsetM(p.EastM, p.NorthM, p.UpM);
+            Vector3 DCol((double EastM, double NorthM, double UpM) v) => surface.East * (float)v.EastM + surface.North * (float)v.NorthM + up * (float)v.UpM;
+
             var (padScreen, padPpm) = ground.Of(padM);
-            if (!OnScreen(padScreen, camera, HullLaunchFlight.ClimbLengths * lengthM * padPpm + 100))
+            if (!OnScreen(padScreen, camera, HullLaunchFlight.ClimbLengths * lengthM * padPpm + 300))
                 return;
-            if (phase < 0.25)
+
+            // Crawlerway highlight while rolling out or erecting.
+            if (seq.Stage is HullLaunchStage.Rollout or HullLaunchStage.Erect)
             {
-                double strength = phase < HullLaunchFlight.IgnitionShare ? phase / HullLaunchFlight.IgnitionShare : 1 - (phase - HullLaunchFlight.IgnitionShare) / 0.17;
-                double r = lengthM * padPpm * (0.6 + 1.5 * phase / 0.25);
+                var track = TrafficGeometry.Colour(0.92, 0.76, 0.28, 0.45);
+                for (int i = 0; i + 1 < path.Count; i++)
+                {
+                    var a = ground.Of(WCol((path[i].EastM, path[i].NorthM, pad.UpM + 0.5))).Screen;
+                    var b = ground.Of(WCol((path[i + 1].EastM, path[i + 1].NorthM, pad.UpM + 0.5))).Screen;
+                    Line(_solid, a.X, a.Y, b.X, b.Y, Math.Max(1.5, 2.5 * padPpm), track);
+                }
+            }
+
+            if (seq.Stage is HullLaunchStage.Ignition or HullLaunchStage.Climb && seq.FlightPhase < 0.25)
+            {
+                double fp = seq.FlightPhase;
+                double strength = fp < HullLaunchFlight.IgnitionShare ? fp / HullLaunchFlight.IgnitionShare : 1 - (fp - HullLaunchFlight.IgnitionShare) / 0.17;
+                double r = lengthM * padPpm * (0.6 + 1.5 * fp / 0.25);
                 var (cr, cg, cb) = atmosphere ? (0.9, 0.9, 0.88) : (0.62, 0.61, 0.6);
                 _smoke.Glow(padScreen.X, padScreen.Y, r, r * 0.5, new Vector2(1, 0), TrafficGeometry.Colour(cr, cg, cb, 0.6 * Math.Max(0, strength)),
                     TrafficGeometry.Colour(cr, cg, cb, 0));
             }
             double boosterM = HullLaunchFlight.BoosterLengths * lengthM;
             var bodyColour = TrafficGeometry.Colour(0.86, 0.86, 0.84, 1);
-            foreach (var b in pose.Boosters)
+            foreach (var b in seq.Boosters)
             {
                 if (b.Alpha <= 0.01)
                     continue;
-                var at = W(b.At);
-                var heading = D(b.Heading);
+                var at = WPad(b.At);
+                var heading = DPad(b.Heading);
                 var (s, ppm) = ground.Of(at);
                 double height = b.At.Z;
-                AddPlumeModel(camera, heading, 0.5, HullLaunchFlight.BoosterRadiusLengths / HullLaunchFlight.BoosterLengths, b.Thrust,
-                    AirAt(height, atmosphere, radiusM), height / boosterM - 0.5, boosterM, s, ppm, (float)b.Alpha, wall);
+                if (b.Thrust > 0)
+                    AddPlumeModel(camera, heading, 0.5, HullLaunchFlight.BoosterRadiusLengths / HullLaunchFlight.BoosterLengths, b.Thrust,
+                        AirAt(height, atmosphere, radiusM), height / boosterM - 0.5, boosterM, s, ppm, (float)b.Alpha, wall);
                 var nose = ground.Of(at + heading * (boosterM / 2)).Screen;
                 var tail = ground.Of(at - heading * (boosterM / 2)).Screen;
                 Line(_solid, tail.X, tail.Y, nose.X, nose.Y, Math.Max(2, 2 * HullLaunchFlight.BoosterRadiusLengths * lengthM * ppm),
                     TrafficGeometry.Colour(0.86, 0.86, 0.84, b.Alpha));
             }
-            var hullAt = W(pose.At);
-            var hullHeading = D(pose.Heading);
+            var hullAt = WCol(seq.At);
+            var hullHeading = DCol(seq.Heading);
+            var hullUp = DCol(seq.Up);
             var (hs, hppm) = ground.Of(hullAt);
-            if (pose.Stage == HullLaunchStage.Separated)
-                AddPlumeModel(camera, hullHeading, 0.5, 0.06, pose.Thrust, AirAt(pose.At.Z, atmosphere, radiusM), pose.At.Z / lengthM - 0.5,
+            if (seq.Stage == HullLaunchStage.Separated)
+                AddPlumeModel(camera, hullHeading, 0.5, 0.06, seq.Thrust, AirAt(seq.At.UpM - pad.UpM, atmosphere, radiusM), (seq.At.UpM - pad.UpM) / lengthM - 0.5,
                     lengthM, hs, hppm, 1, wall);
             if (hull != null)
             {
                 var origin = hullAt - hullHeading * ((minX + maxX) / 2);
-                AddModel(camera, hull, origin, hullHeading, side, 1, ground.Of(origin).Screen, hppm, 1, light);
+                AddModel(camera, hull, origin, hullHeading, hullUp, 1, ground.Of(origin).Screen, hppm, 1, light);
             }
             else
             {
