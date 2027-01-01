@@ -11,7 +11,7 @@ namespace Pulsar4X.Client;
 /// A clash's playback in 3D: the ground, the groups as figures on it, and what flies, bursts and smokes, at the moment that a
 /// <see cref="GroundClashPlayer"/> shows. It only reads that, and needs no window.
 /// </summary>
-internal sealed class GroundScene3D : GroundPainter3D
+internal sealed partial class GroundScene3D : GroundPainter3D
 {
     /// <summary>A group in the picture.</summary>
     /// <param name="Foot">The middle of it on the ground, and <paramref name="Top"/> over its figures' heads.</param>
@@ -66,7 +66,7 @@ internal sealed class GroundScene3D : GroundPainter3D
             for (int i = 0; i < _clash.Groups.Count; i++)
             {
                 GroundGroupFrame a = _clash.Frames[beat][i], b = _clash.Frames[beat + 1][i];
-                if (_clash.Groups[i].Kind is GroundUnitKind.Infantry or GroundUnitKind.PowerArmour || !a.OnMap)
+                if (_clash.Groups[i].Kind is GroundUnitKind.Infantry or GroundUnitKind.PowerArmour or GroundUnitKind.Sandworm || !a.OnMap)
                     continue;
                 for (int figure = b.Fit; figure < a.Fit; figure++)
                 {
@@ -112,6 +112,7 @@ internal sealed class GroundScene3D : GroundPainter3D
         Field(yourSide);
         Scorches(shotsAt);
         AllGroups(yourSide, picked);
+        Sandworms((float)(seconds % 1000));
         Wrecks(t, (float)(seconds % 1000));
         Clouds(smoke, (float)(seconds % 1000));
         Crashes(t, (float)(seconds % 1000));
@@ -142,7 +143,8 @@ internal sealed class GroundScene3D : GroundPainter3D
             return apart;
         _whole.SeenBy = _player.SeenBy;
         _whole.Seek(frame);
-        var shown = _whole.Shown();
+        // A sandworm comes up right under somebody.
+        var shown = _whole.Shown().Where(g => _clash.Groups[g.Index].Beast == null).ToList();
         var places = shown.Select(g => new Vector2((float)g.XM, (float)g.YM)).ToArray();
         GroundClashPlayer.Spread(places, new Vector2(13, 13) * _size);
         apart = new Vector2[_clash.Groups.Count];
@@ -187,6 +189,7 @@ internal sealed class GroundScene3D : GroundPainter3D
         return view.Kind switch
         {
             GroundUnitKind.PowerArmour => GroundModel3D.PowerArmour,
+            GroundUnitKind.Sandworm => GroundModel3D.Sandworm,
             GroundUnitKind.Armour => GroundModel3D.Tank,
             GroundUnitKind.Carrier => GroundModel3D.Carrier,
             GroundUnitKind.Supply or GroundUnitKind.TroopTruck => GroundModel3D.Truck,
@@ -306,7 +309,8 @@ internal sealed class GroundScene3D : GroundPainter3D
         float alpha = g.Alpha * (g.Frame.Withdrawn ? 0.55f : 1);
         foreach (var figure in group.Figures)
         {
-            Disc(figure.Foot, figure.Model.HeightM > 1.9f && view.Kind is not (GroundUnitKind.Infantry or GroundUnitKind.PowerArmour) ? 4 * _size : 1.5f * _size, new Vector4(0, 0, 0, 0.38f * alpha), 8);
+            if (view.Beast == null)
+                Disc(figure.Foot, figure.Model.HeightM > 1.9f && view.Kind is not (GroundUnitKind.Infantry or GroundUnitKind.PowerArmour) ? 4 * _size : 1.5f * _size, new Vector4(0, 0, 0, 0.38f * alpha), 8);
             Model(figure, side, alpha);
         }
         // A ring on the ground tells whose it is from afar.

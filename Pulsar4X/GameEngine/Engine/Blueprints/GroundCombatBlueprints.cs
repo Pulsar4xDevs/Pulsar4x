@@ -71,6 +71,8 @@ namespace Pulsar4X.Blueprints
         FuelTank,
         /// <summary>Of a vehicle: a fuel cell or a reactor that gives an electric motor its power.</summary>
         PowerSupply,
+        /// <summary>What a beast has in place of a crew: a knot of nerves. It is dead when it has lost all of them.</summary>
+        Nerve,
     }
 
     /// <summary>What a unit goes over the ground on. How fast each is where, <see cref="GroundClashRulesBlueprint.Mobility"/> says.</summary>
@@ -86,6 +88,8 @@ namespace Pulsar4X.Blueprints
         Hover,
         /// <summary>A vessel. It goes nowhere but where the water is as deep as its draft (<see cref="Pulsar4X.GroundCombat.GroundFloating"/>).</summary>
         Boat,
+        /// <summary>A sandworm: under the sand, and nearly helpless on top of it (<see cref="GroundBurrowRulesBlueprint"/>).</summary>
+        Burrower,
     }
 
     /// <summary>A section of a body or hull at <see cref="XM"/>, metres: from feet to head, or from a vehicle's rear to its front.</summary>
@@ -204,6 +208,8 @@ namespace Pulsar4X.Blueprints
         public GroundBurstBlueprint? Burst { get; set; }
         /// <summary>For a pulse of a laser: what comes out of it. It weighs nothing and has no speed; what a table's speed bands stand for is the share of its energy that gets there.</summary>
         public GroundBeamBlueprint? Beam { get; set; }
+        /// <summary>No round at all: what a beast takes its prey with. It is here so that reports have a name for what was lost to it.</summary>
+        public bool Jaws { get; set; }
         /// <summary>
         /// A smoke shell: the smoke (0 to 100) that one lays where it comes down (<see cref="GroundSmokeRulesBlueprint"/>). Artillery fires it at groups
         /// with lasers, and never straight at anybody.
@@ -333,6 +339,10 @@ namespace Pulsar4X.Blueprints
         public bool Secondary { get; set; }
         /// <summary>Gun only: aimed rounds in one beat of a clash, from a group that is neither suppressed nor moving.</summary>
         public double RoundsPerBeat { get; set; }
+        /// <summary>The jaws of a sandworm, a gun that fires nothing: how far they reach from the middle of the mouth when it comes up under somebody.</summary>
+        public double EngulfM { get; set; }
+        /// <summary>The body of a beast: a shell with a smaller blast than this, in kilograms of TNT, does nothing to it.</summary>
+        public double LeastBlastKg { get; set; }
         /// <summary>Gun only: nobody opens fire from further away.</summary>
         public double RangeM { get; set; }
         /// <summary>
@@ -926,8 +936,46 @@ namespace Pulsar4X.Blueprints
         /// <summary>When a group in the open lays down its arms.</summary>
         public GroundSurrenderRulesBlueprint Surrender { get; set; } = new();
 
+        /// <summary>Sandworms, and what others do about them.</summary>
+        public GroundBurrowRulesBlueprint Burrow { get; set; } = new();
+
         // ----- the battlefield -----
         public BattleTerrainRulesBlueprint Terrain { get; set; } = new();
+    }
+
+    /// <summary>
+    /// How sandworms fight (<see cref="GroundMobility.Burrower"/>): under the sand, where nobody sees or hits them, and up at whoever they hear. How fast they go there, their running gear and
+    /// <see cref="GroundClashRulesBlueprint.Mobility"/> say. Saves and data from before there were any get these numbers.
+    /// </summary>
+    public class GroundBurrowRulesBlueprint
+    {
+        /// <summary>The ground that they can go under, where at least <see cref="LeastDepthM"/> of it is loose, in patches of at least <see cref="LeastCells"/> cells. They do not leave it. An array, since a list would be added to by the data and not replaced.</summary>
+        public Pulsar4X.Api.Surfaces.SurfaceKind[] Grounds { get; set; } = { Pulsar4X.Api.Surfaces.SurfaceKind.Sand };
+        public double LeastDepthM { get; set; } = 1;
+        public int LeastCells { get; set; } = 40;
+        /// <summary>The share of its speed that is left to one on top of the ground, where it lies when there is nothing to go under.</summary>
+        public double SurfacePace { get; set; } = 0.1;
+        /// <summary>How far one hears a group that moves or fires, and the share of that for one that keeps still.</summary>
+        public double HearsM { get; set; } = 6000;
+        public double StillHeardShare { get; set; } = 0.6;
+        /// <summary>How near to somebody it has to be to come up at him. Also how far those who stand beside the sand are in danger.</summary>
+        public double ReachM { get; set; } = 60;
+        /// <summary>How long it lies on the sand before it goes down again, and the least time from one attack to the next.</summary>
+        public double UpMinutes { get; set; } = 3;
+        public double BetweenMinutes { get; set; } = 12;
+        /// <summary>How likely it gets the one that it comes up under, and what share of those whom its body could come down on it crushes.</summary>
+        public double TakesChance { get; set; } = 0.85;
+        public double CrushShare { get; set; } = 0.25;
+        /// <summary>The suppression that it adds to those who see it come up within this distance.</summary>
+        public double SuppressionM { get; set; } = 200;
+        public double Suppression { get; set; } = 50;
+        /// <summary>When it has swallowed somebody in so many attacks, it has fed and goes away.</summary>
+        public int MostMeals { get; set; } = 4;
+        /// <summary>How high the dust stands over one that goes under the sand, and how far off that is seen.</summary>
+        public double DustM { get; set; } = 12;
+        public double DustSeenM { get; set; } = 4000;
+        /// <summary>A group on the sand that has wormsign in sight goes to ground that no worm can get to, when there is some within this distance.</summary>
+        public double RefugeM { get; set; } = 400;
     }
 
     /// <summary>How a side goes over the field in a battle without an objective. Saves and data from before there were any get these numbers.</summary>

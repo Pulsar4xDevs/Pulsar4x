@@ -16,6 +16,8 @@ public sealed record PlaybackGroup(int Side, GroupState State, bool OnMap, bool 
     public GroupDrill Drill { get; init; }
     /// <summary>When in the beat that ends with this frame the enemy first found it, 0 to 1, or null when it did not: when its fire gave it away, and else 0, the start.</summary>
     public double? FoundAt { get; init; }
+    /// <summary>A sandworm that is under the sand.</summary>
+    public bool Buried { get; init; }
 }
 
 /// <summary>
@@ -41,6 +43,9 @@ public static class ClashPlayback
         // Those who get in at the start sit in their transports from the first frame on.
         foreach (var x in report.Events.TakeWhile(e => e.Beat == 0).OfType<GroupMounted>())
             Seat(x.GroupId, x.TransportId);
+        // And worms are under the sand.
+        foreach (var x in report.Events.TakeWhile(e => e.Beat == 0).OfType<GroupDived>())
+            Of(x.GroupId).Buried = true;
         PlaybackGroup[] Frame()
         {
             for (int i = 0; i < now.Length; i++)
@@ -63,6 +68,12 @@ public static class ClashPlayback
                         break;
                     case GroupMoved x:
                         (Of(x.GroupId).PositionM, Of(x.GroupId).FacingDeg) = (x.ToM, x.FacingDeg);
+                        break;
+                    case GroupDived x:
+                        (Of(x.GroupId).Buried, Of(x.GroupId).Spotted) = (true, false);
+                        break;
+                    case GroupSurfaced x:
+                        Of(x.GroupId).Buried = false;
                         break;
                     case GroupActed x:
                         Of(x.GroupId).Action = x.Action;
@@ -196,7 +207,7 @@ public static class ClashPlayback
         public double FacingDeg, Suppression, Morale, DugIn;
         public GroupAction Action;
         public GroupMood Mood;
-        public bool Withdrawn, Surrendered, OnMap, Spotted;
+        public bool Withdrawn, Surrendered, OnMap, Spotted, Buried;
         public int RidesIn;
         public GroupDrill Drill;
         public double? FoundAt;
@@ -261,7 +272,7 @@ public static class ClashPlayback
             return _was = _was with
             {
                 State = s with { PositionM = PositionM, FacingDeg = FacingDeg, Members = members, Suppression = Suppression, Morale = Morale, DugIn = DugIn, Ammo = ammo, Action = Action, Withdrawn = Withdrawn, Surrendered = Surrendered, Mood = Mood },
-                OnMap = OnMap, Spotted = Spotted, RidesIn = RidesIn, Drill = Drill, FoundAt = FoundAt,
+                OnMap = OnMap, Spotted = Spotted, RidesIn = RidesIn, Drill = Drill, FoundAt = FoundAt, Buried = Buried,
             };
         }
     }

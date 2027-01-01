@@ -308,6 +308,10 @@ namespace Pulsar4X.Sensors
         /// </summary>
         public static double InBandShare(EMWaveForm signal, double bandMin_nm, double bandMax_nm)
         {
+            // A star's light, and the starlight bodies and ships reflect, follows Planck's curve, as for the solar
+            // panels, not the triangle drawn between its min and max.
+            if (signal.Starlight && signal.Blackbody_K > 0)
+                return BlackbodyInBandShare(signal, bandMin_nm, bandMax_nm);
             double a = signal.WavelengthMin_nm;
             double b = signal.WavelengthMax_nm;
             if (b <= a)
@@ -327,6 +331,43 @@ namespace Pulsar4X.Sensors
             }
 
             return Math.Max(0, Below(bandMax_nm) - Below(bandMin_nm));
+        }
+
+        static readonly System.Collections.Concurrent.ConcurrentDictionary<(double Kelvin, double Min_nm, double Max_nm), double> BlackbodyShares = new();
+
+        /// <summary>
+        /// <see cref="InBandShare"/> of a blackbody's light, from <see cref="BlackbodySpectrum"/>, kept per temperature and
+        /// band so a scan does not redo Planck's sums for every contact: a system's stars and the sensor bands are few.
+        /// </summary>
+        static double BlackbodyInBandShare(EMWaveForm signal, double bandMin_nm, double bandMax_nm)
+        {
+            // One sensor checks contact after contact in the same band against the same star's light, so the last
+            // answer is kept per thread and reused without hashing or allocating.
+            if (LastBlackbodySignal != null && ReferenceEquals(LastBlackbodySignal, signal) && LastBlackbodyMin_nm == bandMin_nm && LastBlackbodyMax_nm == bandMax_nm)
+                return LastBlackbodyShare;
+            double share = LookupBlackbodyShare(signal, bandMin_nm, bandMax_nm);
+            LastBlackbodySignal = signal;
+            LastBlackbodyMin_nm = bandMin_nm;
+            LastBlackbodyMax_nm = bandMax_nm;
+            LastBlackbodyShare = share;
+            return share;
+        }
+
+        [ThreadStatic] static EMWaveForm? LastBlackbodySignal;
+        [ThreadStatic] static double LastBlackbodyMin_nm;
+        [ThreadStatic] static double LastBlackbodyMax_nm;
+        [ThreadStatic] static double LastBlackbodyShare;
+
+        static double LookupBlackbodyShare(EMWaveForm signal, double bandMin_nm, double bandMax_nm)
+        {
+            var key = (signal.Blackbody_K, bandMin_nm, bandMax_nm);
+            if (BlackbodyShares.TryGetValue(key, out double share))
+                return share;
+            share = BlackbodySpectrum.PowerBetween(signal.Blackbody_K, bandMin_nm, bandMax_nm);
+            if (BlackbodyShares.Count > 4096)
+                BlackbodyShares.Clear();
+            BlackbodyShares[key] = share;
+            return share;
         }
 
         /// <summary>
@@ -464,10 +505,10 @@ namespace Pulsar4X.Sensors
         /// A blackbody's waveform at <paramref name="kelvin"/>: from half its Wien peak to three times it (the width the
         /// colonies' waste heat uses; docs/plans/sensor-rework.md, phase 2b).
         /// </summary>
-        public static EMWaveForm BlackbodyWaveform(double kelvin)
+        public static EMWaveForm BlackbodyWaveform(double kelvin, bool starlight = false)
         {
             double peak = 2898000.0 / Math.Max(1, kelvin);
-            return new EMWaveForm(peak * 0.5, peak, peak * 3, Math.Max(1, kelvin));
+            return new EMWaveForm(peak * 0.5, peak, peak * 3, Math.Max(1, kelvin), starlight);
         }
 
         /// <summary>
@@ -614,10 +655,10 @@ namespace Pulsar4X.Sensors
         public static EMWaveForm StarWaveform(SpectralType spectralType, double temperatureC)
         {
             if (StarTypes.IsBrownDwarf(spectralType) || spectralType == SpectralType.NS)
-                return BlackbodyWaveform(temperatureC + 273.15);
+                return BlackbodyWaveform(temperatureC + 273.15, starlight: true);
             double peak = StarPeakWavelengthNm(temperatureC);
             // The hottest stars peak below 300 nm: their light starts at a tenth of the peak, not below zero.
-            return new EMWaveForm(Math.Max(peak * 0.1, peak - 300), peak, peak + 600, temperatureC + 273.15);
+            return new EMWaveForm(Math.Max(peak * 0.1, peak - 300), peak, peak + 600, temperatureC + 273.15, starlight: true);
         }
 
         /// <summary>

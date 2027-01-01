@@ -179,6 +179,9 @@ use. The ground-unit harvester was added as a spice source in `GoodSources` on 2
     [a head in front of the hull](../design/ground-kit-templates.md#parts-adjusted-on-the-unit), and the stock crawler a vehicle of 53 t on three sets of
     tracks. **Defaults:** it still harvests 1,000 kg a day, though it weighs and costs far more than before; a wrecked head harvests
     nothing until it is repaired; one head on a vehicle; on battle maps it still looks like a supply truck.
+17. Built 2 Jan 2027: the worm is no longer a tank hull with a crew, but an articulated animal that burrows. See
+    [sandworms](../design/ground-combat-clash.md#sandworms). A strike prefers armies that stand on sand, and the worm
+    is gone once its battle is over.
 
 ## Tweaker flags (all placeholders)
 

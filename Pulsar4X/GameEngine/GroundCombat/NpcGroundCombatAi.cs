@@ -72,6 +72,9 @@ public static class NpcGroundCombatAi
     /// <summary>An army for an attack over the sea is raised with the supplies for a march of at most so far: to the coast, and on from the other one.</summary>
     public const double SeaMarchKm = 500;
 
+    /// <summary>What a sandworm counts for, about as much as two tank squads. By its weight no army would ever stand up to one, though it eats its fill and goes.</summary>
+    public const double SandwormStrength = 150;
+
     /// <summary>Estimates an army's relative combat strength from living personnel and kit tonnage, each group by its morale. Broken groups count for nothing.</summary>
     public static double EstimateStrength(IEnumerable<GroupState> groups, ModDataStore data)
     {
@@ -88,7 +91,7 @@ public static class NpcGroundCombatAi
                     ? 1
                     : design.GearIn(data).Count(c => c.Kind == GroundComponentKind.Crew);
                 double kitTonnes = design.PartsIn(data).Where(c => c.Kind != GroundComponentKind.Crew).Sum(c => c.MassKg) / 1000.0;
-                score += m.Count * (peoplePerUnit + 0.5 * kitTonnes) * g.Morale / 100;
+                score += m.Count * (design.PartsIn(data).Any(c => c.Kind == GroundComponentKind.Nerve) ? SandwormStrength : peoplePerUnit + 0.5 * kitTonnes) * g.Morale / 100;
             }
         }
         return score;

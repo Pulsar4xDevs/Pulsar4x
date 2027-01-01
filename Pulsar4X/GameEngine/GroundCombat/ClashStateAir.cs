@@ -251,6 +251,8 @@ internal sealed partial class ClashState
     (Flight? By, double Chance) SpottedFromAir(int side, Group g)
     {
         (Flight? By, double Chance) best = default;
+        if (g.Under)
+            return best;
         foreach (var f in _flights)
         {
             if (f.Air.Side != side || !f.Circles || _runner.Rules.Air is not { } rules)

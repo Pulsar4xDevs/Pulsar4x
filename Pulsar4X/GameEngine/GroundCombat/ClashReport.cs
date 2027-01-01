@@ -35,7 +35,15 @@ public sealed record GroupSpotted(int Beat, int GroupId, bool Seen) : GroupEvent
 }
 
 /// <summary>A move, or a turn on the spot.</summary>
-public sealed record GroupMoved(int Beat, int GroupId, Vec2d FromM, Vec2d ToM, double FacingDeg) : GroupEvent(Beat, GroupId);
+public sealed record GroupMoved(int Beat, int GroupId, Vec2d FromM, Vec2d ToM, double FacingDeg) : GroupEvent(Beat, GroupId)
+{
+    /// <summary>For a sandworm, which goes far in a beat and round every rock: where it began, turned and ended.</summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public IReadOnlyList<WayPoint>? Way { get; init; }
+}
+
+/// <summary>A place on a group's way.</summary>
+/// <param name="At">When in the beat it was there, 0 to 1.</param>
+public readonly record struct WayPoint(double At, Vec2d PlaceM);
 
 /// <summary>One gun type of a group fires at one group.</summary>
 /// <param name="Suppression">What the fire adds to the target, before the limit of 100.</param>
@@ -102,6 +110,26 @@ public sealed record GroupRefuelled(int Beat, int GroupId, int FromGroupId, int 
 /// <summary>Support vehicles are refilled by others of the next level up.</summary>
 /// <param name="What"><see cref="ClashRunner.Supplies"/> or <see cref="ClashRunner.CargoFuel"/>.</param>
 public sealed record GroupRefilled(int Beat, int GroupId, int FromGroupId, string What, int Kg) : GroupEvent(Beat, GroupId);
+
+/// <summary>A sandworm goes under the sand. Nobody sees or hits it there.</summary>
+public sealed record GroupDived(int Beat, int GroupId) : GroupEvent(Beat, GroupId)
+{
+    /// <summary>When in the beat, 0 to 1.</summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public double At { get; init; }
+}
+
+/// <summary>It comes up out of the sand at a group, and is in the open until it dives.</summary>
+public sealed record GroupSurfaced(int Beat, int GroupId, int TargetId, Vec2d AtM) : GroupEvent(Beat, GroupId)
+{
+    /// <summary>When in the beat, 0 to 1.</summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public double At { get; init; }
+}
+
+/// <summary>A sandworm that came up at a group took some of it: their <see cref="MemberHit"/> events, first of those who were swallowed and then of the crushed, are the next of the report.</summary>
+public sealed record GroupEngulfed(int Beat, int GroupId, int TargetId, int Swallowed, int Crushed) : GroupEvent(Beat, GroupId);
+
+/// <summary>An enemy sees the dust of a sandworm that goes under the sand, for the first time since it dived. Only the place is known, and there is nothing to shoot at.</summary>
+public sealed record WormsignSeen(int Beat, int GroupId, int ByGroupId, Vec2d AtM) : GroupEvent(Beat, GroupId);
 
 /// <summary>The group gives up the fight.</summary>
 public sealed record GroupWithdrew(int Beat, int GroupId, string Reason) : GroupEvent(Beat, GroupId);

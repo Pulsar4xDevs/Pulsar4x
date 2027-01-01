@@ -25,7 +25,7 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
         [GroundPartKind.Crew] = "Crew", [GroundPartKind.Cargo] = "Cargo and seats", [GroundPartKind.Sensor] = "Sensor", [GroundPartKind.Equipment] = "Equipment",
         [GroundPartKind.PoweredFrame] = "Powered frame", [GroundPartKind.PowerPack] = "Power pack", [GroundPartKind.Actuators] = "Actuators", [GroundPartKind.PoweredShell] = "Powered shell",
         [GroundPartKind.LifeSupport] = "Life support", [GroundPartKind.WeaponMount] = "Weapon mount",
-        [GroundPartKind.Lift] = "Wings, rotors and thrusters", [GroundPartKind.Propulsion] = "Propellers and exhausts",
+        [GroundPartKind.Lift] = "Wings, rotors and thrusters", [GroundPartKind.Propulsion] = "Propellers and exhausts", [GroundPartKind.Nerve] = "Nerves",
     };
 
     readonly DesignerLists _lists = new();
@@ -171,7 +171,7 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
         _refusal.Draw(0);
         var room = ImGui.GetContentRegionAvail();
         var templates = forces.KitTemplates.Where(t => !t.OutOfSight).ToList();
-        var kits = forces.Components.Where(c => GroundDesignUi.Shown(c) && c.Kind is not (GroundPartKind.Engine or GroundPartKind.Propulsion or GroundPartKind.FuelTank or GroundPartKind.PowerSupply)).ToList();
+        var kits = forces.Components.Where(c => GroundDesignUi.Shown(c) && !c.Superseded && c.Kind is not (GroundPartKind.Engine or GroundPartKind.Propulsion or GroundPartKind.FuelTank or GroundPartKind.PowerSupply)).ToList();
         var names = new Dictionary<string, string>();
         foreach (var t in forces.KitTemplates)
             names[t.Id] = t.Name;

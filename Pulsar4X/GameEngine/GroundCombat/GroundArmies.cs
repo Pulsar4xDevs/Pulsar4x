@@ -792,7 +792,8 @@ public static class GroundArmies
             return;
         }
         SeaTransports.CargoAfterBattle(entity, at);
-        if (army.Groups.Count == 0)
+        // Sandworms go back under the sand, won or lost, and nobody meets them again.
+        if (army.Groups.All(g => g.IsSandworm(game.GroundCombat.Runner)))
         {
             SeaTransports.GivesUp(entity, at);
             entity.Destroy();

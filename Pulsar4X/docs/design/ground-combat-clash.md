@@ -243,7 +243,7 @@ Checked by `GunMountClashTests`.
 
 ## Going over the ground
 
-Running gear says what kind it is (`Mobility` on the component): `Wheels`, `HalfTrack`, `Tracks`, `Legs` or `Hover`. Soldiers go on `Feet`, and so does a gun or
+Running gear says what kind it is (`Mobility` on the component): `Wheels`, `HalfTrack`, `Tracks`, `Legs` or `Hover`, and `Burrower` for [sandworms](#sandworms). Soldiers go on `Feet`, and so does a gun or
 vehicle without running gear. `Boat` is for [vessels](#on-water). In the game data tanks and troop carriers have tracks, and trucks and guns have wheels.
 `Clash.Mobility` has the share of its full speed that each keeps, by kind of ground (`GroundGoing.Share`):
 
@@ -271,6 +271,38 @@ vehicle without running gear. `Boat` is for [vessels](#on-water). In the game da
   kind and for data without the table, such as saves from before there was one.
 
 The [march on the map](ground-combat-battle.md#the-ground-on-the-march) goes by the same table, but knows no woods.
+
+### Sandworms
+
+A component with `Mobility` `Burrower` goes under the sand (`ClashState`, in `ClashStateBurrow.cs`). Its rules are in `Clash.Burrow`:
+
+| Value | Default | What it is |
+|---|---|---|
+| `Grounds`, `LeastDepthM`, `LeastCells` | Sand, 1 m, 40 cells | Where it can go: loose ground that deep, in a patch that large. Not under a road, ford or bridge |
+| `SurfacePace` | 0.1 | The share of its pace on a field without such sand |
+| `HearsM`, `StillHeardShare` | 6000 m, 0.6 | How far off it hears somebody on the move or firing, and the share of that for those who stand still |
+| `ReachM` | 60 m | How far from the sand, and from where it is, it gets somebody |
+| `UpMinutes`, `BetweenMinutes` | 3, 12 | How long it lies on the sand after an attack, and the least time between two |
+| `TakesChance` | 0.85 | The chance that its mouth gets the one that it came up under |
+| `CrushShare` | 0.25 | Of those where its body comes down, the share crushed |
+| `SuppressionM`, `Suppression` | 200 m, 50 | How far an attack frightens, and how much |
+| `MostMeals` | 4 | After so many attacks that fed it, it leaves |
+| `DustM`, `DustSeenM` | 12 m, 4000 m | How high its dust stands, and from how far that is seen |
+| `RefugeM` | 400 m | How far those who see its dust run for rock |
+
+- **Under the sand** nobody spots it, aims at it or hits it, blasts included, and it is in nobody's way. It begins there, and goes round all other ground. On a field without sand it lies in the open and crawls.
+- **It hunts** whoever it hears best of those it can get at, and comes up under them (`GroupSurfaced`). Of those at the place its mouth (`EngulfM`) takes some and its body crushes others (`GroupEngulfed`, and a
+  `MemberHit` for each). No trench helps. All those who fire in that step still do.
+- **On top** it is seen by all and can be fired at, until it dives (`GroupDived`). Once its rings are broken (`MobilityOut`) it cannot dive.
+- **Wormsign.** An enemy who sees the ground over a moving worm sees its dust (`WormsignSeen`). That is no target. Those within its reach run for the nearest ground out of it (`SeekRock`), and go on until they are there.
+- **It never** surrenders, takes an objective or leaves a wreck. It leaves the field when it has fed or its morale is broken.
+- **In the report** a `GroupMoved` of a worm has its `Way` with every turn, since it goes some 2 km in a beat.
+
+The stock worm (`sandworm`) is 210 m long, 22 m thick and weighs some 50,000 t. Its parts are a maw, 12 rings with a joint between each two (running gear), 5 nerve knots (`Nerve`, which count as crew) and a furnace, under 500 mm of
+chitin. Rifles, machine guns and 30 mm shot do nothing. A 105 mm sabot shot from the side hurts it with about 10 % of its hits, a guided missile with 20 %, and one from above with a third. It takes two such wounds to kill it, so no single hit does. The
+hull is straight in the damage engine: it bends only in the playback. A blast under `LeastBlastKg` does nothing to it.
+
+The playback shows a moving ridge and dust while it is under, and the worm itself from `GroundBreachView.From` to `To` (`GroundScene3D.Sandworm.cs`). Its rings lie along the way that it came (`GroundClashPlayer.WormLies`).
 
 ### Dashes
 
@@ -828,5 +860,7 @@ numbers in its events would make it shorter, but fuel is worked out from them af
 - A group walks straight at its goal and stops at water or lava. There is no way round.
 - Fuel goes down between clashes, by the day and by the distance driven, and not during one.
 - The test site's ground rises to the east by about 13 m, which helps Blue a little in even fights.
+- A sandworm's way under the sand goes by where the sand is at least `LeastDepthM` deep, and not by whether it is as deep as the worm is thick.
+- Both sides see a worm's dust in the playback, also where no group of theirs saw it.
 - Nobody surrenders to artillery, aircraft or ships, and nobody offers to: it takes an enemy at close range.
 - The shape of the flank march (how far past the objective, how far apart) is in the code of `ClashState.Plan`, not in the data.

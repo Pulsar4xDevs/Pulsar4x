@@ -245,8 +245,8 @@ public partial class ArmyTests
         Assert.That(Problem("", 1, _heavyTank.Append("tank-gun-105mm").ToArray()), Does.Contain("one main gun"));
         Assert.That(Problem("", 1, _heavyTank.Append("death-ray").ToArray()), Does.Contain("death-ray"));
         Assert.That(Problem("", 4, _heavyTank), Is.Empty);
-        // Every design of the game data is one a player could make.
-        foreach (var design in server.GetGroundForces(session).Designs)
+        // Every design of the game data is one a player could make, but for the sandworm, which is an animal.
+        foreach (var design in server.GetGroundForces(session).Designs.Where(d => d.Id != SpiceHarvesting.WormDesignId))
             Assert.That(server.PreviewGroundDesign(session, new GroundDesignSpec("Test", design.Species, design.Components, design.Members) { CustomHull = design.CustomHull, Fittings = design.Fittings }).Problem, Is.Empty, design.Name);
     }
 }

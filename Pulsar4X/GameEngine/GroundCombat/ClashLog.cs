@@ -83,11 +83,12 @@ public static class ClashLog
             string Way(int group) => ways.GetValueOrDefault(group, "");
             // The line of the drill says as well that it stops, goes on or goes back.
             var drilled = beat.Select(e => e.Event).OfType<GroupDrilled>().Where(d => d.Phase != GroupDrill.None).Select(d => d.GroupId).ToHashSet();
+            Vec2d At(int group) => frames[beat.Key][places[group]].State.PositionM;
             bool Pursues(int group) => motions[beat.Key][places[group]] == Api.GroundMotion.Pursuing;
             string Results(IEnumerable<int> which) => ClashLog.Results(which.Select(i => (MemberHit)report.Events[i]), data);
             foreach (var (e, index) in beat)
             {
-                void Tell(string text, IReadOnlyList<int>? of = null) => lines.Add(new ClashLine(e.Beat, index, (e as GroupEvent)?.GroupId ?? -1, text, of ?? Array.Empty<int>()));
+                void Tell(string text, IReadOnlyList<int>? of = null) => lines.Add(new ClashLine(e.Beat, index, (e as WormsignSeen)?.ByGroupId ?? (e as GroupEvent)?.GroupId ?? -1, text, of ?? Array.Empty<int>()));
                 List<int> its;
                 switch (e)
                 {
@@ -120,6 +121,7 @@ public static class ClashLog
                             GroupAction.FetchSupplies => $"is short of ammunition and falls back{Way(x.GroupId)} to resupply.",
                             GroupAction.GoToSupplies => $"is short of ammunition and goes{Way(x.GroupId)} to a truck for more.",
                             GroupAction.Refill => $"is running low and goes back{Way(x.GroupId)} to be refilled.",
+                            GroupAction.SeekRock => $"runs for the rock{Way(x.GroupId)}, where no worm can follow.",
                             GroupAction.HoldBack => "holds back behind the line.",
                             GroupAction.FallBack => $"falls back{Way(x.GroupId)}, out of the enemy's reach.",
                             GroupAction.MoveUp => $"moves up{Way(x.GroupId)}, behind the line.",
@@ -134,6 +136,22 @@ public static class ClashLog
                     // Already advancing when the enemy before it gave way.
                     case GroupMoved x when Pursues(x.GroupId) && pursuing.Add(x.GroupId):
                         Tell($"{names[x.GroupId]} pursues the enemy{Way(x.GroupId)}.");
+                        break;
+                    case GroupSurfaced x:
+                        Tell($"{names[x.GroupId]} BURSTS OUT OF THE SAND at {names[x.TargetId]}.");
+                        break;
+                    case GroupEngulfed x:
+                        its = Enumerable.Range(index + 1, x.Swallowed + x.Crushed).ToList();
+                        Tell($"{names[x.GroupId]} " + string.Join(" and ", new[] { x.Swallowed > 0 ? $"swallows {x.Swallowed}" : "", x.Crushed > 0 ? $"crushes {x.Crushed}" : "" }.Where(t => t != "")) + $" of {names[x.TargetId]}.", its);
+                        break;
+                    case GroupDived x when x.Beat > 0 || x.At > 0:
+                        Tell($"{names[x.GroupId]} dives under the sand.");
+                        break;
+                    case WormsignSeen x:
+                        Tell($"Wormsign! {names[x.ByGroupId]} sees dust move over the sand to the {Api.GroundCompass.Name(x.AtM.X - At(x.ByGroupId).X, x.AtM.Y - At(x.ByGroupId).Y)}.");
+                        break;
+                    // It was told that it came up.
+                    case GroupSpotted { Seen: true } x when beat.Any(o => o.Event is GroupSurfaced up && up.GroupId == x.GroupId):
                         break;
                     case GroupSpotted { Seen: true, ByFire: true } x:
                         Tell($"{names[x.GroupId]} gives itself away by its fire, and is spotted.");
@@ -270,7 +288,15 @@ public static class ClashLog
     static string Aimed(Api.AttackProfile profile) => profile switch { Api.AttackProfile.TopAttack => " (top attack)", Api.AttackProfile.BunkerBuster => " (bunker buster)", _ => "" };
 
     static string Results(IEnumerable<MemberHit> hits, ModDataStore data)
-        => string.Join(", ", hits.GroupBy(h => Words(h.After & ~h.Before, data.GroundDesigns[h.DesignId].Species != "")).Select(h => $"{h.Count()} {h.Key}"));
+        => string.Join(", ", hits.GroupBy(h => Words(h.After & ~h.Before, h.DesignId, data)).Select(h => $"{h.Count()} {h.Key}"));
+
+    /// <summary>What a set of flags means for a design, the worst only.</summary>
+    internal static string Words(GroundCondition c, string design, ModDataStore data)
+        => !data.GroundDesigns[design].PartsIn(data).Any(p => p.Kind == Blueprints.GroundComponentKind.Nerve) ? Words(c, data.GroundDesigns[design].Species != "")
+            : (c & GroundCondition.Out) != 0 ? "killed"
+            : (c & GroundCondition.MobilityOut) != 0 ? "too badly hurt to move"
+            : (c & GroundCondition.WeaponOut) != 0 ? "jaws broken"
+            : (c & GroundCondition.CrewHurt) != 0 ? "wounded" : "without effect";
 
     /// <summary>What a set of flags means for a person or a vehicle, the worst only.</summary>
     internal static string Words(GroundCondition c, bool person)
@@ -285,6 +311,6 @@ public static class ClashLog
             : (c & GroundCondition.CrewHurt) != 0 ? person ? "wounded" : "crew hurt" : "without effect";
 
     static string Condition(GroupState g, ModDataStore data)
-        => string.Join(", ", g.Members.GroupBy(m => m.Condition == GroundCondition.NoEffect ? "fit" : Words(m.Condition, data.GroundDesigns[m.DesignId].Species != ""))
+        => string.Join(", ", g.Members.GroupBy(m => m.Condition == GroundCondition.NoEffect ? "fit" : Words(m.Condition, m.DesignId, data))
             .Select(m => $"{m.Sum(x => x.Count)} {m.Key}"));
 }

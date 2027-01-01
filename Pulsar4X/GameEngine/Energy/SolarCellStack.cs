@@ -103,7 +103,7 @@ public class SolarCellStack
         if (wavelength_nm <= 0)
             return 0;
         if (light.Blackbody_K > 0)
-            return BlackbodyPhotonsBelow(light.Blackbody_K, wavelength_nm);
+            return BlackbodySpectrum.PhotonsBelow(light.Blackbody_K, wavelength_nm);
 
         double a = light.WavelengthMin_nm, b = light.WavelengthMax_nm;
         if (b <= a)
@@ -119,29 +119,6 @@ public class SolarCellStack
         return photons;
     }
 
-    /// <summary>Planck's second radiation constant, hc / k, in nm K.</summary>
-    const double C2 = 1.438776877e7;
-
-    /// <summary><see cref="PhotonsBelow"/> of Planck's law. With x = C2 / λT it is C2 / T × 15 / π⁴ × ∫ x² / (eˣ - 1) dx from x up.</summary>
-    static double BlackbodyPhotonsBelow(double kelvin, double wavelength_nm)
-    {
-        double x = C2 / (wavelength_nm * kelvin);
-        double integral = 0;
-        if (x < 1)
-        {
-            // The whole integral, 2 ζ(3), less the start of it from the power series.
-            double x2 = x * x;
-            integral = 2.404113806319189 - x2 * (0.5 - x / 6 + x2 * (1 / 48.0 - x2 * (1 / 4320.0 - x2 / 241920)));
-        }
-        else
-        {
-            double e = Math.Exp(-x), power = e;
-            for (int n = 1; power > 1e-15 && n < 40; n++, power *= e)
-                integral += power * (x * x / n + 2 * x / (n * n) + 2.0 / (n * n * n));
-        }
-        return C2 / kelvin * (15 / (Math.PI * Math.PI * Math.PI * Math.PI)) * integral;
-    }
-
     /// <summary>The spectrum of 1 W of <paramref name="light"/> at a wavelength, per nm, in the shape the panels work with.</summary>
     public static double SpectrumAt(EMWaveForm light, double wavelength_nm)
     {
@@ -149,7 +126,6 @@ public class SolarCellStack
             return SensorTools.SpectrumAt(light, wavelength_nm);
         if (wavelength_nm <= 0)
             return 0;
-        double x = C2 / (wavelength_nm * light.Blackbody_K);
-        return 15 / (Math.PI * Math.PI * Math.PI * Math.PI) * x * x * x * x / (Math.Exp(x) - 1) / wavelength_nm;
+        return BlackbodySpectrum.PowerAt(light.Blackbody_K, wavelength_nm);
     }
 }

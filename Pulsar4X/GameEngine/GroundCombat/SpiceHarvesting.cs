@@ -8,6 +8,7 @@ using Pulsar4X.Events;
 using Pulsar4X.Extensions;
 using Pulsar4X.Factions;
 using Pulsar4X.Factions.Ai;
+using Pulsar4X.Galaxy;
 using Pulsar4X.Industry;
 using Pulsar4X.Modding;
 using Pulsar4X.Movement;
@@ -118,8 +119,14 @@ public static class SpiceHarvesting
                     continue;
 
                 ulong seed = SeedTree.Derive(SeedTree.Derive(body.Manager?.SeedNode ?? 0, "spice-worm-target", body.Id), "day", now.Ticks / TimeSpan.TicksPerDay);
-                int idx = (int)(new Pcg32Random(seed).NextDouble() * armies.Count);
-                var victim = armies[Math.Clamp(idx, 0, armies.Count - 1)];
+                // They live in the sand, and come for somebody elsewhere only when nobody stands on it.
+                var surface = BodySurfaces.SurfaceFor(body);
+                var burrows = GroundArmies.RulesOf(game) is var rules && game.GroundCombat.Rules.Clash is { } clash ? clash.Burrow.Grounds : Array.Empty<Api.Surfaces.SurfaceKind>();
+                var inReach = armies.Where(a => a.Need<ArmyDB>().PlaceAt(now, rules, GroundArmies.RadiusM(body)) is var site && burrows.Contains(surface.Sample(site.LatitudeDeg, site.LongitudeDeg).Kind)).ToList();
+                if (inReach.Count == 0)
+                    inReach = armies;
+                int idx = (int)(new Pcg32Random(seed).NextDouble() * inReach.Count);
+                var victim = inReach[Math.Clamp(idx, 0, inReach.Count - 1)];
                 SpawnSandwormNear(game, body, victim, now);
             }
         }

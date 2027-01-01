@@ -32,6 +32,8 @@ public enum GroupAction
     GoToSupplies,
     /// <summary>A support vehicle that is running low, on its way to one of the next level up to be refilled. It means to return.</summary>
     Refill,
+    /// <summary>On the sand with wormsign in sight, on its way to ground that no worm can get to.</summary>
+    SeekRock,
 }
 
 /// <summary>The state a group's morale has brought it to.</summary>
@@ -108,6 +110,9 @@ public sealed record GroupState(int Id, string GroupDesignId, int CompanyId, Vec
         => new(id, group.UniqueID, companyId, at, facingDeg,
             group.Members.OrderBy(m => m.Key, StringComparer.Ordinal).Select(m => new GroupMembers(m.Key, GroundCondition.NoEffect, m.Value)).ToList(),
             0, 100, dugIn, runner.FullAmmo(group.Members), GroupAction.Hold);
+
+    /// <summary>Whether it is made up of sandworms, and nothing else.</summary>
+    internal bool IsSandworm(ClashRunner runner) => Members.Count > 0 && Members.All(m => runner.PieceOf(m.DesignId).Burrows);
 
     /// <summary>Members with any of <paramref name="flags"/>.</summary>
     public int CountWithAny(GroundCondition flags) => Members.Where(m => (m.Condition & flags) != 0).Sum(m => m.Count);

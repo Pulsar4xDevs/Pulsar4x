@@ -74,6 +74,10 @@ public sealed class ClashRunner
         public GroundCrewWork CrewWork { get; init; }
         /// <summary>How far the gun mount of a vehicle turns, to both sides together (<see cref="Pulsar4X.Api.GroundGunMount.ArcDeg"/>). Null without one: <see cref="GroundClashRulesBlueprint.FireArcDeg"/> counts then.</summary>
         public double? MountArcDeg { get; init; }
+        /// <summary>It goes under the sand (<see cref="ClashState.Hunt"/>). How wide its mouth is from the middle, and the blast under which it feels nothing.</summary>
+        public bool Burrows => Mobility == GroundMobility.Burrower;
+        public double EngulfM { get; init; }
+        public double LeastBlastKg { get; init; }
         /// <summary>A vehicle with an engine, however slow.</summary>
         public bool Driven { get; init; }
         /// <summary>Its speed on good land when nothing but its engine holds it back, before what it is doing makes that faster (<see cref="HasteMs"/>); 0 for soldiers, vessels and what has no engine.</summary>
@@ -160,7 +164,8 @@ public sealed class ClashRunner
     {
         if (hit.Shot is not { } shot)
         {
-            problem = _data.GroundDesigns.TryGetValue(hit.DesignId, out var hurt) && hurt.Species != "" && hit.ByGroupId >= 0 && hit.RoundId == "" ? "It happened inside a transport that was knocked out: the shot was at the vehicle."
+            problem = _data.GroundRounds.TryGetValue(hit.RoundId, out var jaws) && jaws.Jaws ? "A sandworm swallowed or crushed it: there was no shot."
+                : _data.GroundDesigns.TryGetValue(hit.DesignId, out var hurt) && hurt.Species != "" && hit.ByGroupId >= 0 && hit.RoundId == "" ? "It happened inside a transport that was knocked out: the shot was at the vehicle."
                 : ClashAir.IsAir(hit.ByGroupId) ? "The burst of a bomb or rocket was not a shot at one target."
                 : hit.ByGroupId < 0 ? "The blast of a strike from orbit was not a shot at one target."
                 : "It was the burst of a shell, not a shot at one target, or the battle began before battles kept their shots.";
@@ -347,6 +352,7 @@ public sealed class ClashRunner
             {
                 DriveMs = DriveMsOf(parts, target.IsPerson, Clash), DashMs = DashMsOf(parts, target.IsPerson, Clash), CargoFuelKg = forOthers,
                 Supports = SupportTrucks.IsSupport(parts, target.IsPerson, parts.Sum(SuppliesOf) + forOthers, Clash.Supply), Armoured = SupportTrucks.IsArmoured(parts, Clash.Supply), Tanks = parts.Count(c => c.Kind == GroundComponentKind.FuelTank),
+                EngulfM = parts.Max(c => c.EngulfM), LeastBlastKg = parts.Max(c => c.LeastBlastKg),
                 DeckKg = parts.Sum(c => c.DeckKg), RationsKg = parts.Sum(c => c.RationsKg), CrewWork = GroundCrewWork.Of(parts, target.IsPerson, Crew), MountArcDeg = design.CustomHull is { } hull && !target.IsPerson ? GroundGunMounts.Of(hull.Spec, parts, Rules.CustomHull)?.ArcDeg : null, Driven = !target.IsPerson && parts.Any(c => c.Kind == GroundComponentKind.Engine), NeedsOxygenKPa = GroundPropulsion.NeedsOxygenOf(parts), Mobility = GroundGoing.MobilityOf(parts, target.IsPerson), Pressure = target.IsPerson ? 1 : GroundGoing.PressureOf(parts, Clash),
                 WaterSpeedMs = GroundFloating.IsBoat(parts) ? speed : GroundFloating.SpeedOf(parts, Clash), DraftM = draft,
                 AirSight = Math.Max(SightOf(parts), parts.Max(c => c.AirSpotsShare)), SmokeSeeThrough = SeeThroughOf(parts), MedicalCare = parts.Sum(c => c.MedicalCare), RepairSkill = parts.Sum(c => c.RepairSkill), SelfSmokeShare = SmokeShareOf(parts),
