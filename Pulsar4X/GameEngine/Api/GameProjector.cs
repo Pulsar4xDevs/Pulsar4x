@@ -252,42 +252,9 @@ namespace Pulsar4X.Engine.Api
             return rows;
         }
 
-        /// <summary>
-        /// Whether <paramref name="viewerFactionId"/> has ever seen or dealt with <paramref name="otherId"/>.
-        /// True when the viewer's faction-wide contact list (<see cref="FactionInfoDB.SensorContacts"/>, which keeps
-        /// contacts on live entities after they leave sensor range) holds a contact on an entity the other faction owns,
-        /// when the other faction has recorded a grant toward the viewer (Trade or Positions grants also make its
-        /// entities visible without a contact), or when either side has a stored stance
-        /// or grant toward the other (a player can only do that from a stance row it was shown). Scenario-seeded
-        /// stances therefore count as known.
-        /// </summary>
+        /// <summary>Whether the viewer knows the other faction, by the shared rule <see cref="FactionKnowledge"/>.</summary>
         private bool HasSeenFaction(int viewerFactionId, FactionInfoDB? info, int otherId, Entity other)
-        {
-            if (info != null)
-            {
-                if (info.SensorContacts != null)
-                {
-                    foreach (var contact in info.SensorContacts.Values)
-                    {
-                        var target = contact?.ActualEntity;
-                        if (target != null && target.IsValid && target.FactionOwnerID == otherId)
-                            return true;
-                    }
-                }
-                if (info.Stances != null && info.Stances.ContainsKey(otherId))
-                    return true;
-                if (info.Grants != null && info.Grants.ContainsKey(otherId))
-                    return true;
-            }
-            if (other.TryGetDataBlob<FactionInfoDB>(out var theirs))
-            {
-                if (theirs.Stances != null && theirs.Stances.ContainsKey(viewerFactionId))
-                    return true;
-                if (theirs.Grants != null && theirs.Grants.ContainsKey(viewerFactionId))
-                    return true;
-            }
-            return false;
-        }
+            => FactionKnowledge.KnowsFaction(viewerFactionId, info, otherId, other.TryGetDataBlob<FactionInfoDB>(out var theirs) ? theirs : null);
 
         /// <summary>Projects a system by id, or null if this game has no such system.</summary>
         public SystemSnapshot? ProjectSystem(string systemId, int factionId)

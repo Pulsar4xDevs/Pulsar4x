@@ -1,6 +1,7 @@
 using System;
 using Newtonsoft.Json;
 using Pulsar4X.Components;
+using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
 using Pulsar4X.Interfaces;
 
@@ -35,20 +36,83 @@ public class JumpDriveAtb : IComponentDesignAttribute
     {
         if (!parentEntity.TryGetDataBlob<JumpDriveAbilityDB>(out var ability))
         {
-            parentEntity.SetDataBlob(new JumpDriveAbilityDB(MaxJumpMass_kg, EnergyType, EnergyPerTonne_kJ));
-            return;
+            ability = new JumpDriveAbilityDB(0, EnergyType, 0) { FromComponents = true };
+            parentEntity.SetDataBlob(ability);
         }
-        ability.MaxJumpMass_kg += MaxJumpMass_kg;
-        ability.EnergyPerTonne_kJ = Math.Max(ability.EnergyPerTonne_kJ, EnergyPerTonne_kJ);
+        else
+        {
+            ability.FromComponents = true;
+        }
+        Recalc(parentEntity);
     }
 
     public void OnComponentUninstallation(Entity parentEntity, ComponentInstance componentInstance)
     {
-        if (!parentEntity.TryGetDataBlob<JumpDriveAbilityDB>(out var ability))
+        if (parentEntity.TryGetDataBlob<JumpDriveAbilityDB>(out var ability))
+            ability.FromComponents = true;
+        Recalc(parentEntity, exclude: componentInstance);
+    }
+
+    /// <summary>
+    /// Recomputes <see cref="JumpDriveAbilityDB"/> from installed, enabled and working <see cref="JumpDriveAtb"/> components.
+    /// When all jump drive components are removed, removes the datablob. When installed drives are only disabled, keeps the
+    /// datablob with 0 max mass so repair restores it cleanly. Synthetic test datablobs without drive components are untouched.
+    /// </summary>
+    public static void Recalc(Entity entity, ComponentInstance? exclude = null)
+    {
+        if (entity == null || !entity.IsValid)
             return;
-        ability.MaxJumpMass_kg -= MaxJumpMass_kg;
-        if (ability.MaxJumpMass_kg <= 0)
-            parentEntity.RemoveDataBlob<JumpDriveAbilityDB>();
+        if (!entity.TryGetDataBlob<ComponentInstancesDB>(out var instances))
+            return;
+
+        bool hasAnyDrive = false;
+        string? fallbackEnergyType = null;
+        string? workingEnergyType = null;
+        double maxMass = 0;
+        double energyPerTonne = 0;
+
+        if (instances.TryGetComponentsByAttribute<JumpDriveAtb>(out var drives))
+        {
+            foreach (var drive in drives)
+            {
+                if (drive == exclude)
+                    continue;
+                hasAnyDrive = true;
+                var atb = drive.Design.GetAttribute<JumpDriveAtb>();
+                if (!string.IsNullOrEmpty(atb.EnergyType))
+                    fallbackEnergyType = atb.EnergyType;
+                if (!drive.IsEnabled || !drive.IsWorking)
+                    continue;
+                if (!string.IsNullOrEmpty(atb.EnergyType))
+                    workingEnergyType ??= atb.EnergyType;
+                maxMass += atb.MaxJumpMass_kg;
+                energyPerTonne = Math.Max(energyPerTonne, atb.EnergyPerTonne_kJ);
+            }
+        }
+
+        bool hasDb = entity.TryGetDataBlob<JumpDriveAbilityDB>(out var db);
+        if (!hasAnyDrive)
+        {
+            if (hasDb && db!.FromComponents)
+                entity.RemoveDataBlob<JumpDriveAbilityDB>();
+            return;
+        }
+
+        if (!hasDb || db == null)
+        {
+            db = new JumpDriveAbilityDB { FromComponents = true };
+            entity.SetDataBlob(db);
+        }
+        else
+        {
+            db.FromComponents = true;
+        }
+
+        string? energyType = workingEnergyType ?? fallbackEnergyType;
+        if (!string.IsNullOrEmpty(energyType))
+            db.EnergyType = energyType;
+        db.MaxJumpMass_kg = maxMass;
+        db.EnergyPerTonne_kJ = energyPerTonne;
     }
 
     public string AtbName()

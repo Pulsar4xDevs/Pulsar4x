@@ -217,10 +217,16 @@ namespace Pulsar4X.Movement
                 }
                 newtonMoveDB.ManuverDeltaV = newtonThrust.HeldBurn(newtonMoveDB.ManuverDeltaV);
 
+                // Electric drives (PowerDraw_kW > 0) throttle to the ship's live power plant output beyond other must-run loads,
+                // scaling thrust and fuel burn together so exhaust velocity stays unchanged. Chemical/NTR drives (PowerDraw_kW == 0) are unaffected.
+                double burnRate = newtonThrust.FuelBurnRate;
+                if (newtonThrust.PowerDraw_kW > 0)
+                    burnRate *= PowerThrottle(entity);
+
                 var result = OrbitalMath.IntegrateOneStep(
                     positionDB.RelativePosition, newtonMoveDB.CurrentVector_ms, newtonMoveDB.ManuverDeltaV,
                     massTotal_Kg, parentMass_kg,
-                    newtonThrust.ExhaustVelocity, newtonThrust.FuelBurnRate, dryMass_Kg,
+                    newtonThrust.ExhaustVelocity, burnRate, dryMass_Kg,
                     timeStepInSeconds);
 
                 positionDB.RelativePosition = result.Position;
@@ -470,6 +476,25 @@ namespace Pulsar4X.Movement
             }
 
             return (newAbsolute, velocity);
+        }
+
+        /// <summary>
+        /// Share of nameplate thrust (0..1) <paramref name="entity"/>'s live power plant can supply right now
+        /// (output minus other must-run loads, matching <see cref="LowThrustSpiralProcessor"/>).
+        /// Returns 1 for drives with no electrical draw (chemical and NTR engines), and 0 for electric drives with no plant.
+        /// </summary>
+        public static double PowerThrottle(Entity entity)
+        {
+            if (entity == null || !entity.IsValid)
+                return 0;
+            if (!entity.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrust) || !(thrust.PowerDraw_kW > 0))
+                return 1;
+            if (!entity.TryGetDataBlob<Pulsar4X.Energy.EnergyGenAbilityDB>(out var energy) || energy.EnergyType == null)
+                return 0;
+            double spiralDemand = entity.TryGetDataBlob<LowThrustSpiralDB>(out var spiral) ? spiral.DriveDemand_kW : 0;
+            double others = Math.Max(0, energy.Demand - spiralDemand);
+            double available = Math.Max(0, energy.TotalOutputMax - others);
+            return Math.Clamp(available / thrust.PowerDraw_kW, 0, 1);
         }
 
         /// <summary>

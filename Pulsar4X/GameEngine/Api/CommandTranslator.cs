@@ -2419,6 +2419,8 @@ namespace Pulsar4X.Engine.Api
             var thrust = (Pulsar4X.Api.NewtonThrustCommand)command;
             if (!commanded.TryGetDataBlob<Pulsar4X.Movement.NewtonThrustAbilityDB>(out var thrustAbility))
                 return CommandResult.Reject("The entity has no newtonian thrust ability.");
+            if (thrustAbility.ThrustInNewtons <= 0 || thrustAbility.FuelBurnRate <= 0)
+                return CommandResult.Reject("The ship has no working reaction drives.");
             if (!commanded.TryGetDataBlob<MassVolumeDB>(out var massVolume))
                 return CommandResult.Reject("The entity has no mass data.");
 

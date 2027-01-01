@@ -22,7 +22,7 @@ namespace Pulsar4X.Tests;
 
 /// <summary>
 /// Backlog item 17 slice 1 (docs/plans/canopus-spice.md): Canopus 8 jumps from Sol, spice only on Arrakis and hidden
-/// until a Crust (L2) survey, the survey-gated Spice Harvesting tech and harvester, the worm hazard and the spice
+/// until a Crust (L2) survey, the survey-gated Spice Harvesting tech and harvester rig, the worm hazard and the spice
 /// satisfaction bonus. Warp Tech Start (and so Early Tech, the Quickstart) includes the Canopus pack.
 /// </summary>
 [TestFixture]
@@ -120,7 +120,6 @@ public class CanopusSpiceTests
             Assert.That(deposit.Amount.GetAccess(info.FactionMask), Is.EqualTo(AccessLevel.None), when);
             Assert.That(data.LockedTechs.ContainsKey(Spice.TechId), Is.True, when);
             Assert.That(data.Techs.ContainsKey(Spice.TechId), Is.False, when + ": off the tech tree");
-            Assert.That(data.ComponentTemplates.ContainsKey(Spice.HarvesterTemplateId), Is.False, when);
             Assert.That(data.CargoGoods.Contains(Spice.MineralId), Is.False, when);
         }
 
@@ -144,7 +143,9 @@ public class CanopusSpiceTests
         Assert.That(data.CargoGoods.Contains(Spice.MineralId), Is.False, "spice cargo waits for the research");
 
         data.IncrementTechLevel(Spice.TechId);
-        Assert.That(data.ComponentTemplates.ContainsKey(Spice.HarvesterTemplateId), Is.True);
+        Assert.That(game.StartingGameData.ComponentTemplates.ContainsKey("spice-harvester"), Is.False, "no fixed harvester facility");
+        Assert.That(game.StartingGameData.GroundComponents["spice-harvester-rig"].NeedsTech, Is.EqualTo(Spice.TechId));
+        Assert.That(game.StartingGameData.GroundDesigns[Pulsar4X.GroundCombat.SpiceHarvesting.HarvesterDesignId].Name, Is.EqualTo("Spice Harvester Crawler"));
         Assert.That(data.CargoGoods.Contains(Spice.MineralId), Is.True);
     }
 
@@ -189,15 +190,10 @@ public class CanopusSpiceTests
     }
 
     [Test]
-    public void SpiceHarvester_GathersOnlySpice()
+    public void NormalMines_CannotBeSetToSpice()
     {
-        var created = NewGame(12345678);
-        var design = HarvesterDesign(created);
-        var rates = design.GetAttribute<MineResourcesAtbDB>().ResourcesPerEconTick;
-        Assert.That(rates.Keys, Is.EquivalentTo(new[] { Spice.MineralId }));
-        Assert.That(rates[Spice.MineralId], Is.EqualTo(1000), "1 km² default area, 0.001 kg/day per m²");
-
-        var dedicated = created.Game.StartingGameData.ComponentTemplates["dedicated-mine"]
+        var store = StoreWithCanopus();
+        var dedicated = store.ComponentTemplates["dedicated-mine"]
             .Properties.Single(p => p.Name == "Mineral Type").DataDict.Values;
         Assert.That(dedicated, Does.Not.Contain("'spice'"), "a normal mine cannot be set to spice");
     }
@@ -222,49 +218,6 @@ public class CanopusSpiceTests
         Assert.That(Spice.WormFactor(arrakis, start), Is.EqualTo(0.5));
         created.Game.Settings.SpiceWormChancePerDay = 0;
         Assert.That(Spice.WormFactor(arrakis, start), Is.EqualTo(1));
-    }
-
-    [Test]
-    public void AWormStrike_CutsThatDaysSpiceHarvest_AndNothingElse()
-    {
-        // Test-only setup: a spice deposit on Earth, where the start colony already has power, workers and storage.
-        var created = NewGame(12345678);
-        var game = created.Game;
-        if (!created.Faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
-        info.Data.Unlock(Spice.TechId);
-        info.Data.IncrementTechLevel(Spice.TechId);
-        var earth = EarthColony(created);
-        if (!created.Body.TryGetDataBlob<MineralsDB>(out var minerals)) throw new KeyNotFoundException(nameof(MineralsDB));
-        var deposit = new MineralDeposit { Accessibility = 1, Amount = new Masked<long>(10_000_000, AccessLevel.None), HalfOriginalAmount = 5_000_000 };
-        var amount = deposit.Amount;
-        amount.GrantFull(info.FactionMask);
-        deposit.Amount = amount;
-        minerals.Minerals[SpiceId(game)] = deposit;
-        earth.AddComponent(HarvesterDesign(created));
-        MineResourcesProcessor.CalcMaxRate(earth);
-        int ironId = game.StartingGameData.Minerals["iron"].ID;
-
-        long Tick()
-        {
-            long spiceBefore = deposit.Amount.Actual;
-            var pass = new MineResourcesProcessor();
-            pass.Init(game);
-            pass.ProcessEntity(earth, 0);
-            return spiceBefore - deposit.Amount.Actual;
-        }
-
-        game.Settings.SpiceWormChancePerDay = 0;
-        long ironBefore = minerals.Minerals[ironId].Amount.Actual;
-        long calm = Tick();
-        long ironCalm = ironBefore - minerals.Minerals[ironId].Amount.Actual;
-        Assert.That(calm, Is.GreaterThan(0), "the harvester gathers spice");
-
-        game.Settings.SpiceWormChancePerDay = 1;
-        game.Settings.SpiceWormOutputLoss = 0.5;
-        ironBefore = minerals.Minerals[ironId].Amount.Actual;
-        long struck = Tick();
-        Assert.That(struck, Is.EqualTo(calm), "slice 4 replaced the fixed-harvester output-loss roll with ground-unit worm attacks (SpiceHarvesting)");
-        Assert.That(ironBefore - minerals.Minerals[ironId].Amount.Actual, Is.EqualTo(ironCalm), "iron mines are not touched by worms");
     }
 
     [Test]
@@ -347,25 +300,5 @@ public class CanopusSpiceTests
         if (!loadedEarth.TryGetDataBlob<ColonyNeedsDB>(out var loadedEarthColonyNeedsDB)) throw new KeyNotFoundException(nameof(ColonyNeedsDB));
         Assert.That(loadedEarthColonyNeedsDB.SpiceMet, Is.True);
         Assert.That(loaded.Settings.SpiceWormChancePerDay, Is.EqualTo(0.2));
-    }
-
-    static ComponentDesign HarvesterDesign(NewGameResult created)
-    {
-        var faction = created.Faction;
-        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
-        var data = factionFactionInfoDB.Data;
-        data.Unlock(Spice.HarvesterTemplateId);
-        if (!faction.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
-        var designer = DesignerInputs.Build(data, factionTechDB,
-            created.Game.StartingGameData.ComponentTemplates[Spice.HarvesterTemplateId], Array.Empty<DesignerInput>());
-        ComponentDesigner.StartResearched = true;
-        try
-        {
-            return designer.CreateDesign(faction);
-        }
-        finally
-        {
-            ComponentDesigner.StartResearched = false;
-        }
     }
 }

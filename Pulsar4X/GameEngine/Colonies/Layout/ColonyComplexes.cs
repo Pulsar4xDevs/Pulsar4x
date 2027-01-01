@@ -5,6 +5,7 @@ using Pulsar4X.Blueprints;
 using Pulsar4X.GroundCombat;
 using Pulsar4X.Modding;
 using Pulsar4X.Ships.Layout;
+using Pulsar4X.Ships.Shapes;
 
 namespace Pulsar4X.Colonies.Layout
 {
@@ -296,6 +297,44 @@ namespace Pulsar4X.Colonies.Layout
 
         internal static Vec2 Outward(ColonyTransform t) => new(-Math.Sin(t.HeadingRad), Math.Cos(t.HeadingRad));
 
+        /// <summary>The outward heading of a complex's frame (+Y, toward open country and away from the town), radians counter-clockwise from east: the single source of truth for launch downrange.</summary>
+        public static double OutwardHeadingRad(ColonyTransform t)
+        {
+            var o = Outward(t);
+            return Math.Atan2(o.Y, o.X);
+        }
+
+        /// <summary>
+        /// Updates the complex's <see cref="ColonyComplex.LaunchPads"/> to the exact world centres of the built spaceport model's
+        /// circular pad zones, keeping one source of truth between the 3D spaceport model, the layout and the launch animation.
+        /// Every pad climbs out along <see cref="OutwardHeadingRad"/> (over open country, away from the town).
+        /// </summary>
+        static void SyncLaunchPads(ColonyLayoutDB layout, ColonyPlot plot, FacilityFootprint footprint, ComponentShapeSpec? shape)
+        {
+            if (plot.ComplexId == null || plot.Footprint is not { } fp || shape == null)
+                return;
+            var complex = layout.Complexes.FirstOrDefault(c => c.Id == plot.ComplexId);
+            if (complex == null)
+                return;
+            var slot = new SlotPlacement { SlotId = "", ComponentDesignId = "", RectM = new RectM(0, 0, footprint.LengthM, footprint.WidthM) };
+            double cos = Math.Cos(fp.HeadingRad), sin = Math.Sin(fp.HeadingRad);
+            double downrange = OutwardHeadingRad(complex.Transform);
+            var pads = new List<ColonyLaunchPad>();
+            foreach (var zone in shape.Zones)
+            {
+                if (!zone.Id.Contains("pad", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (zone.Op is not (ZoneOp.Disc or ZoneOp.Bell) && zone.Form != ZoneForm.Cylinder)
+                    continue;
+                var r = ZonePlacement.ZoneBounds(slot, zone);
+                double ox = r.Centre.X, oy = r.Centre.Y;
+                var at = fp.Centre + new Vec2(ox * cos - oy * sin, ox * sin + oy * cos);
+                pads.Add(new ColonyLaunchPad(at, downrange));
+            }
+            if (pads.Count > 0)
+                complex.LaunchPads = pads;
+        }
+
         /// <summary>The two approach zones past the ends of the longest runway, widening outward.</summary>
         static List<Vec2[]> Approaches(ColonyTransform t, bool mirrored, FacilityComplexBlueprint.RunwayBlueprint r)
         {
@@ -341,12 +380,11 @@ namespace Pulsar4X.Colonies.Layout
                 int z = 0;
                 foreach (var zone in Approaches(t, mirrored, r))
                     layout.ClearanceZones.Add(new ColonyClearanceZone { Id = $"{id}-approach-{z++}", Kind = ClearanceKind.Approach, ComplexId = id, Polygon = zone.ToList() });
-                var runwayCentre = runway.Centre;
+                double downrange = OutwardHeadingRad(t);
                 foreach (var pad in variant.LaunchPads)
                 {
                     var at = Point(t, mirrored, pad.X, pad.Y);
-                    var away = at - runwayCentre;
-                    complex.LaunchPads.Add(new ColonyLaunchPad(at, Math.Atan2(away.Y, away.X)));
+                    complex.LaunchPads.Add(new ColonyLaunchPad(at, downrange));
                 }
             }
             int w = 0;
@@ -403,6 +441,8 @@ namespace Pulsar4X.Colonies.Layout
             plot.InstallationId = installationId;
             plot.DesignId = designId;
             plot.Footprint = Anchored(layout, plot, footprint);
+            if (plot.Role == "spaceport")
+                SyncLaunchPads(layout, plot, footprint, data.ComponentTemplates.TryGetValue(templateId, out var tpl) ? tpl.Shape : null);
             layout.AllocationCounter++;
             layout.LayoutRevision++;
             return plot;
@@ -510,7 +550,7 @@ namespace Pulsar4X.Colonies.Layout
         /// The upgrade swap: the plot of <paramref name="oldInstallationId"/> passes to <paramref name="newInstallationId"/> with the new footprint,
         /// growing into the corridor when it must. All or nothing: on a refusal the layout is as it was. Null when done, else the reason.
         /// </summary>
-        public static string? Upgrade(ColonyLayoutDB layout, string oldInstallationId, string newInstallationId, string newDesignId, FacilityFootprint footprint)
+        public static string? Upgrade(ColonyLayoutDB layout, string oldInstallationId, string newInstallationId, string newDesignId, FacilityFootprint footprint, ComponentShapeSpec? shape = null)
         {
             string? reason = PlanUpgrade(layout, oldInstallationId, footprint, out var plan);
             if (reason != null)
@@ -539,7 +579,11 @@ namespace Pulsar4X.Colonies.Layout
                 own.Footprint = size.On(own.Envelope);
             }
             else
+            {
                 own.Footprint = Anchored(layout, own, footprint);
+                if (own.Role == "spaceport")
+                    SyncLaunchPads(layout, own, footprint, shape);
+            }
             layout.LayoutRevision++;
             return null;
         }

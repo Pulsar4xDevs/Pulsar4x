@@ -2055,13 +2055,11 @@ namespace Pulsar4X.Client
                 ImGui.SetTooltip(outputTip);
 
             string drawTip = "Life support: " + Stringify.Power(_lifeSupportPower)
-                + "\n  people capacity " + _lifeSupportCapacity.ToString(Styles.IntFormat)
-                + " (crew the bunks hold, plus the captain when a slot exists),"
+                + "\n  people " + _lifeSupportCapacity.ToString(Styles.IntFormat)
+                + " (crew the bunks hold, plus the captain when a slot exists, plus every passenger berth),"
                 + "\n  " + Stringify.Power(_lifeSupportPerCrew) + " per person × "
                 + _lifeSupportFactor.ToString(Styles.DecimalFormat) + " life-support factor."
                 + "\nComponent loads: " + Stringify.Power(_auxPower);
-            if (_fullLifeSupport.Passengers > 0)
-                drawTip += "\nPassengers are not counted here; see Life support (full).";
             foreach (var line in _auxPowerLines)
                 drawTip += "\n  " + line;
             drawTip += "\nWarp bubble costs are under Warp.";
@@ -2423,9 +2421,11 @@ namespace Pulsar4X.Client
                 ?? GameLifecycle.Instance?.Game?.Settings?.ShipLifeSupport_kWPerCrew
                 ?? Pulsar4X.Engine.GameSettings.DefaultShipLifeSupport_kWPerCrew;
             _lifeSupportFactor = CrewTech.LifeSupportFactor(_factionInfoDB.Data);
-            _lifeSupportCapacity = crewTotals.PeopleCapacity;
+            _lifeSupportCapacity = (int)ShipCrew.DesignLifeSupportPeople(SelectedComponents
+                .Where(c => c.count > 0 && c.design != null)
+                .Select(c => (c.design, c.count)));
             _lifeSupportPower = _lifeSupportCapacity * _lifeSupportPerCrew * _lifeSupportFactor;
-            _fullLifeSupport = ShipDesignUi.FullLifeSupportLoad(_lifeSupportCapacity,
+            _fullLifeSupport = ShipDesignUi.FullLifeSupportLoad(crewTotals.PeopleCapacity,
                 cstore.TryGetValue(Pulsar4X.Colonies.SpeciesCargo.CargoType, out var passengerVolume) ? passengerVolume : 0,
                 Pulsar4X.Colonies.SpeciesCargo.VolumePerPerson, _lifeSupportPerCrew * _lifeSupportFactor);
             // The warp check counts life support at the same per-crew rate and closed-loop tech factor as the row

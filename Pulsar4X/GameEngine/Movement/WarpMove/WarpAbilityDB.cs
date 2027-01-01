@@ -32,6 +32,9 @@ namespace Pulsar4X.Movement
         double _setSpeed;
 
         public double TotalWarpPower { get; internal set; }
+        /// <summary>True once populated from installed <see cref="WarpDriveAtb"/> components.</summary>
+        [JsonProperty]
+        internal bool FromComponents;
         public string EnergyType { get; internal set; }
         public double BubbleCreationCost { get; internal set; }
         public double BubbleSustainCost { get; internal set; }
@@ -48,6 +51,7 @@ namespace Pulsar4X.Movement
         {
             _setSpeed = db._setSpeed;
             TotalWarpPower = db.TotalWarpPower;
+            FromComponents = db.FromComponents;
             EnergyType = db.EnergyType;
             BubbleCreationCost = db.BubbleCreationCost;
             BubbleSustainCost = db.BubbleSustainCost;

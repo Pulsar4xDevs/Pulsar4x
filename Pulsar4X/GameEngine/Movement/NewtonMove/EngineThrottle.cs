@@ -20,9 +20,9 @@ namespace Pulsar4X.Movement
             if (!entity.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrust) || !(thrust.ThrustInNewtons > 0))
                 return 0;
             if (entity.TryGetDataBlob<NewtonMoveDB>(out var move) && Burning(move, entity.StarSysDateTime))
-                return 1;
+                return NewtonionMovementProcessor.PowerThrottle(entity);
             if (entity.TryGetDataBlob<NewtonSimpleMoveDB>(out var simple) && Burning(simple, entity.StarSysDateTime))
-                return 1;
+                return NewtonionMovementProcessor.PowerThrottle(entity);
             if (entity.TryGetDataBlob<LowThrustSpiralDB>(out var leg) && leg.Status == LowThrustSpiralStatus.Burning)
                 return Math.Clamp(leg.LastThrottle, 0, 1);
             return 0;

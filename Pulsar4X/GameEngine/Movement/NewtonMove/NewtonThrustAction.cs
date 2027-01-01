@@ -110,6 +110,8 @@ namespace Pulsar4X.Movement
 
             var burnRate = thrustDB.FuelBurnRate;
             var exhaustVelocity = thrustDB.ExhaustVelocity;
+            if (thrustDB.ThrustInNewtons <= 0 || burnRate <= 0 || exhaustVelocity <= 0)
+                return commands;
             var mass = massDB.MassTotal;
             var tnow = ship.StarSysDateTime;
 
@@ -147,6 +149,8 @@ namespace Pulsar4X.Movement
 
             var burnRate = thrustDB.FuelBurnRate;
             var exhaustVelocity = thrustDB.ExhaustVelocity;
+            if (thrustDB.ThrustInNewtons <= 0 || burnRate <= 0 || exhaustVelocity <= 0)
+                return null;
             var mass = massDB.MassTotal;
             var tnow = ship.StarSysDateTime;
 
@@ -178,6 +182,8 @@ namespace Pulsar4X.Movement
 
             var burnRate = thrustDB.FuelBurnRate;
             var exhaustVelocity = thrustDB.ExhaustVelocity;
+            if (thrustDB.ThrustInNewtons <= 0 || burnRate <= 0 || exhaustVelocity <= 0)
+                return null;
             var mass = massDB.MassTotal;
 
             double fuelBurned = OrbitMath.TsiolkovskyFuelUse(mass, exhaustVelocity, dv.Length());
@@ -202,6 +208,13 @@ namespace Pulsar4X.Movement
         {
             if (!IsRunning && atDateTime >= ActionOnDate)
             {
+                 if (!_entityCommanding.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrustDB)
+                     || thrustDB.ThrustInNewtons <= 0
+                     || thrustDB.FuelBurnRate <= 0)
+                 {
+                     Fail("No working reaction drive.");
+                     return;
+                 }
                  var parent = _entityCommanding.GetSOIParentEntity();
                  if(parent == null) throw new NullReferenceException("parent cannot be null");
                  var currentVel = MoveMath.GetRelativeFutureVelocity(_entityCommanding, atDateTime);
@@ -425,6 +438,12 @@ namespace Pulsar4X.Movement
                 _nextUpdate = atDateTime;
             }
 
+            if (_newtonAbilityDB.ThrustInNewtons <= 0 || _newtonAbilityDB.FuelBurnRate <= 0)
+            {
+                _newtonMovedb.ManuverDeltaV = Vector3.Zero;
+                Fail("No working reaction drive.");
+                return;
+            }
             if (_passedTarget || _targetEntity == null || !_targetEntity.IsValid || _newtonAbilityDB.DeltaV <= MinDeltaV_ms)
             {
                 _newtonMovedb.ManuverDeltaV = Vector3.Zero;
@@ -481,6 +500,8 @@ namespace Pulsar4X.Movement
             double thrust = _newtonAbilityDB.ThrustInNewtons > 0
                 ? _newtonAbilityDB.ThrustInNewtons
                 : _newtonAbilityDB.ExhaustVelocity * _newtonAbilityDB.FuelBurnRate;
+            if (_newtonAbilityDB.PowerDraw_kW > 0)
+                thrust *= NewtonionMovementProcessor.PowerThrottle(_entityCommanding);
             double maxAccel = mass > 0 ? thrust / mass : 0;
 
             Vector3 relativePosition = targetPosition - ourPosition;

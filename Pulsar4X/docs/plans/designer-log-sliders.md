@@ -35,7 +35,6 @@ Whole-number (`GuiSelectionMaxMinInt`), 20:
 |---|---|---|
 | battery-bank | Mass | 25 to 5000, 25 (already) |
 | dedicated-mine, mantle-mine, seabed-mine | Area | 1e4 to 1e8, 1e4 |
-| spice-harvester | Area | 1e4 to 1e8, 1e4 |
 | passenger-hold | Berths | 10 to 200000, 10 |
 | crew-quarters | Berths | 1 to 1000, 1 |
 | grid-battery | Mass | 1e4 to 1e7, 1e4 |

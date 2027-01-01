@@ -39,6 +39,17 @@ public static class ThrumbroodOrgans
             creature.SetDataBlob(instances);
         }
         bool newlyLost = MarkLost(creature, db);
+        // Item 72: if an ion-drive metamorphosed into plasma-drive, uninstall its old component before syncing the new one.
+        string oldIonDesignId = "thrumbrood-" + creature.Id + "-" + ThrumbroodGrowth.IonDrive;
+        if (db.Organs.All(o => o.Id != ThrumbroodGrowth.IonDrive))
+        {
+            var staleIon = instances.AllComponents.Values.FirstOrDefault(c => c.Design.UniqueID == oldIonDesignId);
+            if (staleIon != null)
+            {
+                creature.RemoveComponent(staleIon);
+                RefreshThrust(creature);
+            }
+        }
         foreach (var organ in db.Organs)
         {
             if (organ.Lost || organ.Id == ThrumbroodBody.Carapace)
@@ -64,29 +75,9 @@ public static class ThrumbroodOrgans
         RefreshThrust(creature);
     }
 
-    /// <summary>
-    /// Sets the creature's thrust ability to the sum of its installed drive organs. The engine's thrust attribute adds its
-    /// thrust at install and takes nothing off at uninstall (Movement code, left as it is for every other ship), so a resized,
-    /// lost or regrown drive organ would otherwise keep, or double, the thrust it grew in with. Worked out from the parts, so
-    /// nothing is counted twice however often it runs. Fuel and Δv are left to the engine.
-    /// </summary>
+    /// <summary>Recomputes the creature's thrust ability through the shared <see cref="NewtonionThrustAtb.Recalc"/>.</summary>
     internal static void RefreshThrust(Entity creature)
-    {
-        if (!creature.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrust) || !creature.TryGetDataBlob<ComponentInstancesDB>(out var instances))
-            return;
-        double burn = 0, newtons = 0, power = 0;
-        if (instances.TryGetComponentsByAttribute<NewtonionThrustAtb>(out var drives))
-            foreach (var drive in drives)
-            {
-                var atb = drive.Design.GetAttribute<NewtonionThrustAtb>();
-                burn += atb.FuelBurnRate;
-                newtons += atb.ExhaustVelocity * atb.FuelBurnRate;
-                power += atb.PowerDraw_kW;
-            }
-        thrust.FuelBurnRate = burn;
-        thrust.ThrustInNewtons = newtons;
-        thrust.PowerDraw_kW = power;
-    }
+        => NewtonionThrustAtb.Recalc(creature);
 
     /// <summary>
     /// Marks <see cref="ThrumbroodOrgan.Lost"/> every organ that had a component which is no longer on the creature (shot off).
@@ -182,6 +173,8 @@ public static class ThrumbroodOrgans
                 };
             case "ion-engine":
                 return new List<IComponentDesignAttribute> { IonDrive(mass, settings) };
+            case "plasma-engine":
+                return new List<IComponentDesignAttribute> { PlasmaDrive(mass, settings) };
             case "passive-sensor": // the sensor pits: a passive sensor and the creature's fire control
                 return new List<IComponentDesignAttribute>
                 {
@@ -252,11 +245,12 @@ public static class ThrumbroodOrgans
             spine.MagazineRounds = SpineMagazine(mass, settings);
         if (design.HasAttribute<PointDefenceAtb>())
             design.AttributesByType[typeof(PointDefenceAtb)] = HeatVents(mass, settings);
-        if (design.TryGetAttribute<NewtonionThrustAtb>(out var ion))
+        if (design.TryGetAttribute<NewtonionThrustAtb>(out var drive))
         {
-            var sized = IonDrive(mass, settings);
-            ion.FuelBurnRate = sized.FuelBurnRate;
-            ion.PowerDraw_kW = sized.PowerDraw_kW;
+            var sized = organId == ThrumbroodGrowth.PlasmaDrive ? PlasmaDrive(mass, settings) : IonDrive(mass, settings);
+            drive.ExhaustVelocity = sized.ExhaustVelocity;
+            drive.FuelBurnRate = sized.FuelBurnRate;
+            drive.PowerDraw_kW = sized.PowerDraw_kW;
         }
         if (design.TryGetAttribute<GenericBeamWeaponAtb>(out var crown))
             crown.Energy = (int)(mass * settings.CrownJoules_perKg);
@@ -343,6 +337,44 @@ public static class ThrumbroodOrgans
         double power_kW = settings.IonEfficiency > 0 ? thrust * settings.IonExhaustVelocity_ms / (2 * settings.IonEfficiency) / 1000 : 0;
         return new NewtonionThrustAtb(settings.IonExhaustVelocity_ms, settings.IonFuelType, burn, power_kW);
     }
+
+    /// <summary>Item 72: grown-stage plasma drive organ: lower exhaust velocity, higher thrust per kW, higher biomass burn.</summary>
+    static NewtonionThrustAtb PlasmaDrive(double mass, ThrumbroodSettings settings)
+    {
+        double burn = mass * settings.PlasmaFuelBurn_kgPerSPerKg;
+        double thrust = settings.PlasmaExhaustVelocity_ms * burn;
+        double power_kW = settings.PlasmaEfficiency > 0 ? thrust * settings.PlasmaExhaustVelocity_ms / (2 * settings.PlasmaEfficiency) / 1000 : 0;
+        return new NewtonionThrustAtb(settings.PlasmaExhaustVelocity_ms, settings.PlasmaFuelType, burn, power_kW);
+    }
+
+    /// <summary>Electrical power drawn per kg of a drive organ, kW/kg.</summary>
+    public static double DrivePowerKWPerKg(string organId, ThrumbroodSettings settings)
+    {
+        if (organId == ThrumbroodGrowth.IonDrive)
+            return IonDrive(1, settings).PowerDraw_kW;
+        if (organId == ThrumbroodGrowth.PlasmaDrive)
+            return PlasmaDrive(1, settings).PowerDraw_kW;
+        return 0;
+    }
+
+    /// <summary>Total electrical power drawn by the creature's living drive organs, kW.</summary>
+    public static double DrivePowerKW(ThrumbroodDB db, ThrumbroodSettings settings)
+        => db.Organs.Where(o => !o.Lost).Sum(o => o.Mass_kg * DrivePowerKWPerKg(o.Id, settings));
+
+    /// <summary>Design power capacity at 1 AU solar + full reactor organ, kW, used to size wings and reactor during growth.</summary>
+    public static double DesignPowerCapKW(ThrumbroodDB db, ThrumbroodSettings settings)
+    {
+        double solar = db.Organs.Where(o => !o.Lost && (o.Id == ThrumbroodGrowth.SolarSkin || o.Id == ThrumbroodGrowth.SolarWings)).Sum(o => o.Mass_kg);
+        double reactor = db.Organs.Where(o => !o.Lost && o.Id == ThrumbroodGrowth.ReactorOrgan).Sum(o => o.Mass_kg);
+        return solar * settings.SolarTargetOutput_kWPerKg + reactor * settings.ReactorOrgan_kWPerKg;
+    }
+
+    /// <summary>
+    /// Share of nameplate thrust (0..1) the creature's live power plant can supply right now, via the shared
+    /// <see cref="NewtonionMovementProcessor.PowerThrottle"/>.
+    /// </summary>
+    public static double PowerThrottle(Entity creature)
+        => NewtonionMovementProcessor.PowerThrottle(creature);
 
     /// <summary>Total bite of the creature's installed mandibles, kg a day.</summary>
     public static double BitePerDay(Entity creature)

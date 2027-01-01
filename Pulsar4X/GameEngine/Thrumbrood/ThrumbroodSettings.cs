@@ -41,7 +41,7 @@ public class ThrumbroodSettings
     public List<string> EvolutionOrgans = new()
     {
         "solar-skin", "ion-drive", "energy-store", "mandibles", "carapace", "sensor-pits",
-        "gut", "spine-launcher", "solar-fins", "heat-vents", "brood-sac", "resonance-crown",
+        "gut", "spine-launcher", "plasma-drive", "heat-vents", "brood-sac", "resonance-crown",
     };
 
     /// <summary>Mass (kg) of an organ when its trigger adds it.</summary>
@@ -99,6 +99,7 @@ public class ThrumbroodSettings
         { "solar-skin", "solarArray" },
         { "solar-fins", "solarArray" },
         { "ion-drive", "ion-engine" },
+        { "plasma-drive", "plasma-engine" },
         { "energy-store", "battery-bank" },
         { "mandibles", MandiblesTemplate },
         { "sensor-pits", "passive-sensor" },
@@ -134,6 +135,27 @@ public class ThrumbroodSettings
     public double IonFuelBurn_kgPerSPerKg = 0.000004;
     public string IonFuelType = "thrumbrood-biomass"; // slice C: the drive burns biomass from the stores (was xenon)
     public double IonEfficiency = 0.7;
+
+    /// <summary>
+    /// Item 72: initial mass (kg) of a freshly sprouted drive organ (ion-drive at stage 2, or a fresh plasma-drive if the ion
+    /// drive was lost). Small enough that a stage-2 larva's solar skin and wings power it near 1 AU (~91 kW vs ~114 kW).
+    /// </summary>
+    public double DriveInitialMass_kg = 20;
+
+    /// <summary>
+    /// Item 72: 1 AU reference solar output per kg of solar organ (kW/kg), used during growth to proportion solar wings to the
+    /// drive (about 28.6 kg of solar per kg of ion drive, 15.2 kg per kg of plasma drive).
+    /// </summary>
+    public double SolarTargetOutput_kWPerKg = 0.16;
+
+    /// <summary>
+    /// Item 72: plasma-drive organ (grown stages, replaces ion-drive at stage 9). Lower exhaust velocity (~18 km/s) gives roughly
+    /// twice the thrust per kW of the ion drive (cutting wing mass nearly in half) at 2.25× the biomass burn per kg.
+    /// </summary>
+    public double PlasmaExhaustVelocity_ms = 18_000;
+    public double PlasmaFuelBurn_kgPerSPerKg = 0.000009;
+    public string PlasmaFuelType = "thrumbrood-biomass";
+    public double PlasmaEfficiency = 0.6;
 
     /// <summary>
     /// Sensor organ: antenna area per kg (m²/kg) and the sensitivity constant (W; best = this / area W/m², worst = 10 × best).
@@ -322,9 +344,9 @@ public class ThrumbroodSettings
     public double JumpOrgan_MaxMassPerKg = 200;
     public double JumpOrgan_EnergyPerTonne_kJ = 1_000;
 
-    /// <summary>Reactor organ: a biomass-fed cell, kW per kg of organ, and biomass (kg) it burns per kWh.</summary>
-    public double ReactorOrgan_kWPerKg = 1;
-    public double ReactorOrgan_BiomassKgPerKWh = 0.05;
+    /// <summary>Reactor organ (item 72): a harvested fission-style organ fed from stored biomass, kW per kg and biomass (kg) per kWh.</summary>
+    public double ReactorOrgan_kWPerKg = 10;
+    public double ReactorOrgan_BiomassKgPerKWh = 0.005;
 
     // ----- slice E: combat AI (proposal section 5) -----
 

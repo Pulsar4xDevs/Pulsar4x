@@ -29,7 +29,7 @@ public static class JumpDrive
     public static bool CanJump(Entity ship, out string reason)
     {
         reason = "";
-        if (!ship.TryGetDataBlob<JumpDriveAbilityDB>(out var drive))
+        if (!ship.TryGetDataBlob<JumpDriveAbilityDB>(out var drive) || drive.MaxJumpMass_kg <= 0)
         {
             reason = "no jump drive";
             return false;
@@ -67,7 +67,7 @@ public static class JumpDrive
     {
         if (!CanJump(ship, out reason))
         {
-            if (!ship.TryGetDataBlob<JumpDriveAbilityDB>(out var drive))
+            if (!ship.TryGetDataBlob<JumpDriveAbilityDB>(out var drive) || drive.MaxJumpMass_kg <= 0)
                 return JumpRefusalReason.NoDrive;
             if (DryMass(ship) > drive.MaxJumpMass_kg)
                 return JumpRefusalReason.HullTooHeavy;

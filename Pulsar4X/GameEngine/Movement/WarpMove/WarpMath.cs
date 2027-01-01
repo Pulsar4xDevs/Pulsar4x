@@ -20,15 +20,9 @@ public static class WarpMath
     /// <param name="ship"></param>
     public static void CalcMaxWarpAndEnergyUsage(Entity ship)
     {
-        Dictionary<string, double> totalFuelUsage = new Dictionary<string, double>();
-        if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var instancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
-        double totalEnginePower = instancesDB.GetTotalEnginePower(out totalFuelUsage);
-
-        //Note: TN aurora uses the TCS for max speed calcs.
-        if (!ship.TryGetDataBlob<WarpAbilityDB>(out var warpDB)) throw new KeyNotFoundException(nameof(WarpAbilityDB));
-        warpDB.TotalWarpPower = totalEnginePower;
-        //propulsionDB.FuelUsePerKM = totalFuelUsage;
-        // MaxSpeed is derived from TotalWarpPower and the dry mass; nothing to store.
+        if (!ship.HasDataBlob<ComponentInstancesDB>()) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        if (!ship.HasDataBlob<WarpAbilityDB>()) throw new KeyNotFoundException(nameof(WarpAbilityDB));
+        WarpDriveAtb.Recalc(ship);
     }
 
     /// <summary>
@@ -229,7 +223,7 @@ public static class WarpMath
     /// EnergyStoreMax[WarpAbilityDB.EnergyType].
     /// The sustain line is the <see cref="WarpRefusal"/> demand test; the creation line is
     /// WarpMoveAction's "store can never hold it" test.
-    /// Life support is crew capacity × <paramref name="kWPerCrew"/> × <paramref name="lifeSupportFactor"/>
+    /// Life support is the design's full complement (crew capacity, the captain and every passenger berth, <see cref="Pulsar4X.Ships.ShipCrew.DesignLifeSupportPeople"/>) × <paramref name="kWPerCrew"/> × <paramref name="lifeSupportFactor"/>
     /// (CrewTech.LifeSupportFactor: closed-loop life-support research lowers it; 1 = no research).
     /// The designer's fuel check (<see cref="DesignFuelWarnings"/>) comes first, so a Newtonian engine with
     /// no tank for its fuel warns even on a ship with no warp drive. Empty when nothing is wrong.
@@ -289,7 +283,7 @@ public static class WarpMath
             lifeSupportFactor = 1;
         if (!(kWPerCrew >= 0) || !double.IsFinite(kWPerCrew))
             kWPerCrew = GameSettings.DefaultShipLifeSupport_kWPerCrew;
-        double lifeSupport = Pulsar4X.Ships.ShipCrew.Split(components).Capacity * kWPerCrew * lifeSupportFactor;
+        double lifeSupport = Pulsar4X.Ships.ShipCrew.DesignLifeSupportPeople(components) * kWPerCrew * lifeSupportFactor;
         if (sustain + lifeSupport > output)
             warnings.Add(lifeSupport > 0
                 ? "Can't warp: bubble sustain " + Stringify.Power(sustain) + " plus life support " + Stringify.Power(lifeSupport)

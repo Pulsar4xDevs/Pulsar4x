@@ -26,7 +26,6 @@ public class DesignerSliderTemplateTests
         "mantle-mine/Area",
         "passenger-hold/Berths",
         "seabed-mine/Area",
-        "spice-harvester/Area",
         "warehouse-site/Storage Volume",
         // Decimal log candidates that became whole-number sliders.
         "automine/Size",

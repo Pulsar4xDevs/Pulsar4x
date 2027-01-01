@@ -28,7 +28,7 @@ public class ThrumbroodSliceHTests
     public void EveryOrgan_HasAnOrganicShape_ThatValidates()
     {
         var settings = new ThrumbroodSettings();
-        var organs = settings.EvolutionOrgans.Concat(new[] { ThrumbroodGrowth.JumpOrgan, ThrumbroodGrowth.ReactorOrgan })
+        var organs = settings.EvolutionOrgans.Concat(new[] { ThrumbroodGrowth.SolarWings, ThrumbroodGrowth.JumpOrgan, ThrumbroodGrowth.ReactorOrgan })
             .Where(id => id != ThrumbroodBody.Carapace) // armour, not a part (slice B)
             .Distinct().ToList();
         Assert.That(ThrumbroodShapes.ByOrgan.Keys, Is.SupersetOf(organs));

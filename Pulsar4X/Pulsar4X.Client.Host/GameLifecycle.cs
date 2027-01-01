@@ -217,8 +217,10 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider, IColony
 
     public PreparedGame? PrepareNewGame(NewGameRequest request)
     {
+        using var progress = SetupProgressBridge.Begin();
         // Reload the requested mod set so creation is self-contained (Quickstart and a re-entered
         // wizard both pass through here with their own paths).
+        SetupProgressBridge.ReportNewGame(NewGameSteps.LoadingModData);
         LoadMods(request.ModManifestPaths, request.ScenarioId, request.ScenarioManifestPath);
 
         (Game game, Entity faction, StarSystem system, Entity body)? result;
@@ -305,6 +307,8 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider, IColony
     PreparedGame PrepareQuickstartFrom(ScenarioOption? scenario, List<ModsState.ModMetaData> defaultEnabled, int masterSeed,
         NewGameGalaxyOptions? galaxy, int? galaxySize, bool doomImpactStart = false, string? profileFolder = null, bool? profileLibraryEnabled = null)
     {
+        using var progress = SetupProgressBridge.Begin();
+        SetupProgressBridge.ReportNewGame(NewGameSteps.LoadingModData);
         var modManifestPaths = defaultEnabled.Select(m => m.Path).ToList();
         if (scenario != null)
         {
@@ -374,6 +378,7 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider, IColony
 
     public PreparedGame PrepareLoad(string filePath)
     {
+        using var progress = SetupProgressBridge.Begin();
         Entity? faction = null;
         string? systemId = null;
         // A gzip save or an older plain-json one.

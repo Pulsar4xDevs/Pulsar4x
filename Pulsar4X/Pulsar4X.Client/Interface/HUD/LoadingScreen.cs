@@ -11,10 +11,14 @@ namespace Pulsar4X.Client
     /// (<see cref="IGameLifecycle"/>'s Prepare calls) runs on a worker thread while this draws an animated pulsar; when it is
     /// done the game is brought up on the UI thread (<see cref="IGameLifecycle.Activate"/>), the cover stays through the first
     /// slow frames of the new map, then fades. Clicks do not reach the menus under it while it works.
+    /// <para>Item 70: under the headline it shows the current step ("Generating systems", "Reading the save file"...), a
+    /// progress bar filled by the steps reported so far, the step count and the elapsed time. The steps come from the
+    /// engine through <see cref="LoadingProgress"/>. If setup fails, the screen shows the error until the player clicks or
+    /// presses Escape or Enter, then returns to the menu, which shows the error too.</para>
     /// </summary>
     internal static class LoadingScreen
     {
-        enum Phase { Idle, Working, Revealing }
+        enum Phase { Idle, Working, Revealing, Failed }
 
         static Phase _phase;
         static Task<PreparedGame?>? _task;
@@ -27,6 +31,15 @@ namespace Pulsar4X.Client
         static double _startedAt;
         static double _revealAt;
         static int _activatedFrame;
+        static LoadingProgress? _progress;
+        static string _error = "";
+        static double _failedAt;
+        static double _failedElapsed;
+
+        /// <summary>Seconds a failure stays up before a click or key can dismiss it, so the click that started it cannot.</summary>
+        const float DismissAfterSeconds = 0.4f;
+        /// <summary>Seconds a failure stays up before it goes back to the menu by itself.</summary>
+        const float AutoDismissSeconds = 6f;
 
         const float FadeInSeconds = 0.15f;
         const float FadeOutSeconds = 0.35f;
@@ -54,8 +67,16 @@ namespace Pulsar4X.Client
             _onFailed = onFailed;
             _messageFor = messageFor;
             _startedAt = ImGui.GetTime();
+            _error = "";
             _phase = Phase.Working;
-            _task = Task.Run(prepare);
+            var progress = new LoadingProgress();
+            _progress = progress;
+            _task = Task.Run(() =>
+            {
+                // The host reads LoadingProgress.Current on this worker and passes the engine's steps to it.
+                using (LoadingProgress.MakeCurrent(progress))
+                    return prepare();
+            });
         }
 
         /// <summary>Each frame, after every window: finishes a done load, then draws the cover over everything.</summary>
@@ -71,6 +92,23 @@ namespace Pulsar4X.Client
                 return;
 
             float alpha;
+            if (_phase == Phase.Failed)
+            {
+                BlockInput();
+                alpha = 1f;
+                bool dismiss = now - _failedAt >= AutoDismissSeconds || (now - _failedAt >= DismissAfterSeconds
+                    && (ImGui.IsMouseClicked(ImGuiMouseButton.Left) || ImGui.IsKeyPressed(ImGuiKey.Escape) || ImGui.IsKeyPressed(ImGuiKey.Enter)
+                        || ImGui.IsKeyPressed(ImGuiKey.KeypadEnter)));
+                Paint(ImGui.GetForegroundDrawList(), ImGui.GetMainViewport(), (float)(now - _startedAt), alpha);
+                if (dismiss)
+                {
+                    var failed = _onFailed;
+                    string error = _error;
+                    Reset();
+                    failed?.Invoke(error);
+                }
+                return;
+            }
             if (_phase == Phase.Working)
             {
                 alpha = Math.Clamp((float)((now - _startedAt) / FadeInSeconds), 0f, 1f);
@@ -103,6 +141,8 @@ namespace Pulsar4X.Client
                     Fail(_nullMessage);
                     return;
                 }
+                // The last step runs here, on the UI thread, once the worker is done.
+                _progress?.Report("Bringing the game up", Math.Max(0, (_progress.Snapshot().StepCount) - 1), _progress.Snapshot().StepCount);
                 var activation = state.Lifecycle.Activate(prepared);
                 state.ActivateGameUI(activation);
                 _onShown?.Invoke();
@@ -117,10 +157,22 @@ namespace Pulsar4X.Client
             }
         }
 
+        /// <summary>Shows the error on the loading screen; the menu hears it once the player dismisses it.</summary>
         static void Fail(string message)
         {
+            _error = string.IsNullOrWhiteSpace(message) ? "Something went wrong." : message;
+            _failedAt = ImGui.GetTime();
+            _failedElapsed = _failedAt - _startedAt;
+            _phase = Phase.Failed;
+        }
+
+        static void Reset()
+        {
             _phase = Phase.Idle;
-            _onFailed?.Invoke(message);
+            _progress = null;
+            _onShown = null;
+            _onFailed = null;
+            _messageFor = null;
         }
 
         /// <summary>An invisible window over the whole screen, kept in front, so clicks stop here while the game builds.</summary>
@@ -153,16 +205,89 @@ namespace Pulsar4X.Client
             float scale = Math.Clamp(MathF.Min(size.X, size.Y) / 900f, 0.6f, 1.6f);
             Pulsar(dl, centre, scale, t, a);
 
-            // The words and a sweeping bar under the picture.
+            // The words, the current step, a progress bar and the elapsed time under the picture.
             float y = centre.Y + 170f * scale;
+            if (_phase == Phase.Failed)
+            {
+                CentredText(dl, _headline + ": failed", Kit.HeroPx, new Vector2(centre.X, y), Col(Kit.Warning, a));
+                y += 38f;
+                y = WrappedCentred(dl, _error, Kit.BodyPx, centre.X, y, MathF.Min(size.X * 0.7f, 640f), Col(Kit.Text, a));
+                y += 14f;
+                CentredText(dl, $"Stopped after {Elapsed(_failedElapsed)}  ·  Click or press Escape to go back, or wait", Kit.SmallPx, new Vector2(centre.X, y), Col(Kit.Muted, a));
+                return;
+            }
+
             CentredText(dl, _headline, Kit.HeroPx, new Vector2(centre.X, y), Col(Kit.Text, a));
             y += 36f;
             if (_detail.Length > 0)
             {
                 CentredText(dl, _detail, Kit.BodyPx, new Vector2(centre.X, y), Col(Kit.Muted, a));
-                y += 30f;
+                y += 28f;
             }
-            Sweep(dl, new Vector2(centre.X, y + 6f), t, a);
+
+            var (step, index, count, fraction) = _progress?.Snapshot() ?? ("", 0, 0, 0f);
+            bool revealing = _phase == Phase.Revealing;
+            if (revealing)
+                fraction = 1f;
+            string stepLine = revealing ? "Ready" : step.Length > 0 ? step + "…" : "Starting…";
+            CentredText(dl, stepLine, Kit.BodyPx, new Vector2(centre.X, y), Col(Kit.Text, a));
+            y += 28f;
+            ProgressBar(dl, new Vector2(centre.X, y + 6f), fraction, count > 0, t, a);
+            y += 18f;
+            string status = count > 0 && !revealing
+                ? $"Step {Math.Min(index + 1, count)} of {count}  ·  {Elapsed(t)}"
+                : Elapsed(t);
+            CentredText(dl, status, Kit.SmallPx, new Vector2(centre.X, y), Col(Kit.Muted, a));
+        }
+
+        static string Elapsed(double seconds) => seconds < 60
+            ? $"{seconds:0.0} s"
+            : $"{(int)(seconds / 60)} min {seconds % 60:00} s";
+
+        /// <summary>Draws <paramref name="text"/> centred and wrapped to <paramref name="width"/>; returns the y below it.</summary>
+        static float WrappedCentred(ImDrawListPtr dl, string text, float px, float centreX, float y, float width, uint col)
+        {
+            var lines = new System.Collections.Generic.List<string>();
+            foreach (var paragraph in text.Replace("\r", "").Split('\n'))
+            {
+                string line = "";
+                foreach (var word in paragraph.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    string candidate = line.Length == 0 ? word : line + " " + word;
+                    if (line.Length > 0 && Kit.Measure(candidate, px).X > width)
+                    {
+                        lines.Add(line);
+                        line = word;
+                    }
+                    else
+                        line = candidate;
+                }
+                lines.Add(line);
+                if (lines.Count >= 6) break;
+            }
+            foreach (var line in lines)
+            {
+                CentredText(dl, line, px, new Vector2(centreX, y), col);
+                y += px + 6f;
+            }
+            return y;
+        }
+
+        /// <summary>A track filled to <paramref name="fraction"/>; before the first step is reported, a segment sweeps along it.</summary>
+        static void ProgressBar(ImDrawListPtr dl, Vector2 centre, float fraction, bool known, float t, float a)
+        {
+            const float width = 320f;
+            const float half = 3f;
+            var left = new Vector2(centre.X - width * 0.5f, centre.Y);
+            dl.AddRectFilled(left - new Vector2(0, half), left + new Vector2(width, half), Col(Kit.Line, a), half);
+            if (!known)
+            {
+                Sweep(dl, centre, t, a);
+                return;
+            }
+            float filled = width * Math.Clamp(fraction, 0f, 1f);
+            if (filled > 0f)
+                dl.AddRectFilled(left - new Vector2(0, half), left + new Vector2(filled, half), Col(Kit.Accent, a), half);
         }
 
         /// <summary>A fixed field of stars (the same every time), each twinkling at its own pace.</summary>

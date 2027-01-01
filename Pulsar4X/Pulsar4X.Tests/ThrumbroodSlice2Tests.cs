@@ -144,16 +144,18 @@ public class ThrumbroodSlice2Tests
         ThrumbroodGrowth.Grow(larva, s.Settings.StageThresholds_kg[2]); // stage 3: solar-skin, ion-drive, energy-store
         if (!larva.TryGetDataBlob<EnergyGenAbilityDB>(out var gen)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
         double skinBefore = Organ(larva, "solar-skin").Mass_kg;
+        double solarMassBefore = skinBefore + Organ(larva, "solar-fins").Mass_kg;
         double solarBefore = gen.MaxOutputFromSolar;
         double storeBefore = gen.EnergyStoreMax["electricity"];
 
         ThrumbroodGrowth.Grow(larva, s.Settings.StageThresholds_kg[3] - s.Settings.StageThresholds_kg[2] - 1);
         Assert.That(Db(larva).Stage, Is.EqualTo(3));
         double skin = Organ(larva, "solar-skin").Mass_kg;
+        double solarMass = skin + Organ(larva, "solar-fins").Mass_kg;
         double store = Organ(larva, "energy-store").Mass_kg;
         Assert.That(skin, Is.GreaterThan(skinBefore), "this seed enlarges the skin");
         Assert.That(DesignOf(larva, "solar-skin").GetAttribute<EnergySolarGenerationAtb>().Area_m2, Is.EqualTo(skin * s.Settings.SolarArea_m2PerKg).Within(1e-9));
-        Assert.That(gen.MaxOutputFromSolar, Is.EqualTo(solarBefore * skin / skinBefore).Within(solarBefore * 1e-9), "solar output follows the skin's mass");
+        Assert.That(gen.MaxOutputFromSolar, Is.EqualTo(solarBefore * solarMass / solarMassBefore).Within(solarBefore * 1e-9), "solar output follows total solar mass");
 
         var battery = DesignOf(larva, "energy-store").GetAttribute<EnergyStoreAtb>();
         Assert.That(battery.MaxStore, Is.EqualTo(store * s.Settings.StoreKJPerKg).Within(1e-6));
@@ -161,7 +163,7 @@ public class ThrumbroodSlice2Tests
         Assert.That(gen.EnergyStoreMax["electricity"], Is.GreaterThanOrEqualTo(storeBefore));
         Assert.That(gen.StoreCharge_kW, Is.EqualTo(battery.MaxCharge_kW).Within(1e-9), "the rates follow too");
         if (!larva.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
-        Assert.That(componentInstancesDB.AllComponents.Count, Is.EqualTo(3), "enlarging adds no component");
+        Assert.That(componentInstancesDB.AllComponents.Count, Is.EqualTo(4), "enlarging adds no component");
     }
 
     // ----- solar -----
@@ -310,7 +312,7 @@ public class ThrumbroodSlice2Tests
         ThrumbroodGrowth.Grow(creature, 900); // still stage 2: enlarging only
         ThrumbroodBody.Step(creature, Db(creature), s.Settings); // a growth step resizes the organs
         double drive = Organ(creature, "ion-drive").Mass_kg;
-        Assume.That(drive, Is.GreaterThan(s.Settings.NewOrganMass_kg), "this seed enlarges the drive");
+        Assume.That(drive, Is.GreaterThan(s.Settings.DriveInitialMass_kg), "this seed enlarges the drive");
         Assert.That(Thrust(creature), Is.EqualTo(ExpectedThrust(s, drive)).Within(1e-9), "thrust follows the organ's mass");
         Assert.That(Thrust(creature), Is.GreaterThan(first));
         var designBurn = DesignOf(creature, "ion-drive").GetAttribute<NewtonionThrustAtb>().FuelBurnRate;
@@ -433,10 +435,10 @@ public class ThrumbroodSlice2Tests
 
         ThrumbroodProcessor.Step(after.Manager!, s.Day(1));
         if (!after.TryGetDataBlob<ComponentInstancesDB>(out var afterComponentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
-        Assert.That(afterComponentInstancesDB.AllComponents.Count, Is.EqualTo(4), "the next pass installs every organ but the carapace");
+        Assert.That(afterComponentInstancesDB.AllComponents.Count, Is.EqualTo(5), "the next pass installs every organ but the carapace");
         foreach (var organ in Db(after).Organs.Where(o => o.Id != ThrumbroodBody.Carapace))
             Assert.That(ThrumbroodOrgans.ComponentOf(after, organ)!.Design.MassPerUnit, Is.EqualTo((long)Math.Round(organ.Mass_kg)), organ.Id);
         if (!after.TryGetDataBlob<EnergyGenAbilityDB>(out var energyGenAbilityDB)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
-        Assert.That(energyGenAbilityDB.SolarPanels, Has.Count.EqualTo(1));
+        Assert.That(energyGenAbilityDB.SolarPanels, Has.Count.EqualTo(2));
     }
 }
