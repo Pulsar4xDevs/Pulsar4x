@@ -144,6 +144,12 @@ public class AerobrakeCampaignAction : EntityAction
                 double burn = PassesFlown == 0 ? BurnMs : 0;
                 if (!double.IsFinite(toPeri) || !DragArc.TryCorridor(c.Air, craft, energy, c.ParkM, burn, out double aim, out _))
                 {
+                    // Too near the parking orbit for another pass: the engines finish it from here, as the planner prices it.
+                    if (PassesFlown > 0 && double.IsFinite(toPeri))
+                    {
+                        _phase = Phase.Raise;
+                        return true;
+                    }
                     Fail("no safe way through the air");
                     return false;
                 }
