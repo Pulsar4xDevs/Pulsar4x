@@ -232,6 +232,7 @@ namespace Pulsar4X.Ships
             pad.ShipMass = 0;
             pad.TargetOrbitRadius = 0;
             pad.ReadyToLaunch = false;
+            launchDB.RecordLaunch(padId);
 
             return true;
         }
@@ -311,6 +312,7 @@ namespace Pulsar4X.Ships
                     {
                         line.Hulls.Remove(hull);
                         launched.Add(hull);
+                        launchDB.RecordLaunch(launchDB.Pads.First(kvp => kvp.Value == pad).Key);
                     }
                     break;
                 }

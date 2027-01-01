@@ -157,25 +157,23 @@ namespace Pulsar4X.Client.Rendering
                 return new[] { yard, pad };
 
             double ex = Math.Cos(yardExitHeadingRad), ey = Math.Sin(yardExitHeadingRad);
-            double ox = Math.Cos(downrangeRad), oy = Math.Sin(downrangeRad);
             double clear = Math.Max(20, yardClearM);
-            var p1 = (yard.EastM + ex * clear, yard.NorthM + ey * clear);
-
-            // Projection of yard->pad along the complex's outward axis.
-            double padOut = dx * ox + dy * oy;
-            var corners = new List<(double EastM, double NorthM)> { yard, p1 };
-            if (padOut > 20)
-            {
-                // Service road runs between the shipyard and the spaceport apron (~45% of the outward gap).
-                double roadOut = padOut * 0.45;
-                var p2 = (p1.Item1 + ox * roadOut, p1.Item2 + oy * roadOut);
-                var p3 = (pad.EastM - ox * (padOut - roadOut), pad.NorthM - oy * (padOut - roadOut));
-                corners.Add(p2);
-                if (Dist(p2, p3) > 4)
-                    corners.Add(p3);
-            }
-            corners.Add(pad);
-            return SmoothCorners(corners, 24);
+            // Item 74: a pad straight ahead of the slipway exit, close by (Pad 0), is reached by a straight rollout.
+            double ahead = dx * ex + dy * ey;
+            double sideways = Math.Abs(dx * ey - dy * ex);
+            if (ahead > 0 && sideways < 25)
+                return SmoothCorners(new List<(double EastM, double NorthM)> { yard, pad }, 24);
+            // Item 74: for another pad the hull leaves the slipway straight, turns outward before Pad 0 onto the lane between the two
+            // rows of pads, follows that lane to the target and turns into it, without crossing another pad.
+            double mouth = Math.Max(20, clear * 0.375 / 0.52 + 12);
+            var p1 = (yard.EastM + ex * mouth, yard.NorthM + ey * mouth);
+            double nx = -ey, ny = ex;
+            double targetSide = (pad.EastM - yard.EastM) * nx + (pad.NorthM - yard.NorthM) * ny;
+            double lane = targetSide / 2;
+            var turn = (p1.Item1 + nx * lane, p1.Item2 + ny * lane);
+            var before = (pad.EastM - nx * lane, pad.NorthM - ny * lane);
+            var corners = new List<(double EastM, double NorthM)> { yard, p1, turn, before, pad };
+            return SmoothCorners(corners, 12);
         }
 
         /// <summary>
