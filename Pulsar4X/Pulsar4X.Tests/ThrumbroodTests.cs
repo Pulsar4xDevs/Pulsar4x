@@ -78,15 +78,38 @@ public class ThrumbroodTests
         var larva = ThrumbroodFactory.SpawnLarva(s.Brood, s.Body);
         var t = s.Settings.StageThresholds_kg;
         Assert.That(t.Count, Is.EqualTo(12));
+        // Item 72: stage 2 sprouts solar-fins wings alongside ion-drive; stage 9 metamorphoses ion-drive into plasma-drive.
+        static List<string> ExpectedOrgansAt(ThrumbroodSettings settings, int stage)
+        {
+            var list = new List<string>();
+            for (int i = 0; i < stage; i++)
+            {
+                string id = settings.EvolutionOrgans[i];
+                if (id == ThrumbroodGrowth.IonDrive)
+                {
+                    list.Add(ThrumbroodGrowth.IonDrive);
+                    if (!list.Contains(ThrumbroodGrowth.SolarWings))
+                        list.Add(ThrumbroodGrowth.SolarWings);
+                }
+                else if (id == ThrumbroodGrowth.PlasmaDrive)
+                {
+                    list.Remove(ThrumbroodGrowth.IonDrive);
+                    list.Add(ThrumbroodGrowth.PlasmaDrive);
+                }
+                else
+                    list.Add(id);
+            }
+            return list;
+        }
         for (int stage = 2; stage <= 12; stage++)
         {
             ThrumbroodGrowth.Grow(larva, t[stage - 1] - 1 - Db(larva).GrowthMass_kg);
             Assert.That(Db(larva).Stage, Is.EqualTo(stage - 1), $"1 kg short of stage {stage}");
-            Assert.That(Db(larva).Organs.Count, Is.EqualTo(stage - 1));
+            Assert.That(OrganIds(larva), Is.EqualTo(ExpectedOrgansAt(s.Settings, stage - 1)));
 
             ThrumbroodGrowth.Grow(larva, 1);
             Assert.That(Db(larva).Stage, Is.EqualTo(stage), $"at the stage {stage} threshold");
-            Assert.That(OrganIds(larva), Is.EqualTo(s.Settings.EvolutionOrgans.Take(stage)));
+            Assert.That(OrganIds(larva), Is.EqualTo(ExpectedOrgansAt(s.Settings, stage)));
         }
         Assert.That(Db(larva).TriggersFired, Is.EqualTo(Enumerable.Range(1, 12)));
     }
@@ -99,7 +122,9 @@ public class ThrumbroodTests
         ThrumbroodGrowth.Grow(larva, 1_000_000);
         Assert.That(Db(larva).Stage, Is.EqualTo(12));
         Assert.That(Db(larva).TriggersFired, Is.EqualTo(Enumerable.Range(1, 12)));
-        Assert.That(OrganIds(larva), Is.EqualTo(s.Settings.EvolutionOrgans));
+        var expectedStage12 = s.Settings.EvolutionOrgans.Where(id => id != ThrumbroodGrowth.IonDrive).ToList();
+        expectedStage12.Insert(1, ThrumbroodGrowth.SolarWings);
+        Assert.That(OrganIds(larva), Is.EqualTo(expectedStage12));
 
         ThrumbroodGrowth.Grow(larva, 1_000_000);
         Assert.That(Db(larva).Stage, Is.EqualTo(12));
@@ -147,7 +172,7 @@ public class ThrumbroodTests
         typeof(Pulsar4X.Weapons.BeamFireControlAtbDB),    // sensor-pits (with the passive sensor)
         typeof(Pulsar4X.Storage.CargoStorageAtb),         // gut
         typeof(Pulsar4X.Weapons.KineticWeaponAtb),        // spine-launcher
-        typeof(Pulsar4X.Energy.EnergySolarGenerationAtb), // solar-fins
+        typeof(Pulsar4X.Movement.NewtonionThrustAtb),     // plasma-drive
         typeof(Pulsar4X.Weapons.PointDefenceAtb),         // heat-vents
         typeof(ThrumbroodOrganAtb),                       // brood-sac, the marker
         typeof(Pulsar4X.Weapons.GenericBeamWeaponAtb),    // resonance-crown
@@ -187,7 +212,8 @@ public class ThrumbroodTests
                 Assert.That(ThrumbroodBody.BodyOf(creature)!.Armor.thickness, Is.GreaterThan(0), "and the body has armour now");
                 continue;
             }
-            Assert.That(PartIds(creature).Except(partsBefore).ToList(), Has.Count.EqualTo(1), $"the stage {stage} trigger adds one part");
+            int expectedAdded = organId == ThrumbroodGrowth.IonDrive ? 2 : 1; // stage 2 adds ion-drive + solar-fins wings
+            Assert.That(PartIds(creature).Except(partsBefore).ToList(), Has.Count.EqualTo(expectedAdded), $"the stage {stage} trigger adds {expectedAdded} part(s)");
             var part = ThrumbroodOrgans.ComponentOf(creature, newOrgan);
             Assert.That(part, Is.Not.Null, organId);
             Assert.That(part!.Design.AttributesByType.ContainsKey(ability), Is.True, $"{organId} carries {ability.Name}");

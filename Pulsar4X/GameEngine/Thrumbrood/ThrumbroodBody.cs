@@ -24,7 +24,7 @@ public static class ThrumbroodBody
     /// The kill rule (Jon's Q4). A creature is dead when:
     /// 1. no organ is left alive; or
     /// 2. the lost organs weigh at least <see cref="ThrumbroodSettings.KillLostOrganShare"/> of all the organ mass it has grown; or
-    /// 3. with <paramref name="checkStarving"/>: it has no living solar organ (solar-skin, solar-fins) and no living energy store.
+    /// 3. with <paramref name="checkStarving"/>: it has no living power organ (solar-skin, solar-fins, reactor-organ) and no living energy store.
     ///    A store that never grew counts as lost, so a young creature that loses its skin starves.
     /// Rules 1 and 2 count only the organs that can be lost: the carapace is armour and is left out.
     /// </summary>
@@ -39,9 +39,9 @@ public static class ThrumbroodBody
             return true;
         if (checkStarving)
         {
-            bool solar = db.Organs.Any(o => !o.Lost && (o.Id == "solar-skin" || o.Id == "solar-fins"));
+            bool power = db.Organs.Any(o => !o.Lost && (o.Id == ThrumbroodGrowth.SolarSkin || o.Id == ThrumbroodGrowth.SolarWings || o.Id == ThrumbroodGrowth.ReactorOrgan));
             bool store = db.Organs.Any(o => !o.Lost && o.Id == "energy-store");
-            if (!solar && !store)
+            if (!power && !store)
                 return true;
         }
         return false;

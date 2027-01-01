@@ -79,7 +79,7 @@ public static class ThrumbroodGrowth
             db.GrowthMass_kg += chunk;
             var living = db.Organs.Where(o => !o.Lost).ToList(); // a lost organ is never enlarged
             if (living.Count > 0)
-                living[rng.Next(0, living.Count)].Mass_kg += chunk;
+                EnlargeChunk(db, living, living[rng.Next(0, living.Count)], chunk, settings);
             while (db.Stage < settings.StageCount && db.GrowthMass_kg >= settings.StageThresholds_kg[db.Stage])
             {
                 db.Stage++;
@@ -100,13 +100,77 @@ public static class ThrumbroodGrowth
     /// (<see cref="ThrumbroodSettings.ReactorOrganMinStage"/>) also adds a jump organ (a reactor organ), if the creature has none yet.
     /// A queen never grows a jump organ: she never jumps.
     /// </summary>
+    /// <summary>
+    /// Item 72: grows one chunk while keeping solar wings or a reactor organ in proportion to the drive's power draw.
+    /// If the drive currently needs more power than the creature's 1 AU solar + reactor design capacity, the chunk goes to the
+    /// primary power organ (reactor if present, else solar wings, else solar skin). When a random roll lands on a drive organ,
+    /// the chunk is split between the drive and its primary power organ in their exact kW/kg ratio so wings or reactor keep pace.
+    /// </summary>
+    static void EnlargeChunk(ThrumbroodDB db, List<ThrumbroodOrgan> living, ThrumbroodOrgan picked, double chunk, ThrumbroodSettings settings)
+    {
+        var powerOrgan = PrimaryPowerOrgan(living);
+        if (powerOrgan != null)
+        {
+            double driveKW = ThrumbroodOrgans.DrivePowerKW(db, settings);
+            double powerCapKW = ThrumbroodOrgans.DesignPowerCapKW(db, settings);
+            if (driveKW > powerCapKW)
+            {
+                powerOrgan.Mass_kg += chunk;
+                return;
+            }
+            if (picked.Id == IonDrive || picked.Id == PlasmaDrive)
+            {
+                double driveKWPerKg = ThrumbroodOrgans.DrivePowerKWPerKg(picked.Id, settings);
+                double powerKWPerKg = powerOrgan.Id == ReactorOrgan ? settings.ReactorOrgan_kWPerKg : settings.SolarTargetOutput_kWPerKg;
+                if (driveKWPerKg > 0 && powerKWPerKg > 0)
+                {
+                    double driveShare = powerKWPerKg / (powerKWPerKg + driveKWPerKg);
+                    double driveAdd = chunk * driveShare;
+                    picked.Mass_kg += driveAdd;
+                    powerOrgan.Mass_kg += chunk - driveAdd;
+                    return;
+                }
+            }
+        }
+        picked.Mass_kg += chunk;
+    }
+
+    static ThrumbroodOrgan? PrimaryPowerOrgan(List<ThrumbroodOrgan> living)
+        => living.FirstOrDefault(o => o.Id == ReactorOrgan)
+           ?? living.FirstOrDefault(o => o.Id == SolarWings)
+           ?? living.FirstOrDefault(o => o.Id == SolarSkin);
+
     internal static bool FireTrigger(ThrumbroodFactionDB faction, ThrumbroodDB db, int stage)
     {
         var settings = faction.Settings;
         if (db.TriggersFired.Contains(stage))
             return false;
         db.TriggersFired.Add(stage);
-        db.Organs.Add(new ThrumbroodOrgan(settings.EvolutionOrgans[stage - 1], settings.NewOrganMass_kg));
+        string organId = settings.EvolutionOrgans[stage - 1];
+        if (organId == IonDrive)
+        {
+            // Item 72: larvae sprout solar wings alongside the ion drive, and the drive starts small so wings power it near 1 AU.
+            db.Organs.Add(new ThrumbroodOrgan(IonDrive, settings.DriveInitialMass_kg));
+            if (db.Organs.All(o => o.Id != SolarWings))
+                db.Organs.Add(new ThrumbroodOrgan(SolarWings, settings.NewOrganMass_kg));
+        }
+        else if (organId == PlasmaDrive)
+        {
+            // Item 72: at the grown stage, the ion drive metamorphoses into a plasma drive, carrying over its living mass.
+            double mass = settings.DriveInitialMass_kg;
+            var ion = db.Organs.FirstOrDefault(o => o.Id == IonDrive);
+            if (ion != null)
+            {
+                if (!ion.Lost)
+                    mass = Math.Max(mass, ion.Mass_kg);
+                db.Organs.Remove(ion);
+            }
+            db.Organs.Add(new ThrumbroodOrgan(PlasmaDrive, mass));
+        }
+        else
+        {
+            db.Organs.Add(new ThrumbroodOrgan(organId, settings.NewOrganMass_kg));
+        }
         if (faction.CanGrowJumpDrive && !db.IsQueen && stage >= settings.JumpOrganMinStage && db.Organs.All(o => o.Id != JumpOrgan))
             db.Organs.Add(new ThrumbroodOrgan(JumpOrgan, settings.NewOrganMass_kg));
         if (faction.CanGrowReactor && stage >= settings.ReactorOrganMinStage && db.Organs.All(o => o.Id != ReactorOrgan))
@@ -132,6 +196,12 @@ public static class ThrumbroodGrowth
     {
         db.SpawnReserve_kg = Math.Min(ReserveCap_kg(db, settings), db.SpawnReserve_kg + Math.Max(0, kg));
     }
+
+    /// <summary>Well-known power and drive organ ids (item 72).</summary>
+    public const string SolarSkin = "solar-skin";
+    public const string SolarWings = "solar-fins";
+    public const string IonDrive = "ion-drive";
+    public const string PlasmaDrive = "plasma-drive";
 
     /// <summary>The organs grown from what the creatures ate (slice D).</summary>
     public const string JumpOrgan = "jump-organ";
