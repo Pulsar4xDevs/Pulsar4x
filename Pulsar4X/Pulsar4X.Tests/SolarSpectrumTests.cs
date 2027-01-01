@@ -112,6 +112,12 @@ public class SolarSpectrumTests
         Assert.That(graph.StarName, Is.EqualTo(solar.StarName));
         Assert.That(graph.Flux_Wm2, Is.EqualTo(1361).Within(30));
         Assert.That(graph.Absorbed_Wm2 * panel.Area_m2 / 1000, Is.EqualTo(game).Within(1e-6 * game));
+        // The light in the band is the most the panel could make.
+        double inBand = 0;
+        for (double nm = panel.AbsorptionWaveformCapability.WavelengthMin_nm + 0.05; nm < panel.AbsorptionWaveformCapability.WavelengthMax_nm; nm += 0.1)
+            inBand += graph.LightAt(nm) * 0.1;
+        Assert.That(graph.InBand_Wm2, Is.EqualTo(inBand).Within(1e-3 * inBand).And.LessThan(graph.Flux_Wm2));
+        Assert.That(graph.Absorbed_Wm2, Is.LessThan(graph.InBand_Wm2 * panel.BestEfficiency / 100));
         // The shaded area is the figure beside it.
         double shaded = 0;
         for (double nm = graph.Min_nm + 0.05; nm < graph.Max_nm; nm += 0.1)
@@ -132,55 +138,124 @@ public class SolarSpectrumTests
 
     // ---- the basemod panels ----
 
+    static readonly string[] PanelTemplates = { "solarArray", "solar-farm", "prefab-power", "local-construction", "infrastructure" };
+    static readonly string[] PrefabTemplates = { "prefab-power", "local-construction", "infrastructure" };
+
+    static EnergySolarGenerationAtb Panel(FactionInfoDB info, FactionTechDB techs, string template, double? bandwidth = null)
+    {
+        var designer = new ComponentDesigner(info.Data.ComponentTemplates[template], info.Data, techs);
+        if (bandwidth != null) designer.ComponentDesignProperties["Bandwidth"].SetValueFromInput(bandwidth.Value);
+        return SolarAt1AU.LivePanel(designer)!;
+    }
+
+    static double Band(EnergySolarGenerationAtb panel)
+        => panel.AbsorptionWaveformCapability.WavelengthMax_nm - panel.AbsorptionWaveformCapability.WavelengthMin_nm;
+
+    /// <summary>The share of the star's light 1 AU away that the panel turns into power.</summary>
+    static double Share(Entity star, EnergySolarGenerationAtb panel)
+    {
+        var design = new ComponentDesign();
+        design.AttributesByType[typeof(EnergySolarGenerationAtb)] = panel;
+        double kW = SolarAt1AU.AtDistance(star, UniversalConstants.Units.MetersPerAu, new[] { (design, 1) });
+        return kW * 1000 / panel.Area_m2 / 1361;
+    }
+
     /// <summary>
-    /// The stock designs make what they did when a panel took the whole flux: 15 % of the Sun's light for an array and 7.5 %
-    /// for a farm or prefab at tech level 1 (Warp Tech), 8 % and 4 % at level 0 (Early Tech). Each later level makes more, and
-    /// widens the flat top, 0.5 to 0.9.
+    /// The stock designs, all with the template's own band, make what they did when a panel took the whole flux: 15 % of the
+    /// Sun's light for an array and 7.5 % for a farm or prefab at tech level 1 (Warp Tech), 8 % and 4 % at level 0 (Early
+    /// Tech). Each later level makes more, and widens the flat top, 0.5 to 0.9.
     /// </summary>
     [Test]
     public void BasemodPanels_KeepTheirOutputInSol_AndGrowWithEveryTechLevel()
     {
         var (_, star, info, techs, _) = WarpStart();
-        var levels = info.Data.Techs;
+        var efficiency = info.Data.Techs["tech-panel-efficiency"];
+        var bandwidth = info.Data.Techs["tech-panel-bandwidth"];
 
-        EnergySolarGenerationAtb Panel(string template, double? peak = null, double? bandwidth = null)
-        {
-            var designer = new ComponentDesigner(info.Data.ComponentTemplates[template], info.Data, techs);
-            if (peak != null) designer.ComponentDesignProperties["Ideal Absorption Wavelength"].SetValueFromInput(peak.Value);
-            if (bandwidth != null) designer.ComponentDesignProperties["Bandwidth"].SetValueFromInput(bandwidth.Value);
-            return SolarAt1AU.LivePanel(designer)!;
-        }
-        double Share(EnergySolarGenerationAtb panel)
-        {
-            var design = new ComponentDesign();
-            design.AttributesByType[typeof(EnergySolarGenerationAtb)] = panel;
-            double kW = SolarAt1AU.AtDistance(star, UniversalConstants.Units.MetersPerAu, new[] { (design, 1) });
-            return kW * 1000 / panel.Area_m2 / 1361;
-        }
-
+        Assert.That(Share(star, info.ComponentDesigns["default-design_solarpanel"].GetAttribute<EnergySolarGenerationAtb>()), Is.EqualTo(0.15).Within(0.05 * 0.15));
         foreach (var (level, array, field) in new[] { (0, 0.08, 0.04), (1, 0.15, 0.075) })
         {
-            levels["tech-panel-efficiency"].Level = levels["tech-panel-bandwidth"].Level = level;
-            Assert.That(Share(Panel("solarArray", 479, 150)), Is.EqualTo(array).Within(0.05 * array), $"stock array, level {level}");
-            foreach (var template in new[] { "solar-farm", "prefab-power", "local-construction" })
-                Assert.That(Share(Panel(template)), Is.EqualTo(field).Within(0.05 * field), $"{template}, level {level}");
+            efficiency.Level = bandwidth.Level = level;
+            foreach (var template in PanelTemplates)
+            {
+                double expected = template == "solarArray" ? array : field;
+                Assert.That(Share(star, Panel(info, techs, template)), Is.EqualTo(expected).Within(0.05 * expected), $"{template}, level {level}");
+            }
         }
 
-        levels["tech-panel-bandwidth"].Level = 1;
-        double last = 0;
-        for (int level = 0; level <= 25; level++)
+        bandwidth.Level = 1;
+        double last = 0, lastGain = double.PositiveInfinity;
+        for (int level = 0; level <= efficiency.MaxLevel; level++)
         {
-            levels["tech-panel-efficiency"].Level = level;
-            foreach (var template in new[] { "solarArray", "solar-farm", "prefab-power", "local-construction" })
-            {
-                var panel = Panel(template);
-                Assert.That(panel.FlatTop, Is.EqualTo(0.5 + 0.016 * level).Within(1e-9), $"{template}, level {level}");
-                Assert.That(panel.BestEfficiency, Is.LessThanOrEqualTo(100), $"{template}, level {level}");
-            }
-            double share = Share(Panel("solarArray"));
-            Assert.That(share, Is.GreaterThan(last), $"level {level}");
-            last = share;
+            efficiency.Level = level;
+            foreach (var template in PanelTemplates)
+                Assert.That(Panel(info, techs, template).FlatTop, Is.EqualTo(0.5 + 0.016 * level).Within(1e-9), $"{template}, level {level}");
+            var panel = Panel(info, techs, "solarArray");
+            double gain = panel.BestEfficiency - last;
+            Assert.That(gain, Is.GreaterThan(0).And.LessThan(lastGain), $"level {level} adds something, and less than the one before");
+            last = panel.BestEfficiency;
+            lastGain = gain;
         }
-        Assert.That(Panel("solarArray").FlatTop, Is.EqualTo(0.9).Within(1e-9));
+        Assert.That(Panel(info, techs, "solarArray").FlatTop, Is.EqualTo(0.9).Within(1e-9));
+    }
+
+    /// <summary>Nothing caps the efficiency, so this is the formulas' own doing: the tech nears 85 % and the band takes some of it.</summary>
+    [Test]
+    public void NoPanel_ReachesFullEfficiency_AtAnyTechLevelOrBand()
+    {
+        var (_, _, info, techs, _) = WarpStart();
+        var efficiency = info.Data.Techs["tech-panel-efficiency"];
+        var bandwidth = info.Data.Techs["tech-panel-bandwidth"];
+
+        for (int level = 0; level <= efficiency.MaxLevel; level++)
+        {
+            efficiency.Level = level;
+            Assert.That(efficiency.TechDataFormula(), Is.InRange(0, 85), $"the tech's own figure, level {level}");
+            foreach (int bandLevel in new[] { 0, 1, 5, bandwidth.MaxLevel })
+            {
+                bandwidth.Level = bandLevel;
+                string at = $"efficiency {level}, bandwidth {bandLevel}";
+                foreach (var template in new[] { "solarArray", "solar-farm" })
+                {
+                    var narrow = Panel(info, techs, template, 0);      // the slider stops at its minimum
+                    var wide = Panel(info, techs, template, 1e6);      // and at its maximum
+                    Assert.That(Band(narrow), Is.EqualTo(100 + 50 * bandLevel).Within(1e-6), $"{template}, {at}");
+                    Assert.That(Band(wide), Is.EqualTo(200 + 100 * bandLevel).Within(1e-6), $"{template}, {at}");
+                    Assert.That(narrow.BestEfficiency, Is.LessThan(68), $"{template}, {at}");
+                    Assert.That(wide.BestEfficiency, Is.GreaterThan(0).And.LessThan(narrow.BestEfficiency), $"{template}, {at}");
+                }
+                foreach (var template in PrefabTemplates)
+                    Assert.That(Panel(info, techs, template).BestEfficiency, Is.GreaterThan(0).And.LessThan(68), $"{template}, {at}");
+            }
+        }
+    }
+
+    /// <summary>
+    /// A prefab works in the widest band the bandwidth tech allows, and arrays and farms start there, so the same panel makes
+    /// more in Sol and under a red dwarf with every level.
+    /// </summary>
+    [Test]
+    public void TheBand_WidensWithTheBandwidthTech()
+    {
+        var (_, star, info, techs, _) = WarpStart();
+        var bandwidth = info.Data.Techs["tech-panel-bandwidth"];
+        var dwarf = new SolarAt1AU();
+        foreach (var template in PanelTemplates)
+        {
+            double lastSol = 0, lastDwarf = -1;
+            for (int level = 0; level <= bandwidth.MaxLevel; level++)
+            {
+                bandwidth.Level = level;
+                var panel = Panel(info, techs, template);
+                Assert.That(Band(panel), Is.EqualTo(200 + 100 * level).Within(1e-6), $"{template}, level {level}");
+                double sol = Share(star, panel);
+                double red = dwarf.Spectrum(panel, SensorDesignPreview.Presets[1]).Absorbed_Wm2;
+                Assert.That(sol, Is.GreaterThan(lastSol), $"{template} in Sol, level {level}");
+                Assert.That(red, Is.GreaterThanOrEqualTo(lastDwarf), $"{template} at a red dwarf, level {level}");
+                lastSol = sol;
+                lastDwarf = red;
+            }
+            Assert.That(lastDwarf, Is.GreaterThan(0), template);
+        }
     }
 }

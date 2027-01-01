@@ -22,6 +22,8 @@ namespace Pulsar4X.Client
         public List<EMData> Light { get; }
         /// <summary>All the light, W/m².</summary>
         public double Flux_Wm2 { get; }
+        /// <summary>The light inside the panel's band, W/m²: what a square metre would make if it lost none of it.</summary>
+        public double InBand_Wm2 { get; }
         /// <summary>What a square metre of the panel makes of it, W/m².</summary>
         public double Absorbed_Wm2 { get; }
         /// <summary>The wavelengths the graph covers, nm: the light and the panel's band.</summary>
@@ -36,6 +38,9 @@ namespace Pulsar4X.Client
             Panel = panel;
             Light = light;
             Flux_Wm2 = light.Sum(e => e.Magnitude);
+            var band = panel.AbsorptionWaveformCapability;
+            InBand_Wm2 = EnergyGenHotloopProcessor.AbsorbedPower(
+                new EnergySolarGenerationAtb(band.WavelengthAverage_nm, band.WavelengthMax_nm - band.WavelengthMin_nm, 100, 100, 1), light);
             Absorbed_Wm2 = panel.Area_m2 > 0 ? EnergyGenHotloopProcessor.AbsorbedPower(panel, light) / panel.Area_m2 : 0;
             var bands = light.Select(e => e.WaveForm).Append(panel.AbsorptionWaveformCapability).ToList();
             Min_nm = Math.Max(0, bands.Min(b => b.WavelengthMin_nm));
@@ -130,8 +135,10 @@ namespace Pulsar4X.Client
             }
             Key(LightColour, $"{spectrum.StarName}'s light at 1 AU, {spectrum.Flux_Wm2:N0} W/m² (left scale)");
             Key(SensorTriangleView.SensorColour, $"Panel efficiency, best {spectrum.Panel.BestEfficiency:0.#} %, {spectrum.Panel.WorstEfficiency:0.#} % at the edges (right scale)");
+            Key(LightColour, $"Of it in the panel's band: {spectrum.InBand_Wm2:N0} W/m²");
             Key(SensorTriangleView.SeenColour, $"Absorbed at 1 AU: {spectrum.Absorbed_Wm2:N0} W/m²"
-                + (spectrum.Flux_Wm2 > 0 ? $", {spectrum.Absorbed_Wm2 / spectrum.Flux_Wm2 * 100:0.#} % of the light" : ""));
+                + (spectrum.Flux_Wm2 > 0 ? $", {spectrum.Absorbed_Wm2 / spectrum.Flux_Wm2 * 100:0.#} % of all the light" : "")
+                + (spectrum.InBand_Wm2 > 0 ? $" and {spectrum.Absorbed_Wm2 / spectrum.InBand_Wm2 * 100:0.#} % of that in the band" : ""));
 
             if (hovered)
             {

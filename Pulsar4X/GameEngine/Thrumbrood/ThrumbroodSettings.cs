@@ -117,7 +117,7 @@ public class ThrumbroodSettings
     public double SolarArea_m2PerKg = 1;
     public double SolarPeakWavelength_nm = 550;
     public double SolarBandwidth_nm = 300;
-    /// <summary>Absorption efficiency at the peak and at the band edges, percent. With the flat top of a starting panel (0.5) that makes power of 12 % of the Sun's light.</summary>
+    /// <summary>Absorption efficiency at the peak and at the band edges, percent. With the flat top of a starting panel (0.5) that makes power of 12 % of the Sun's light: between a Solar Array of tech level 0 and one of level 1. Grown, so no tech changes it.</summary>
     public double SolarBestEfficiency_pct = 24.4;
     public double SolarWorstEfficiency_pct = 12.2;
 

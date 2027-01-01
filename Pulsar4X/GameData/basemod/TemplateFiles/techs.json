@@ -1545,10 +1545,10 @@
     "Payload": {
       "UniqueID": "tech-panel-efficiency",
       "Name": "Solar Panel Efficiency",
-      "Description": "Improves the base absorption efficiency of solar panels, and the share of their band that works at the best efficiency: half at first, 90 % at the last level. Feeds the Solar Array and the Solar Farm. Needs Electrical Engineering.",
+      "Description": "Raises the share of the light in their band that solar panels turn into power. Each level adds less than the one before, towards a ceiling of 85 %, near the physical limit of a stack of endlessly many junctions; a real panel stays well below it. Also widens the share of the band that works at the best efficiency: half at first, 90 % at the last level. Feeds the Solar Array, the Solar Farm and the fold-out panels of prefabs. Needs Electrical Engineering.",
       "Category": "tech-category-power",
       "MaxLevel": 25,
-      "DataFormula": "12.0 + [Level] * 3.0",
+      "DataFormula": "85 - 184 / (3.7 + [Level])",
       "CostFormula": "(1 + [Level]) * 500",
       "Themes": [
         "Power"
@@ -1560,7 +1560,7 @@
     "Payload": {
       "UniqueID": "tech-panel-bandwidth",
       "Name": "Solar Panel Bandwidth",
-      "Description": "Increases the maximum tunable bandwidth of solar panels. Feeds the Solar Array and the Solar Farm. Needs Electrical Engineering.",
+      "Description": "Widens the band of light that solar panels can work in, so they take in more of it and suit more stars. Feeds the Solar Array, the Solar Farm and the fold-out panels of prefabs, which always use the widest band. Needs Electrical Engineering.",
       "Category": "tech-category-power",
       "MaxLevel": 10,
       "DataFormula": "200 + [Level] * 100",
