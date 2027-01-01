@@ -21,6 +21,8 @@ namespace Pulsar4X.Client
         public string SystemName { get; private set; } = "";
         public double Luminosity { get; private set; }
         public bool FromCapital { get; private set; }
+        /// <summary>The reference star's light at 1 AU, W/m² for each waveform; empty when there is no star to measure against.</summary>
+        public List<Pulsar4X.Sensors.EMData> Light { get; private set; } = new();
         private string? _systemKey;
 
         /// <summary>
@@ -47,15 +49,17 @@ namespace Pulsar4X.Client
             StarName = "";
             SystemName = "";
             Luminosity = 0;
+            Light = new();
             if (system == null)
                 return;
             var star = MainStar(system);
-            if (star == null)
+            if (star == null || !star.TryGetDataBlob<Pulsar4X.Sensors.SensorProfileDB>(out var profile))
                 return;
             StarName = star.GetName(factionId);
             SystemName = system.NameDB?.GetName(factionId) ?? StarName;
             Luminosity = star.TryGetDataBlob<Pulsar4X.Galaxy.StarInfoDB>(out var info) ? info.Luminosity : 0;
-            Output = AtDistance(star, Pulsar4X.Orbital.UniversalConstants.Units.MetersPerAu, components);
+            Light = LightAt(profile, Pulsar4X.Orbital.UniversalConstants.Units.MetersPerAu);
+            Output = Absorbed(Light, components);
         }
 
         /// <summary>"Solar Output (1 AU, Sol)".</summary>
@@ -90,12 +94,30 @@ namespace Pulsar4X.Client
         {
             if (!(distance_m > 0) || !star.TryGetDataBlob<Pulsar4X.Sensors.SensorProfileDB>(out var profile))
                 return double.NaN;
-            return Absorbed(Pulsar4X.Sensors.SensorTools.AttenuatedForDistanceList(profile, distance_m, 100), components); // W/m²
+            return Absorbed(LightAt(profile, distance_m), components);
         }
+
+        /// <summary>The star's light at a distance, W/m² for each waveform, as a live ship's panels get it (100 W/m² and up).</summary>
+        static List<Pulsar4X.Sensors.EMData> LightAt(Pulsar4X.Sensors.SensorProfileDB star, double distance_m)
+            => Pulsar4X.Sensors.SensorTools.AttenuatedForDistanceList(star, distance_m, 100);
 
         /// <summary>kW the solar panels absorb under <paramref name="star"/> (a preset, or a body's own star) at its distance.</summary>
         public static double Under(PreviewStar star, IEnumerable<(ComponentDesign design, int count)> components)
-            => Absorbed(new List<Pulsar4X.Sensors.EMData> { new() { WaveForm = star.Waveform, Magnitude = star.Flux_Wm2 } }, components);
+            => Absorbed(LightOf(star), components);
+
+        static List<Pulsar4X.Sensors.EMData> LightOf(PreviewStar star) => new() { new() { WaveForm = star.Waveform, Magnitude = star.Flux_Wm2 } };
+
+        /// <summary>
+        /// What the designer's graph shows for <paramref name="panel"/> 1 AU from a star: the picked light preset, else the
+        /// reference star, else (no star to measure against, or one that gives no light) the Sun-like preset.
+        /// </summary>
+        public SolarSpectrum Spectrum(EnergySolarGenerationAtb panel, PreviewStar? preset)
+        {
+            if (preset == null && Light.Count > 0)
+                return new SolarSpectrum(StarName, panel, Light);
+            preset ??= SensorDesignPreview.Presets[0];
+            return new SolarSpectrum(preset.Name, panel, LightOf(preset));
+        }
 
         static double Absorbed(List<Pulsar4X.Sensors.EMData> emissions, IEnumerable<(ComponentDesign design, int count)> components)
         {
