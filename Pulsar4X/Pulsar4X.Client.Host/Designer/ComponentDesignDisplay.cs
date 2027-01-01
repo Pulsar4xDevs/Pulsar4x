@@ -213,7 +213,10 @@ namespace Pulsar4X.Client
                     "Different settings will determine the statistics and capabilities\n" +
                     "of the component.");
 
-                GuiDesignUI(uiState, designInfo, designTechs); //Part design
+                if (_componentDesigner != null && SolarAt1AU.LivePanel(_componentDesigner) is { } solar)
+                    GuiSolarDesignUI(solar, uiState, designInfo, designTechs);
+                else
+                    GuiDesignUI(uiState, designInfo, designTechs); //Part design
             }
             ImGui.EndChild();
             ImGui.SameLine();
@@ -333,6 +336,66 @@ namespace Pulsar4X.Client
                     : "Name this design by the naming rule again, and keep following it.");
         }
 
+        // Heights measured on the previous frame, so wrapped legends and the controls take the room they need.
+        private float _solarControlsHeight;
+        private float _solarFooterHeight;
+        private bool _solarGraphPinned;
+        private bool _solarCompact;
+
+        /// <summary>
+        /// A solar design keeps its graph in view under the specifications. The specifications scroll above it; the graph shrinks
+        /// to the room left. If even the smallest graph and its legend do not fit, the graph's own area scrolls.
+        /// </summary>
+        private void GuiSolarDesignUI(EnergySolarGenerationAtb panel, GlobalUIState uiState, FactionInfoDB designInfo, FactionTechDB designTechs)
+        {
+            var style = ImGui.GetStyle();
+            float available = MathF.Max(1, ImGui.GetContentRegionAvail().Y);
+            // Base this on the whole specifications panel, so shrinking or growing the split cannot switch it back and forth.
+            _solarCompact = available < ImGui.GetTextLineHeight() * 62 || ImGui.GetContentRegionAvail().X < ImGui.GetFontSize() * 38;
+            float spacing = style.ItemSpacing.Y;
+            float footer = _solarFooterHeight > 0 ? _solarFooterHeight
+                : ImGui.GetTextLineHeightWithSpacing() * (5 + 2 * panel.Cells.Layers.Count);
+            float fullGraph = 220 + footer;
+            float controls;
+            if (_solarControlsHeight > 0 && _solarControlsHeight + spacing + fullGraph <= available)
+                controls = _solarControlsHeight;
+            else
+            {
+                // Give the graph and its legend what a readable chart needs, while leaving a usable part for the controls.
+                float wanted = MathF.Min(fullGraph, footer + ImGui.GetTextLineHeight() * 13);
+                float graph = MathF.Max(wanted, available * 0.5f);
+                graph = MathF.Min(graph, fullGraph);
+                graph = MathF.Min(graph, available * 0.7f);
+                controls = available - graph - spacing;
+                if (_solarControlsHeight > 0)
+                    controls = MathF.Min(controls, _solarControlsHeight);
+            }
+            controls = MathF.Floor(Math.Clamp(controls, 1, available));
+
+            if (ImGui.BeginChild("##solarControls", new Vector2(0, controls), ImGuiChildFlags.None))
+            {
+                float start = ImGui.GetCursorPosY();
+                _solarGraphPinned = true;
+                try
+                {
+                    GuiDesignUI(uiState, designInfo, designTechs);
+                }
+                finally
+                {
+                    _solarGraphPinned = false;
+                }
+                _solarControlsHeight = MathF.Max(1, MathF.Ceiling(ImGui.GetCursorPosY() - start));
+            }
+            ImGui.EndChild();
+
+            if (ImGui.BeginChild("##solarGraphArea", new Vector2(0, 0), ImGuiChildFlags.None))
+            {
+                if (_componentDesigner != null && SolarAt1AU.LivePanel(_componentDesigner) is { } live)
+                    GuiSolarGraph(live, designInfo, fit: true);
+            }
+            ImGui.EndChild();
+        }
+
         internal void GuiDesignUI(GlobalUIState uiState, FactionInfoDB designInfo, FactionTechDB designTechs) //Creates all UI elements need for designing the Component
         {
             // FIXME: compact mode should be an option in the game settings?
@@ -420,9 +483,12 @@ namespace Pulsar4X.Client
                     ImGui.PopID();
                 }
 
-                ImGui.NewLine();
-                if (SolarAt1AU.LivePanel(_componentDesigner) is { } panel)
-                    GuiSolarGraph(panel, designInfo);
+                if (!_solarGraphPinned)
+                {
+                    ImGui.NewLine();
+                    if (SolarAt1AU.LivePanel(_componentDesigner) is { } panel)
+                        GuiSolarGraph(panel, designInfo);
+                }
             }
             else //Tell the user they don't have a comp type selected
             {
@@ -705,7 +771,7 @@ namespace Pulsar4X.Client
         /// for its fitted collectors, here for one panel. Draws the star's light there (or the picked preset's), what each layer of the
         /// panel makes of it, and how well the panel does under other stars.
         /// </summary>
-        private void GuiSolarGraph(EnergySolarGenerationAtb panel, FactionInfoDB designInfo)
+        private void GuiSolarGraph(EnergySolarGenerationAtb panel, FactionInfoDB designInfo, bool fit = false)
         {
             bool changed = !ReferenceEquals(panel, _solarPanel);
             if (changed)
@@ -725,9 +791,26 @@ namespace Pulsar4X.Client
                 _solarSpectrumKey = key;
                 _solarSpectrum = _solar.Spectrum(panel, PresetStar);
             }
-            SolarSpectrumView.Draw("##solarSpectrum", _solarSpectrum, designInfo.Data.GetName);
+            float height = 220;
+            float footer = _solarFooterHeight > 0 ? _solarFooterHeight
+                : ImGui.GetTextLineHeightWithSpacing() * (5 + 2 * panel.Cells.Layers.Count);
+            if (fit)
+                height = MathF.Floor(Math.Clamp(ImGui.GetContentRegionAvail().Y - footer - 1, ImGui.GetTextLineHeight() * 6, 220f));
+            float start = ImGui.GetCursorPosY();
+            bool compact = fit && _solarCompact;
+            SolarSpectrumView.Draw("##solarSpectrum", _solarSpectrum, designInfo.Data.GetName, height, compact);
             string Efficiency(double kelvin) => (panel.Cells.Efficiency(kelvin) * 100).ToString("0.#") + " %";
-            PlainText.Wrapped($"Efficiency: red dwarf {Efficiency(SolarCellTuning.RedDwarf_K)}, Sun-like {Efficiency(SolarCellTuning.SunLike_K)}, blue star {Efficiency(SolarCellTuning.BlueStar_K)}");
+            string efficiency = $"Efficiency: red dwarf {Efficiency(SolarCellTuning.RedDwarf_K)}, Sun-like {Efficiency(SolarCellTuning.SunLike_K)}, blue star {Efficiency(SolarCellTuning.BlueStar_K)}";
+            if (compact)
+            {
+                PlainText.Wrapped($"Red dwarf {Efficiency(SolarCellTuning.RedDwarf_K)} | Sun-like {Efficiency(SolarCellTuning.SunLike_K)} | Blue {Efficiency(SolarCellTuning.BlueStar_K)}");
+                if (ImGui.IsItemHovered())
+                    PlainText.Tooltip(efficiency);
+            }
+            else
+                PlainText.Wrapped(efficiency);
+            if (fit)
+                _solarFooterHeight = MathF.Max(1, ImGui.GetCursorPosY() - start - height);
         }
 
         /// <summary>The collector area and the output 1 AU from the reference star, as <see cref="GuiSolarGraph"/> worked them out.</summary>

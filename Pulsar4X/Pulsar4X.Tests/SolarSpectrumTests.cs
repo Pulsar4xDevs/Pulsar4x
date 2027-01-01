@@ -482,7 +482,7 @@ public class SolarSpectrumTests
         Assert.That(SolarAt1AU.LivePanel(converted)!.Cells.Efficiency(9600), Is.GreaterThan(SolarAt1AU.LivePanel(one)!.Cells.Efficiency(9600)));
     }
 
-    /// <summary>The converter adds 10 % to the uncoated panel's credits and 5 % to its mass, and takes 0.01 kg of rare earths per m².</summary>
+    /// <summary>The converter adds 10 % to the uncoated panel's credits and build points and 5 % to its mass. Rare earths are 20 % of that added mass.</summary>
     [Test]
     public void TheConverter_AddsAShareOfTheUncoatedPanel([Values("solarArray", "solar-farm")] string template, [Values(1, 2)] int layers)
     {
@@ -499,8 +499,103 @@ public class SolarSpectrumTests
 
         Assert.That((double)coated.MassValue, Is.EqualTo(plain.MassValue * 1.05).Within(1));
         Assert.That((double)coated.CreditCostValue, Is.EqualTo(plain.CreditCostValue * 1.10).Within(2));
+        Assert.That((double)coated.IndustryPointCostsValue, Is.EqualTo(plain.IndustryPointCostsValue * 1.10).Within(Math.Max(2, plain.IndustryPointCostsValue * 0.001)));
+        double added = (double)coated.MassValue - plain.MassValue;
         double RareEarths(ComponentDesigner d) => d.ResourceCostValues.TryGetValue("rare-earth-elements", out var v) ? v : 0;
-        Assert.That(RareEarths(coated) - RareEarths(plain), Is.EqualTo(0.01 * plain.ComponentDesignProperties["Area"].Value).Within(1));
+        double expected = PlainRareEarths(info, plain) + 0.20 * plain.MassValue * 0.05;
+        Assert.That(RareEarths(coated), Is.EqualTo(Math.Floor(expected + 1e-6)).Within(1));
+        Assert.That(RareEarths(coated) - RareEarths(plain), Is.GreaterThan(0).And.LessThanOrEqualTo(added));
+    }
+
+    static double PlainRareEarths(FactionInfoDB info, ComponentDesigner designer)
+        => SolarAt1AU.LivePanel(designer)!.Cells.Layers.Sum(l =>
+            info.Data.SolarCell(l.Material).Resources_kgPerM2.TryGetValue("rare-earth-elements", out var kg) ? kg : 0)
+           * designer.ComponentDesignProperties["Area"].Value;
+
+    /// <summary>From the lightest high-tech panels to the heaviest, a coating never takes more rare earths than the mass it adds.</summary>
+    [TestCase("solarArray", 500, 0)]
+    [TestCase("solarArray", 100, 0)]
+    [TestCase("solarArray", 100, 10)]
+    [TestCase("solarArray", 10000, 10)]
+    [TestCase("solar-farm", 1000, 10)]
+    [TestCase("solar-farm", 10000000, 10)]
+    [TestCase("solar-farm", 10000000, 0)]
+    public void TheConvertersRareEarths_FitWithinItsAddedMass(string template, int area, int density)
+    {
+        var (_, _, info, techs, _) = WarpStart();
+        Research(info, "tech-solar-materials", 7);
+        Research(info, "tech-solar-converter", 1);
+        info.Data.Techs["tech-panel-density"].Level = density;
+        string material = template == "solarArray" ? "solar-cell-crystalline-silicon" : "solar-cell-amorphous-silicon";
+        var plain = Designer(info, techs, template, material);
+        var coated = Designer(info, techs, template, material);
+        foreach (var d in new[] { plain, coated })
+            d.ComponentDesignProperties["Area"].SetValueFromInput(area);
+        coated.ComponentDesignProperties["Down-Shift Converter"].SetValueFromInput(1);
+
+        double Rare(ComponentDesigner d)
+        {
+            d.ResourceCostFormulas["rare-earth-elements"].Evaluate();
+            return d.ResourceCostFormulas["rare-earth-elements"].DResult;
+        }
+        double added = plain.MassValue * 0.05;
+        double rare = Rare(coated) - Rare(plain);
+        Assert.That(rare, Is.EqualTo(0.20 * added).Within(Math.Max(1e-6, added * 1e-5)));
+        Assert.That(rare, Is.GreaterThan(0).And.LessThanOrEqualTo(added));
+        double whole = coated.ResourceCostValues.TryGetValue("rare-earth-elements", out var v) ? v : 0;
+        double wholePlain = plain.ResourceCostValues.TryGetValue("rare-earth-elements", out var w) ? w : 0;
+        Assert.That(whole - wholePlain, Is.InRange(0, added + 1e-6));
+        Assert.That((double)coated.MassValue, Is.EqualTo(plain.MassValue * 1.05).Within(Math.Max(1, added * 0.001)));
+        Assert.That((double)coated.CreditCostValue, Is.EqualTo(plain.CreditCostValue * 1.10).Within(Math.Max(1, plain.CreditCostValue * 0.001)));
+        Assert.That((double)coated.IndustryPointCostsValue, Is.EqualTo(plain.IndustryPointCostsValue * 1.10).Within(Math.Max(1, plain.IndustryPointCostsValue * 0.001)));
+        TestContext.WriteLine($"COATING {template} area={area} density={density}: mass {plain.MassValue} -> {coated.MassValue}; added {added}; "
+            + $"rare earths {Rare(plain)} -> {Rare(coated)} (added {rare}); whole units {wholePlain} -> {whole}; "
+            + $"credits {plain.CreditCostValue} -> {coated.CreditCostValue}; build {plain.IndustryPointCostsValue} -> {coated.IndustryPointCostsValue}");
+    }
+
+    /// <summary>
+    /// Intended: prefabs are the simple, cheap option. From cadmium telluride on they are one layer of it; further materials and
+    /// junctions help only custom panels, and only Solar Panel Efficiency raises prefabs.
+    /// </summary>
+    [Test]
+    public void PrefabsAfterCadmiumTelluride_GainOnlyFromEfficiency()
+    {
+        var (_, _, info, techs, _) = WarpStart();
+        Research(info, "tech-solar-materials", 2);
+        double[] stars = { 3050, 5772, 9600 };
+        var baseline = PrefabTemplates.ToDictionary(t => t, t => Panel(info, techs, t));
+        void CheckUnchanged(string why)
+        {
+            foreach (var template in PrefabTemplates)
+            {
+                var cells = Panel(info, techs, template).Cells;
+                Assert.That(cells.Layers.Select(l => l.Material), Is.EqualTo(new[] { "solar-cell-cdte" }), $"{template}: {why}");
+                foreach (double star in stars)
+                    Assert.That(cells.Efficiency(star), Is.EqualTo(baseline[template].Cells.Efficiency(star)).Within(1e-9), $"{template}: {why}, {star} K");
+            }
+        }
+
+        CheckUnchanged("cadmium telluride");
+        for (int level = 1; level <= 3; level++)
+        {
+            Research(info, "tech-solar-junctions", level);
+            CheckUnchanged($"junctions {level}");
+        }
+        for (int level = 3; level <= 7; level++)
+        {
+            Research(info, "tech-solar-materials", level);
+            CheckUnchanged($"materials {level}");
+        }
+
+        var efficiency = info.Data.Techs["tech-panel-efficiency"];
+        efficiency.Level += 1;
+        foreach (var template in PrefabTemplates)
+        {
+            var cells = Panel(info, techs, template).Cells;
+            Assert.That(cells.Layers.Select(l => l.Material), Is.EqualTo(new[] { "solar-cell-cdte" }), template);
+            foreach (double star in stars)
+                Assert.That(cells.Efficiency(star), Is.GreaterThan(baseline[template].Cells.Efficiency(star)), $"{template}: efficiency, {star} K");
+        }
     }
 
     /// <summary>A panel has no wiring choice left: every layer adds its own power, for the player and NPCs alike.</summary>

@@ -91,6 +91,8 @@ public static class SolarCellTuning
     /// <summary>
     /// The cells of a prefab's fold-out panels: of the thin films the faction has, the combination of up to <paramref name="layers"/>
     /// that does best as an all-rounder. Each layer adds its own power.
+    /// In the basemod, once cadmium telluride is researched a prefab takes that one layer. It then intentionally gains nothing more
+    /// from Solar Cell Materials or Solar Cell Junctions; only Solar Panel Efficiency raises it.
     /// No layers when there is no thin film.
     /// </summary>
     public static SolarCellStack ForPrefab(IEnumerable<SolarCellBlueprint> unlocked, int layers, double techFactor)

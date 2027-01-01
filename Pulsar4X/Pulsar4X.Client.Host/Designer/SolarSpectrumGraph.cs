@@ -96,7 +96,7 @@ namespace Pulsar4X.Client
 
         /// <summary>Draws the graph, <paramref name="height"/> pixels tall and as wide as the region, with its legend and bars under it.</summary>
         /// <param name="materialName">The name of a layer's material from its id.</param>
-        public static void Draw(string id, SolarSpectrum spectrum, Func<string, string> materialName, float height = 220)
+        public static void Draw(string id, SolarSpectrum spectrum, Func<string, string> materialName, float height = 220, bool compact = false)
         {
             var draw = ImGui.GetWindowDrawList();
             var origin = ImGui.GetCursorScreenPos();
@@ -179,12 +179,17 @@ namespace Pulsar4X.Client
             string full = "100 %";
             draw.AddText(new Vector2(origin.X + width - ImGui.CalcTextSize(full).X - 4, origin.Y + 2), TextColour, full);
             double step = new[] { 100.0, 200, 500, 1000, 2000, 5000 }.FirstOrDefault(s => span / s <= 7, span);
+            float lastLabelEnd = float.NegativeInfinity;
             for (double nm = 0; nm <= span; nm += step)
             {
                 string label = nm > 0 ? $"{nm:0}" : "0 nm";
                 float labelWidth = ImGui.CalcTextSize(label).X;
                 draw.AddLine(new Vector2(X(nm), floor), new Vector2(X(nm), floor + 3), SensorTriangleView.FrameColour);
-                draw.AddText(new Vector2(Math.Clamp(X(nm) - labelWidth / 2, origin.X + 2, origin.X + width - labelWidth - 2), floor + 3), SensorTriangleView.FrameColour, label);
+                float labelX = Math.Clamp(X(nm) - labelWidth / 2, origin.X + 2, Math.Max(origin.X + 2, origin.X + width - labelWidth - 2));
+                if (labelX < lastLabelEnd + 4)
+                    continue;
+                draw.AddText(new Vector2(labelX, floor + 3), SensorTriangleView.FrameColour, label);
+                lastLabelEnd = labelX + labelWidth;
             }
 
             if (hovered)
@@ -200,18 +205,28 @@ namespace Pulsar4X.Client
                     + "Filled: the power the panel gets from each layer. Together they are its output.");
             }
 
-            PlainText.Wrapped($"{spectrum.StarName}'s light at 1 AU, {spectrum.Flux_Wm2:N0} W/m². The panel makes {spectrum.Absorbed_Wm2:N0} W/m² of it"
-                + (spectrum.Flux_Wm2 > 0 ? $", {spectrum.Absorbed_Wm2 / spectrum.Flux_Wm2 * 100:0.#} %." : "."));
-            DrawCurrents(spectrum, materialName);
+            string caption = $"{spectrum.StarName}'s light at 1 AU, {spectrum.Flux_Wm2:N0} W/m². The panel makes {spectrum.Absorbed_Wm2:N0} W/m² of it"
+                + (spectrum.Flux_Wm2 > 0 ? $", {spectrum.Absorbed_Wm2 / spectrum.Flux_Wm2 * 100:0.#} %." : ".");
+            if (compact)
+            {
+                PlainText.Wrapped($"{spectrum.StarName}, 1 AU: {spectrum.Absorbed_Wm2:N0} W/m²"
+                    + (spectrum.Flux_Wm2 > 0 ? $" ({spectrum.Absorbed_Wm2 / spectrum.Flux_Wm2 * 100:0.#} %)" : ""));
+                if (ImGui.IsItemHovered())
+                    PlainText.Tooltip(caption);
+            }
+            else
+                PlainText.Wrapped(caption);
+            DrawCurrents(spectrum, materialName, compact);
         }
 
         /// <summary>The legend: for each layer its colour, material, and a bar for its current.</summary>
-        static void DrawCurrents(SolarSpectrum spectrum, Func<string, string> materialName)
+        static void DrawCurrents(SolarSpectrum spectrum, Func<string, string> materialName, bool compact)
         {
             if (spectrum.Layers.Count == 0)
                 return;
-            ImGui.TextUnformatted("Current of each layer, and the power from it");
-            if (ImGui.IsItemHovered())
+            if (!compact)
+                ImGui.TextUnformatted("Current of each layer, and the power from it");
+            if (!compact && ImGui.IsItemHovered())
                 PlainText.Tooltip("Each layer gives its own current times the voltage of its own cutoff, and the panel's power is the sum over its layers.");
             var draw = ImGui.GetWindowDrawList();
             float line = ImGui.GetTextLineHeight();
@@ -222,15 +237,39 @@ namespace Pulsar4X.Client
                 var at = ImGui.GetCursorScreenPos();
                 float width = ImGui.GetContentRegionAvail().X;
                 string value = $"{spectrum.Current_Am2[i]:0} A/m², {spectrum.Power_Wm2[i]:0} W/m²";
+                string name = materialName(spectrum.Layers[i].Material);
+                if (compact)
+                {
+                    // One short row per layer: its material and power, with the current as a thin bar underneath.
+                    ImGui.Dummy(new Vector2(Math.Max(1, width), line + 3));
+                    if (ImGui.IsItemHovered())
+                        PlainText.Tooltip($"{name}: {value}\nEach layer gives its own current times the voltage of its own cutoff, and the panel's power is the sum over its layers.");
+                    string power = $"{spectrum.Power_Wm2[i]:0} W/m²";
+                    float powerWidth = ImGui.CalcTextSize(power).X;
+                    float roomForName = width - line - powerWidth - 6;
+                    if (ImGui.CalcTextSize(name).X > roomForName)
+                    {
+                        while (name.Length > 0 && ImGui.CalcTextSize(name + "...").X > roomForName)
+                            name = name[..^1];
+                        name += "...";
+                    }
+                    draw.AddRectFilled(at + new Vector2(2, line * 0.2f), at + new Vector2(2 + line * 0.6f, line * 0.8f), Colour(i));
+                    draw.AddText(at + new Vector2(line, 0), TextColour, name);
+                    draw.AddText(at + new Vector2(width - powerWidth, 0), TextColour, power);
+                    float barLength = Math.Max(0, width - line) * (float)(spectrum.Current_Am2[i] / most);
+                    draw.AddRectFilled(at + new Vector2(line, line + 1), at + new Vector2(line + Math.Max(1, barLength), line + 3), Colour(i));
+                    continue;
+                }
                 float values = ImGui.CalcTextSize("0000 A/m², 0000 W/m²").X;
                 bool under = width < labels + values + 60; // no room for a bar between them
-                ImGui.Dummy(new Vector2(width, (line + 4) * (under ? 2 : 1)));
+                bool separateValue = under && line + ImGui.CalcTextSize(name).X + 6 + ImGui.CalcTextSize(value).X > width;
+                ImGui.Dummy(new Vector2(width, (line + 4) * (separateValue ? 3 : under ? 2 : 1)));
                 draw.AddRectFilled(at + new Vector2(2, line * 0.2f), at + new Vector2(2 + line * 0.6f, line * 0.8f), Colour(i));
                 draw.AddText(at + new Vector2(line, 0), TextColour, materialName(spectrum.Layers[i].Material));
-                var valueAt = at + new Vector2(width - ImGui.CalcTextSize(value).X, 0);
+                var valueAt = at + new Vector2(width - ImGui.CalcTextSize(value).X, separateValue ? line + 4 : 0);
                 draw.AddText(valueAt, TextColour, value);
 
-                var bar = under ? at + new Vector2(line, line + 4) : at + new Vector2(labels, 0);
+                var bar = under ? at + new Vector2(line, (line + 4) * (separateValue ? 2 : 1)) : at + new Vector2(labels, 0);
                 float room = under ? width - line : width - labels - values - 8;
                 float length = (float)(spectrum.Current_Am2[i] / most) * room;
                 draw.AddRectFilled(bar + new Vector2(0, 1), bar + new Vector2(Math.Max(1, length), line - 1), Colour(i), 2);

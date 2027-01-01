@@ -1145,7 +1145,7 @@
         "silicon": "PropertyValue('Area') * (TechData('tech-panel-density') * 0.19 + SolarCellResource(PropertyValue('Cells'), 'silicon'))",
         "aluminium": "PropertyValue('Area') * SolarCellResource(PropertyValue('Cells'), 'aluminium')",
         "copper": "PropertyValue('Area') * SolarCellResource(PropertyValue('Cells'), 'copper')",
-        "rare-earth-elements": "PropertyValue('Area') * (SolarCellResource(PropertyValue('Cells'), 'rare-earth-elements') + 0.01 * PropertyValue('Down-Shift Converter'))"
+        "rare-earth-elements": "PropertyValue('Area') * (SolarCellResource(PropertyValue('Cells'), 'rare-earth-elements') + 0.20 * 0.05 * (TechData('tech-panel-density') + SolarCellMass(PropertyValue('Cells'))) * PropertyValue('Down-Shift Converter'))"
       },
       "Shape": {
         "Envelope": {
@@ -1342,7 +1342,7 @@
         },
         {
           "Name": "Down-Shift Converter",
-          "DescriptionFormula": "'A film on the front that splits each photon with at least twice the energy the top layer needs into two that it can use. It lets 97 % of the light through and gets 85 % of the split photons out, so it pays under a hot star and costs power under a cool one. Adds 10 % to the uncoated panel credits and 5 % to its mass, and takes 0.01 kg of rare earths per m².'",
+          "DescriptionFormula": "'A film on the front that splits each photon with at least twice the energy the top layer needs into two that it can use. It lets 97 % of the light through and gets 85 % of the split photons out, so it pays under a hot star and costs power under a cool one. Adds 10 % to the uncoated panel credits and 5 % to its mass, and takes rare earths for 20 % of the added mass.'",
           "GuiHint": "GuiCheckbox",
           "GuiIsEnabledFormula": "if(TechLevel('tech-solar-converter') > 0, true, false)",
           "PropertyFormula": "0"
@@ -1965,7 +1965,7 @@
         "power-harness": "PropertyValue('Area') * TechData('tech-panel-density') * 2 * 0.15",
         "aluminium": "PropertyValue('Area') * SolarCellResource(PropertyValue('Cells'), 'aluminium')",
         "copper": "PropertyValue('Area') * SolarCellResource(PropertyValue('Cells'), 'copper')",
-        "rare-earth-elements": "PropertyValue('Area') * (SolarCellResource(PropertyValue('Cells'), 'rare-earth-elements') + 0.01 * PropertyValue('Down-Shift Converter'))"
+        "rare-earth-elements": "PropertyValue('Area') * (SolarCellResource(PropertyValue('Cells'), 'rare-earth-elements') + 0.20 * 0.05 * (TechData('tech-panel-density') * 2 + SolarCellMass(PropertyValue('Cells'))) * PropertyValue('Down-Shift Converter'))"
       },
       "Shape": {
         "Envelope": {
@@ -2164,7 +2164,7 @@
         },
         {
           "Name": "Down-Shift Converter",
-          "DescriptionFormula": "'A film on the front that splits each photon with at least twice the energy the top layer needs into two that it can use. It lets 97 % of the light through and gets 85 % of the split photons out, so it pays under a hot star and costs power under a cool one. Adds 10 % to the uncoated panel credits and 5 % to its mass, and takes 0.01 kg of rare earths per m².'",
+          "DescriptionFormula": "'A film on the front that splits each photon with at least twice the energy the top layer needs into two that it can use. It lets 97 % of the light through and gets 85 % of the split photons out, so it pays under a hot star and costs power under a cool one. Adds 10 % to the uncoated panel credits and 5 % to its mass, and takes rare earths for 20 % of the added mass.'",
           "GuiHint": "GuiCheckbox",
           "GuiIsEnabledFormula": "if(TechLevel('tech-solar-converter') > 0, true, false)",
           "PropertyFormula": "0"
