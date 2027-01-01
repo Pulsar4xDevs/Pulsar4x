@@ -82,11 +82,12 @@ namespace Pulsar4X.Industry
                 {
                     parentEntity.RemoveDataBlob<MiningDB>();
                 }
-                else
-                {
-                    MineResourcesProcessor.CalcMaxRate(parentEntity);
-                }
             }
+        }
+
+        public void OnComponentRemoved(Entity parentEntity, ComponentInstance componentInstance)
+        {
+            MineResourcesProcessor.CalcMaxRate(parentEntity);
         }
 
         public string AtbName()
