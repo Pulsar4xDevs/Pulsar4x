@@ -153,6 +153,24 @@ use. The ground-unit harvester should add itself as a spice source in `GoodSourc
    **Default:** yes, because missing spice costs nothing.
 10. (Slice 3) The designer's "higher is better" upgrade list (`ComponentUpgradeHelper`, Client.Host) has `MiningAmount`
     but not the harvester's `HarvestAmount`. No tech scales it today, so it is not added. **Default:** leave it.
+11. (Item 67, 2027-01-01) What makes a ground unit a harvester? The Spice Harvester Rig carries `HarvestKgPerDay`
+    (1,000), and the daily harvest adds up the rigs of every fit member. So a vehicle we design ourselves with the rig
+    harvests as well as the stock crawler does, and the same goes for NPCs. Before this, only the stock design id
+    `spice-harvester` harvested, and the designer refused that design ("It needs a gun, …"). **Default:** the rig
+    decides, and the designer counts it as a role, as it counts supplies or seats.
+12. (Item 67) Should the designer's "It needs a gun, supplies, …" message also name the harvester rig? Doing so would
+    mention spice to factions that have not found it. **Default:** no, leave the message as it is.
+13. (Item 67) Should the rig say what it does in the equipment list (its `Text`, for example "harvests 1,000 kg of spice
+    a day")? **Default:** not yet. Like other components that need a tech, it should be out of sight until Spice Harvesting is
+    found (`GroundTech.OutOfSight`). No test checks this for the rig: in the ArmyTests world the faction is not
+    locked out of it.
+14. (Item 67) The slice 4 text above still says "Not built yet", but the ground unit and the sandworms are now built.
+    The worms are real ground armies (`SpiceHarvesting.SpawnSandwormNear`), not a loss roll. The cleanup list is only
+    partly done. The worm hazard is gone from `MineResourcesProcessor`. But the `spice-harvester` facility
+    (`installations.json`, and the unlocks of `tech-spice-harvesting`) still harvests spice beside the ground unit.
+    `Spice.WormFactor`, `GameSettings.SpiceWormOutputLoss` and the colony "Worms" view (`GameProjector`) are still
+    there, and they now describe a loss that mining no longer applies. **Default:** leave these for the cleanup run;
+    this item does not cover them.
 
 ## Tweaker flags (all placeholders)
 
