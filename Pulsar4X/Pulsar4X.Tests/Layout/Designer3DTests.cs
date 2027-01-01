@@ -851,8 +851,8 @@ public class Designer3DTests
     }
 
     /// <summary>
-    /// Jon's answer: a shuttlebay's doors cut through the armour. Over each door's span on its side there is no armour, in the plan
-    /// or in 3D (the edge stands in pieces either side); the door, at its own shape, stands in that gap.
+    /// Jon's answer: a shuttlebay's doors cut through the armour. Each door's span on its side is a plate of its own, in the plan and
+    /// in 3D (the edge stands in pieces either side; item 75: the closed door is armour); the door, at its own shape, stands there.
     /// </summary>
     [TestCase("Freighter")]
     [TestCase("Tanker")]
@@ -880,24 +880,28 @@ public class Designer3DTests
             double doorOuter = side * door.CenterM.Y + door.HalfExtentsM.Y;
             Assert.That(doorOuter, Is.LessThanOrEqualTo(outerY + 1e-9), door.ZoneId + " inside the hull's outer face");
             Assert.That(outerY - doorOuter, Is.LessThanOrEqualTo(inset + 1e-6), door.ZoneId + " at the armour's gap");
+            // The closed door is armour: a plate starts and ends at each of its ends (item 75), none runs across one.
             foreach (var plate in scene.Geometry3D.Plates)
             {
                 bool besideIt = plate.VerticesM.All(v => v.Y * side > 0 && Math.Abs(Math.Abs(v.Y) - outerY) < 1e-9);
                 if (besideIt)
-                    Assert.That(plate.VerticesM.Max(v => v.X) <= x0 + 1e-9 || plate.VerticesM.Min(v => v.X) >= x1 - 1e-9, Is.True, plate.SlotId + " over the door");
+                    AssertInOrOutOfDoor(plate.VerticesM.Min(v => v.X), plate.VerticesM.Max(v => v.X), x0, x1, plate.SlotId + " across the door's end");
             }
             foreach (var block in scene.Slices[0].Blocks.Where(b => b.Contents == BlockContents.Armor))
             {
                 bool besideIt = side > 0 ? Math.Abs(block.BoundsM.MaxY - outerY) < 1e-9 : Math.Abs(block.BoundsM.Y + outerY) < 1e-9;
                 if (besideIt)
-                    Assert.That(block.BoundsM.MaxX <= x0 + 1e-9 || block.BoundsM.X >= x1 - 1e-9, Is.True, block.SlotId + " over the door in the plan");
+                    AssertInOrOutOfDoor(block.BoundsM.X, block.BoundsM.MaxX, x0, x1, block.SlotId + " across the door's end in the plan");
             }
         }
     }
 
+    static void AssertInOrOutOfDoor(double from, double to, double doorFrom, double doorTo, string message)
+        => Assert.That(to <= doorFrom + 1e-9 || from >= doorTo - 1e-9 || (from >= doorFrom - 1e-9 && to <= doorTo + 1e-9), Is.True, message);
+
     /// <summary>
     /// Job bay-doors-1218: a cargo hold against the armour (the Freighter's, the Colony Ship's) opens a door in its wall each side in
-    /// the middle of its length: no armour there in the plan or in 3D, the 3D skin open over it. Shuttlebay rework 1219: the door is a
+    /// the middle of its length: a plate of its own in the armour, the 3D skin open over it. Shuttlebay rework 1219: the door is a
     /// shuttle-sized hatch (3.6 x 3 m) and the hold a straight box.
     /// </summary>
     [TestCase("Freighter")]
@@ -918,7 +922,7 @@ public class Designer3DTests
             Assert.That(d.Kind, Is.EqualTo(BayDoorKind.CargoRamp));
             Assert.That(d.HeightM, Is.LessThanOrEqualTo(BayDoorSpans.CargoDoorHeightM + 1e-9));
             foreach (var plate in scene.Geometry3D!.Plates.Where(p => p.VerticesM.All(v => d.Side * v.Y > 0)))
-                Assert.That(plate.VerticesM.Max(v => v.X) <= d.MinX + 1e-9 || plate.VerticesM.Min(v => v.X) >= d.MaxX - 1e-9, Is.True, plate.SlotId + " over the door");
+                AssertInOrOutOfDoor(plate.VerticesM.Min(v => v.X), plate.VerticesM.Max(v => v.X), d.MinX, d.MaxX, plate.SlotId + " across the door's end");
             Assert.That(scene.Hull!.Openings!.Count(o => o.SlotId == hold.SlotId && o.Side == d.Side), Is.EqualTo(1), "the skin opens over it");
         }
         // Shuttlebay rework 1219 (Jon): a cargo hold is straight and boxy again, flat side walls, its hatch on a flat face.

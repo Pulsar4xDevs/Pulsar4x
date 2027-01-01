@@ -184,7 +184,8 @@ public static class SpaceMasterDesigns
                 throw new ArgumentException($"{blueprint.Name}: unknown part {part.Id}.");
             components.Add((Part(game, owner, data, partBlueprint), (int)part.Amount));
         }
-        return new ShipDesign(sm, blueprint.Name + " (SM)", components, (ArmorOf(game, data, blueprint.Armor.Id), blueprint.Armor.Thickness), station: blueprint.Station)
+        return new ShipDesign(sm, blueprint.Name + " (SM)", components, (ArmorOf(game, data, blueprint.Armor.Id), blueprint.Armor.Thickness), station: blueprint.Station,
+            armorTopBottom: blueprint.Armor.TopBottomThickness)
         {
             Tanker = blueprint.Tanker,
         };
@@ -238,7 +239,8 @@ public static class SpaceMasterDesigns
                 throw new ArgumentException($"{saved.Name}: part {entry.ComponentName} is not designed anywhere.");
             components.Add((part, entry.Count));
         }
-        var source = new ShipDesign(sm, saved.Name, components, (ArmorOf(game, data, saved.ArmorId), saved.ArmorThickness), station: saved.Station)
+        var source = new ShipDesign(sm, saved.Name, components, (ArmorOf(game, data, saved.ArmorId), saved.ArmorThickness), station: saved.Station,
+            armorTopBottom: saved.ArmorTopBottom)
         {
             Tanker = saved.Tanker,
         };

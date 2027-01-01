@@ -32,7 +32,9 @@ namespace Pulsar4X.Damage
         {
             var vertices = new List<Vec3d>();
             var plates = new List<ReplayPlate3D>();
-            double thicknessM = scene.Geometry3D?.Plates.FirstOrDefault()?.ThicknessM ?? 0;
+            // The sides' armour, and the top and bottom's where the scene says it apart (a ship's).
+            double sideMm = (scene.Geometry3D?.Plates.FirstOrDefault()?.ThicknessM ?? 0) * 1000;
+            double topBottomMm = scene.Geometry3D?.Plates.FirstOrDefault(p => p.Zone == HullZone.Dorsal)?.ThicknessM * 1000 ?? sideMm;
             string armourKey = scene.Geometry3D?.Plates.FirstOrDefault()?.MaterialKey ?? "";
             // With no armour there is no hull to draw, nor to mount a part on: the parts stand bare on the ship's truss (ADA-410).
             // A ground vehicle always has its faces.
@@ -50,11 +52,11 @@ namespace Pulsar4X.Damage
                     var n = new Vec3d(u.Y * v.Z - u.Z * v.Y, u.Z * v.X - u.X * v.Z, u.X * v.Y - u.Y * v.X);
                     n *= 1 / Math.Sqrt(n.Dot(n));
                     for (int i = 2; i < face.CornersM.Count; i++)
-                        plates.Add(new ReplayPlate3D(first, first + i - 1, first + i, n, face.Name, face.Zone.ToString(), false, 0, armourKey, thicknessM * 1000, thicknessM * 1000, null, 0));
+                        plates.Add(new ReplayPlate3D(first, first + i - 1, first + i, n, face.Name, face.Zone.ToString(), false, 0, armourKey, sideMm, sideMm, null, 0));
                 }
             }
             else if (drawn is { Stations.Count: >= 2 } hull)
-                Loft(hull, segments, thicknessM, armourKey, vertices, plates);
+                Loft(hull, segments, sideMm, topBottomMm, armourKey, vertices, plates);
 
             var modules = Modules(scene.Geometry3D?.Modules ?? Array.Empty<ModuleVolume3D>(), scene.Modules ?? Array.Empty<SceneModule>(), drawn);
             if (scene.Hull is { Stations.Count: >= 2 } body && scene.Modules != null)
@@ -364,11 +366,11 @@ namespace Pulsar4X.Damage
             return hull with { Stations = stations, Mould = mould };
         }
 
-        static void Loft(HullBody3D hull, int segments, double thicknessM, string armourKey, List<Vec3d> vertices, List<ReplayPlate3D> plates)
+        static void Loft(HullBody3D hull, int segments, double sideMm, double topBottomMm, string armourKey, List<Vec3d> vertices, List<ReplayPlate3D> plates)
         {
             var stations = hull.Stations;
             double minX = stations[0].XM, lengthM = Math.Max(stations[^1].XM - minX, 1e-9);
-            double mm = thicknessM * 1000;
+            double MmOf(Vec3d normal) => ArmorFaces.IsTopOrBottom(normal) ? topBottomMm : sideMm;
             // A moulded hull (lateral moulding) is drawn at its mould's own angles.
             int sides = HullSection.Sides(hull, segments);
             var angles = Enumerable.Range(0, sides).Select(k => 2 * Math.PI * k / sides).ToList();
@@ -404,6 +406,7 @@ namespace Pulsar4X.Damage
                 double len = Math.Sqrt(n.X * n.X + n.Y * n.Y + n.Z * n.Z);
                 if (len < 1e-12)
                     return;
+                double mm = MmOf(n);
                 plates.Add(new ReplayPlate3D(a, b, c, new Vec3d(n.X / len, n.Y / len, n.Z / len), "hull", zone, false, 0, armourKey, mm, mm, null, 0));
             }
             string ZoneAt(double x, double z)
@@ -449,6 +452,7 @@ namespace Pulsar4X.Damage
                 double len = Math.Sqrt(nn.X * nn.X + nn.Y * nn.Y + nn.Z * nn.Z);
                 if (len < 1e-12)
                     continue;
+                double mm = MmOf(nn);
                 plates.Add(new ReplayPlate3D(first, first + 1, first + 2, new Vec3d(nn.X / len, nn.Y / len, nn.Z / len), DoorPlateName, "Door", false, 0,
                     armourKey, mm, mm, null, 0));
             }

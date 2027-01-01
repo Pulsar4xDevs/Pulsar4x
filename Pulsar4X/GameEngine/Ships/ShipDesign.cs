@@ -90,11 +90,23 @@ namespace Pulsar4X.Ships
         /// then two fueltanks behind, one cargo, another single fueltank, then finaly three engines.
         /// </summary>
         public List<(ComponentDesign design, int count)> Components;
+        /// <summary>The armour material and the thickness of its belt, mm: the hull's sides, bow and stern (<see cref="ArmorFaces"/>).</summary>
         public (ArmorBlueprint type, float thickness) Armor;
 
-        /// <summary>No armour at all (ADA-410): the ship is drawn with no hull, its parts bare on a truss. Only the look follows from it.</summary>
+        /// <summary>The thickness of the top and bottom (dorsal and ventral) armour, mm, of the same material. Null: as thick as the sides.</summary>
+        public float? ArmorTopBottom { get; set; }
+
+        /// <summary>The top and bottom armour's thickness, mm: <see cref="ArmorTopBottom"/>, or the sides'.</summary>
         [JsonIgnore]
-        public bool IsUnarmoured => Armor.type == null || !(Armor.thickness > 0);
+        public float ArmorTopBottomMm => ArmorTopBottom ?? Armor.thickness;
+
+        /// <summary>The thicker of the two, metres: what the layout leaves room for round the parts. 0 with no armour.</summary>
+        [JsonIgnore]
+        public double ArmorRoomM => Armor.type != null ? Math.Max(0, Math.Max(Armor.thickness, ArmorTopBottomMm)) / 1000.0 : 0;
+
+        /// <summary>No armour at all, sides or top and bottom (ADA-410): the ship is drawn with no hull, its parts bare on a truss. Only the look follows from it.</summary>
+        [JsonIgnore]
+        public bool IsUnarmoured => !(ArmorRoomM > 0);
 
         public Dictionary<string, long> ResourceCosts { get; internal set; } = new Dictionary<string, long>();
         public Dictionary<string, long> MineralCosts = new Dictionary<string, long>();
@@ -493,7 +505,7 @@ namespace Pulsar4X.Ships
         {
         }
 
-        public ShipDesign(FactionInfoDB faction, string name, List<(ComponentDesign design, int count)> components, (ArmorBlueprint armorType, float thickness) armor, string? id = null, bool station = false)
+        public ShipDesign(FactionInfoDB faction, string name, List<(ComponentDesign design, int count)> components, (ArmorBlueprint armorType, float thickness) armor, string? id = null, bool station = false, float? armorTopBottom = null)
         {
             Station = station;
             if(id != null) UniqueID = id;
@@ -501,6 +513,7 @@ namespace Pulsar4X.Ships
             Name = name;
             Components = components;
             Armor = armor;
+            ArmorTopBottom = armorTopBottom;
             Recalculate(faction);
         }
 
@@ -602,8 +615,8 @@ namespace Pulsar4X.Ships
 
         /// <summary>
         /// Overlap audit M3: the armour's mass, kg: the area of the layout skin (the damage scene's hull body, <see cref="ShipScene.Hull"/>,
-        /// shaped round the parts with the armour standoff and the hull moulding) times the armour's thickness and its density
-        /// (<see cref="ArmorDensity"/>). 0 with no armour. Without the mod data (a remote client) the layout has no template shapes,
+        /// shaped round the parts with the armour standoff and the hull moulding), each panel times its own thickness (the sides' or the
+        /// top and bottom's, <see cref="ArmorFaces"/>), times the armour's density (<see cref="ArmorDensity"/>). 0 with no armour. Without the mod data (a remote client) the layout has no template shapes,
         /// so the skin is the one that client lays out.
         /// </summary>
         public double LayoutArmorMass(CargoDefinitionsLibrary cargoLibrary, ModDataStore? data)
@@ -613,20 +626,21 @@ namespace Pulsar4X.Ships
             var scene = ShipSceneBuilder.BuildForDesign(this, data ?? new ModDataStore());
             if (scene?.Hull is not { Stations.Count: >= 2 } hull)
                 return 0;
-            double thicknessM = Math.Max(0, Armor.thickness) / 1000.0;
-            return HullSkinAreaM2(hull) * thicknessM * ArmorDensity(Armor.type, cargoLibrary, data);
+            var (sideM2, topBottomM2) = HullSkinAreaM2(hull);
+            double volumeM3 = (sideM2 * Math.Max(0, Armor.thickness) + topBottomM2 * Math.Max(0, ArmorTopBottomMm)) / 1000.0;
+            return volumeM3 * ArmorDensity(Armor.type, cargoLibrary, data);
         }
 
         /// <summary>
-        /// The outside area of a hull body, m²: the loft through its stations, each station its section
+        /// The outside area of a hull body, m², split into its side panels and its top and bottom ones (<see cref="ArmorFaces"/>): the loft through its stations, each station its section
         /// (<see cref="HullSection"/>: the style's shape, and the lateral moulding), with an end cap where an end is not a point.
         /// The damage scene's hull, not the nose the map smooths for drawing (item 47 R3).
         /// </summary>
-        public static double HullSkinAreaM2(HullBody3D hull)
+        public static (double SideM2, double TopBottomM2) HullSkinAreaM2(HullBody3D hull)
         {
             var stations = hull.Stations;
             if (stations.Count < 2)
-                return 0;
+                return (0, 0);
             int sides = HullSection.Sides(hull, DesignModel3D.Segments);
             var rings = new (double X, double Y, double Z)[stations.Count][];
             for (int i = 0; i < stations.Count; i++)
@@ -638,14 +652,18 @@ namespace Pulsar4X.Ships
                     rings[i][k] = (stations[i].XM, y, z);
                 }
             }
-            static double Triangle((double X, double Y, double Z) a, (double X, double Y, double Z) b, (double X, double Y, double Z) c)
+            double side = 0, topBottom = 0;
+            void Add((double X, double Y, double Z) a, (double X, double Y, double Z) b, (double X, double Y, double Z) c)
             {
                 double ux = b.X - a.X, uy = b.Y - a.Y, uz = b.Z - a.Z;
                 double vx = c.X - a.X, vy = c.Y - a.Y, vz = c.Z - a.Z;
                 double nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-                return Math.Sqrt(nx * nx + ny * ny + nz * nz) / 2;
+                double area = Math.Sqrt(nx * nx + ny * ny + nz * nz) / 2;
+                if (ArmorFaces.IsTopOrBottom(new Vec3d(nx, ny, nz)))
+                    topBottom += area;
+                else
+                    side += area;
             }
-            double area = 0;
             for (int i = 1; i < stations.Count; i++)
             {
                 var p = rings[i - 1];
@@ -653,8 +671,8 @@ namespace Pulsar4X.Ships
                 for (int k = 0; k < sides; k++)
                 {
                     int k1 = (k + 1) % sides;
-                    area += Triangle(p[k], r[k1], r[k]);
-                    area += Triangle(p[k], p[k1], r[k1]);
+                    Add(p[k], r[k1], r[k]);
+                    Add(p[k], p[k1], r[k1]);
                 }
             }
             void Cap(int i)
@@ -664,11 +682,11 @@ namespace Pulsar4X.Ships
                     return;
                 var centre = (st.XM, 0.0, 0.0);
                 for (int k = 0; k < sides; k++)
-                    area += Triangle(centre, rings[i][(k + 1) % sides], rings[i][k]);
+                    Add(centre, rings[i][(k + 1) % sides], rings[i][k]);
             }
             Cap(0);
             Cap(stations.Count - 1);
-            return area;
+            return (side, topBottom);
         }
 
         /// <summary>
@@ -733,6 +751,7 @@ namespace Pulsar4X.Ships
             info.AddValue(nameof(Name), Name);
             info.AddValue(nameof(_factionId), _factionId);
             info.AddValue(nameof(Armor), Armor);
+            info.AddValue(nameof(ArmorTopBottom), ArmorTopBottom);
             info.AddValue(nameof(Components), Components);
             info.AddValue(nameof(Tanker), Tanker);
             info.AddValue(nameof(Station), Station);
@@ -746,7 +765,7 @@ namespace Pulsar4X.Ships
         {
             var components = new List<(ComponentDesign design, int count)>(Components);
             var armor = Armor;
-            var newDesign = new ShipDesign(faction, Name, components, armor, station: Station)
+            var newDesign = new ShipDesign(faction, Name, components, armor, station: Station, armorTopBottom: ArmorTopBottom)
             {
                 Tanker = Tanker,
                 IsObsolete = IsObsolete,

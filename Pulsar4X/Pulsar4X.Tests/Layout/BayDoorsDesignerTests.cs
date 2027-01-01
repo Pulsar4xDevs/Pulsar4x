@@ -15,9 +15,9 @@ using Pulsar4X.Ships.Layout;
 namespace Pulsar4X.Tests.Layout;
 
 /// <summary>
-/// Job bay-doors-1218: shuttlebay and cargo hold doors through the armour. They cut the armour over their span whatever the edges
-/// there (straight, slanted, curved), in the damage scene's plan and 3D plates, the ship designer's plan outline and its 3D hull
-/// skin; a bay with doors is a lozenge seen front-on, its doors sloping with the oval hull and meeting the armour; cargo holds
+/// Job bay-doors-1218: shuttlebay and cargo hold doors in the armour. They cut the skin over their span whatever the edges
+/// there (straight, slanted, curved), in the ship designer's plan outline and its 3D hull skin; in the damage scene the closed door is
+/// plates of its own there, as thick as the armour round it (item 75); a bay with doors is a lozenge seen front-on, its doors sloping with the oval hull and meeting the armour; cargo holds
 /// that meet the hull get doors; nothing through or outside the armour stands over a door; and the Early Tech Starship with a
 /// shuttlebay added wraps it without poke-through. On the Warp Tech start's Freighter and the Early Tech start's Starship.
 /// </summary>
@@ -101,32 +101,43 @@ public class BayDoorsDesignerTests
         => Enumerable.Range(0, outline.Vertices.Count).Sum(i => (outline.Vertices[(i + 1) % outline.Vertices.Count] - outline.Vertices[i]).Length);
 
     /// <summary>
-    /// No armour block of the plan, nor 3D plate, lies over a door's span (inside its ends) on its side. (A plan block is the box
-    /// round a stretch of plate as thick as the armour: on a slanted edge it reaches that much past the stretch's end.)
+    /// Each closed door is plates of its own in the plan and in 3D: those over its span on its side start and end at its ends, line it
+    /// whole, and are of the side armour's thickness and material.
     /// </summary>
-    static void AssertNoArmourOverDoors(ShipScene scene, IReadOnlyList<BayDoorSpan> doors)
+    static void AssertClosedDoorsAreArmour(ShipDesign design, ShipScene scene, IReadOnlyList<BayDoorSpan> doors, ModDataStore data)
     {
+        double t = design.Armor.thickness / 1000.0;
+        string material = scene.Materials.Single(m => m.Key.StartsWith(DamageMaterials.ArmorKeyPrefix, StringComparison.Ordinal)).Key;
+        var blocks = scene.Slices[0].Blocks.Where(b => b.Contents == BlockContents.Armor).ToDictionary(b => b.SlotId);
         foreach (var d in doors)
         {
-            foreach (var block in scene.Slices[0].Blocks.Where(b => b.Contents == BlockContents.Armor))
+            bool OverIt(double y, double x0, double x1) => d.Side * y > 0 && Math.Min(x0, x1) < d.MaxX - 1e-6 && Math.Max(x0, x1) > d.MinX + 1e-6;
+            void Lines(IEnumerable<(string? Id, double From, double To)> plates, string where)
             {
-                bool onSide = d.Side * (block.BoundsM.Y + block.BoundsM.Height / 2) > 0;
-                double slack = block.ThicknessM + 1e-6;
-                bool over = block.BoundsM.X < d.MaxX - slack && block.BoundsM.MaxX > d.MinX + slack;
-                Assert.That(onSide && over, Is.False, $"{block.SlotId} over {d.SlotId} {d.ZoneId} in the plan");
+                double at = d.MinX;
+                foreach (var (id, from, to) in plates.OrderBy(p => p.From))
+                {
+                    Assert.That(from, Is.EqualTo(at).Within(1e-6), $"{id} on {d.SlotId} {d.ZoneId} {where}");
+                    at = to;
+                }
+                Assert.That(at, Is.EqualTo(d.MaxX).Within(1e-6), $"{d.SlotId} {d.ZoneId} {where}");
             }
-            foreach (var plate in scene.Geometry3D!.Plates)
-            {
-                bool onSide = plate.VerticesM.All(p => d.Side * p.Y > -1e-9) && plate.VerticesM.Any(p => d.Side * p.Y > 1e-9);
-                bool over = plate.VerticesM.Min(p => p.X) < d.MaxX - 1e-6 && plate.VerticesM.Max(p => p.X) > d.MinX + 1e-6;
-                Assert.That(onSide && over, Is.False, $"{plate.SlotId} over {d.SlotId} {d.ZoneId} in 3D");
-            }
+            var plan = ShipArmorBreaches.Plates(design.Layout!.ArmorOutlineM, Doors(design, data))
+                .Where(p => OverIt(p.Y0 + p.Y1, p.X0, p.X1)).ToList();
+            Lines(plan.Select(p => ((string?)p.Id, Math.Min(p.X0, p.X1), Math.Max(p.X0, p.X1))), "in the plan");
+            foreach (var p in plan)
+                Assert.That((blocks[p.Id].ThicknessM, blocks[p.Id].MaterialKey), Is.EqualTo((t, material)), p.Id);
+            var solid = scene.Geometry3D!.Plates.Where(p => p.Zone is not (HullZone.Dorsal or HullZone.Ventral)
+                && OverIt(p.VerticesM.Sum(v => v.Y), p.VerticesM.Min(v => v.X), p.VerticesM.Max(v => v.X))).ToList();
+            Lines(solid.Select(p => (p.SlotId, p.VerticesM.Min(v => v.X), p.VerticesM.Max(v => v.X))), "in 3D");
+            foreach (var p in solid)
+                Assert.That((p.ThicknessM, p.MaterialKey), Is.EqualTo((t, material)), p.SlotId);
         }
     }
 
-    /// <summary>Items 1 and 2: the Freighter's shuttlebay and cargo hold each open a door each side; the armour, plan and 3D, is left out over them and weighs the rest.</summary>
+    /// <summary>Items 1 and 2: the Freighter's shuttlebay and cargo hold each have a door each side; closed, each is armour of its own in the plan and in 3D, and the whole weighs its outline.</summary>
     [Test]
-    public void Freighter_BayAndCargoHold_OpenADoorEachSide_TheArmourCutOverThem()
+    public void Freighter_BayAndCargoHold_HaveADoorEachSide_ArmourWhenClosed()
     {
         var design = Freighter();
         var doors = Doors(design, _warpData);
@@ -139,21 +150,21 @@ public class BayDoorsDesignerTests
             Assert.That(own.Count(d => d.Side < 0), Is.EqualTo(part == "shuttlebay" ? 2 : 1), part + ": doors to starboard");
         }
         var scene = ShipSceneBuilder.BuildForDesign(design, _warpData)!;
-        AssertNoArmourOverDoors(scene, doors);
+        AssertClosedDoorsAreArmour(design, scene, doors, _warpData);
         var outline = design.Layout!.ArmorOutlineM;
         double t = design.Armor.thickness / 1000.0;
         var armour = scene.Materials.Single(m => m.Key.StartsWith(DamageMaterials.ArmorKeyPrefix, StringComparison.Ordinal));
         double mass = scene.Slices[0].Blocks.Where(b => b.Contents == BlockContents.Armor).Sum(b => b.MassKg);
-        Assert.That(mass, Is.EqualTo((Perimeter(outline) - LengthOverDoors(outline, doors)) * t * scene.Slices[0].DepthM * armour.DensityKgM3)
-            .Within(1e-6 * mass), "the armour weighs its outline less the doors");
+        Assert.That(mass, Is.EqualTo(Perimeter(outline) * t * scene.Slices[0].DepthM * armour.DensityKgM3)
+            .Within(1e-6 * mass), "the armour weighs its outline once, the closed doors a part of it");
     }
 
     /// <summary>
-    /// Item 1: a door cuts curved and slanted armour cleanly, not only a straight edge: the Freighter's outline beside its shuttlebay
-    /// bowed out (many short edges) to port and slanted to starboard; no armour over either door, the rest weighing what it should.
+    /// Item 1: a door is cut cleanly into curved and slanted armour, not only a straight edge: the Freighter's outline beside its shuttlebay
+    /// bowed out (many short edges) to port and slanted to starboard; each closed door lined from end to end, the whole weighing what it should.
     /// </summary>
     [Test]
-    public void ADoor_CutsCurvedAndSlantedArmour()
+    public void ADoor_InCurvedAndSlantedArmour_IsArmour()
     {
         var design = Freighter();
         var bay = Slot(design, "shuttlebay");
@@ -203,11 +214,11 @@ public class BayDoorsDesignerTests
         }
         var scene = ShipSceneBuilder.BuildForDesign(design, _warpData)!;
         var all = Doors(design, _warpData);
-        AssertNoArmourOverDoors(scene, all);
+        AssertClosedDoorsAreArmour(design, scene, all, _warpData);
         double t = design.Armor.thickness / 1000.0;
         var armour = scene.Materials.Single(m => m.Key.StartsWith(DamageMaterials.ArmorKeyPrefix, StringComparison.Ordinal));
         double mass = scene.Slices[0].Blocks.Where(b => b.Contents == BlockContents.Armor).Sum(b => b.MassKg);
-        Assert.That(mass, Is.EqualTo((Perimeter(outline) - LengthOverDoors(outline, all)) * t * scene.Slices[0].DepthM * armour.DensityKgM3)
+        Assert.That(mass, Is.EqualTo(Perimeter(outline) * t * scene.Slices[0].DepthM * armour.DensityKgM3)
             .Within(1e-6 * mass));
     }
 
@@ -300,7 +311,7 @@ public class BayDoorsDesignerTests
             var doors = Doors(design, data).Where(d => d.SlotId == hold.SlotId).ToList();
             Assert.That(doors.Select(d => d.Side), Is.EquivalentTo(new[] { 1, -1 }), design.Name + ": its hold opens a door each side");
             var scene = ShipSceneBuilder.BuildForDesign(design, data)!;
-            AssertNoArmourOverDoors(scene, doors);
+            AssertClosedDoorsAreArmour(design, scene, doors, data);
             Assert.That(scene.Hull!.Openings!.Count(o => o.SlotId == hold.SlotId), Is.EqualTo(2), design.Name + ": the hull opens over them");
 
             // The same hold with the armour well out from it (twice as far from the centreline): buried, no door.

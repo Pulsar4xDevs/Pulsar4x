@@ -240,13 +240,14 @@ public class FactionProfileLibraryTests
         Assert.That(saveShip1.Accepted, Is.True, saveShip1.RejectionReason);
 
         var createdShip = info.ShipDesigns.Values.First(s => s.Name == "Profile Hauler");
-        var saveShip2 = server.SubmitCommand(session, new SaveShipDesignCommand(faction.Id, createdShip.UniqueID, "Profile Hauler", compCounts, armorId, 8f, false));
+        var saveShip2 = server.SubmitCommand(session, new SaveShipDesignCommand(faction.Id, createdShip.UniqueID, "Profile Hauler", compCounts, armorId, 8f, false, ArmorTopBottom: 3f));
         Assert.That(saveShip2.Accepted, Is.True, saveShip2.RejectionReason);
 
         disk = FactionProfileStore.Load(_tempDir, folder)!;
         var savedShips = disk.ShipDesigns.Where(s => s.Name == "Profile Hauler").ToList();
         Assert.That(savedShips, Has.Count.EqualTo(1), "editing under the same name updates the saved profile entry");
         Assert.That(savedShips[0].ArmorThickness, Is.EqualTo(8f));
+        Assert.That(savedShips[0].ArmorTopBottom, Is.EqualTo(3f));
 
         // Deleting the ship design in-game must NOT remove it from the user-space profile.
         var delShip = server.SubmitCommand(session, new DeleteShipDesignCommand(faction.Id, createdShip.UniqueID));

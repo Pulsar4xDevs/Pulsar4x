@@ -843,7 +843,7 @@ Civilians list plus a footer, "Or hire a candidate:". Each candidate shows a por
   - Table, **cols: Name · Type · (+ Add)**. Hover shows mass, volume, crew, bunks, officer slots, bridge. **+ Add** (1).
 - **Current Design**:
   - Components table, **cols: Name (prototype label; drag source) · Count (+/−) · Mass · Volume · Crew · Actions (x ^ v)**, 1 each.
-  - "Armor": Type combo (2), Density, Thickness with +/− (1; Shift/Ctrl multiply), Mass. "Supports" combo (2, hover), support mass.
+  - "Armor": Type combo (2), Density, Side thickness and Top/bottom thickness, each with +/− (1; Shift/Ctrl multiply), Mass. "Supports" combo (2, hover), support mass.
 - **Statistics**: section tables for Mass (hover: wet mass and volume), Crew (crew/bunks, officer slots; hover), Propulsion (T/M, ΔV, fuel), Warp (max speed, bubble sustain), Jump, Power (output, draw, storage with long hover), Cargo (by type, transfer rate). Sections show only when relevant.
 - **Details**:
   - Name InputText (type; unsaved marker).

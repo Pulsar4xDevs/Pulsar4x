@@ -6,7 +6,8 @@
       "Name": "Truman-class Dreadnought",
       "Armor": {
         "Id": "stainless-steel-armor",
-        "Thickness": 20
+        "Thickness": 8,
+        "TopBottomThickness": 2
       },
       "Components": [
         {
@@ -79,7 +80,8 @@
       "Name": "Leonidas-class Cruiser",
       "Armor": {
         "Id": "stainless-steel-armor",
-        "Thickness": 22
+        "Thickness": 4,
+        "TopBottomThickness": 2
       },
       "Components": [
         {
@@ -152,7 +154,8 @@
       "Name": "Xerxes-class Destroyer",
       "Armor": {
         "Id": "stainless-steel-armor",
-        "Thickness": 15
+        "Thickness": 4,
+        "TopBottomThickness": 1
       },
       "Components": [
         {
@@ -221,7 +224,8 @@
       "Name": "Donnager-class Battleship",
       "Armor": {
         "Id": "aluminium-armor",
-        "Thickness": 34
+        "Thickness": 5,
+        "TopBottomThickness": 1
       },
       "Components": [
         {
@@ -298,7 +302,8 @@
       "Name": "Tachi-class Corvette",
       "Armor": {
         "Id": "aluminium-armor",
-        "Thickness": 40
+        "Thickness": 11,
+        "TopBottomThickness": 3
       },
       "Components": [
         {
@@ -371,7 +376,8 @@
       "Name": "Morrigan-class Patrol Destroyer",
       "Armor": {
         "Id": "aluminium-armor",
-        "Thickness": 50
+        "Thickness": 13,
+        "TopBottomThickness": 3
       },
       "Components": [
         {
@@ -440,7 +446,8 @@
       "Name": "Tynan-class Heavy Gunship",
       "Armor": {
         "Id": "stainless-steel-armor",
-        "Thickness": 15
+        "Thickness": 4,
+        "TopBottomThickness": 2
       },
       "Components": [
         {
@@ -513,7 +520,8 @@
       "Name": "Pella-class Raider",
       "Armor": {
         "Id": "stainless-steel-armor",
-        "Thickness": 13
+        "Thickness": 4,
+        "TopBottomThickness": 1
       },
       "Components": [
         {
@@ -582,7 +590,8 @@
       "Name": "Skiff-class Gunboat",
       "Armor": {
         "Id": "stainless-steel-armor",
-        "Thickness": 12
+        "Thickness": 3,
+        "TopBottomThickness": 1
       },
       "Layout": { "NoseFineness": 0.25 },
       "Components": [
