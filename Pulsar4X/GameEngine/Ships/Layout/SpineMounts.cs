@@ -57,6 +57,9 @@ public static class SpineMounts
     public static (double Length, double Thickness, double Span) SizeOf(LayoutSlotInput input)
     {
         var (length, width, height) = LayoutRules.OwnSize(input);
+        // Item 47 R3: a Command Room on the spine lies as it is, its deck forward and its tower up.
+        if (input.DorsalMount && !input.Scanner)
+            return (length, width, height);
         return IsFin(input.Category) ? (length, height, width) : (height, width, length);
     }
 
@@ -115,9 +118,11 @@ public static class SpineMounts
     }
 
     /// <summary>The height of a spine panel's centre (ZM): <paramref name="spanM"/> tall, its root just off the hull over <paramref name="rect"/>.</summary>
-    public static double ZFor(ShipLayout layout, RectM rect, double spanM, SpineMount mount, double marginM, double standoffM)
+    public static double ZFor(ShipLayout layout, RectM rect, double spanM, SpineMount mount, double marginM, double standoffM, bool halfSunk = false)
     {
-        double z = HullTop(layout, rect.MinX, rect.MaxX, marginM) + Math.Max(0, standoffM) + ClearanceM + spanM / 2;
+        double top = HullTop(layout, rect.MinX, rect.MaxX, marginM);
+        // Item 47 R3: a dorsal Command Room sits half sunk, its centre on the hull's top.
+        double z = halfSunk && mount == SpineMount.Dorsal ? top : top + Math.Max(0, standoffM) + ClearanceM + spanM / 2;
         return mount == SpineMount.Ventral ? -z : z;
     }
 
@@ -318,7 +323,7 @@ public static class SpineMounts
                     Side = SlotSide.Outside,
                     Pinned = input.Pinned,
                     Held = input.Held && !input.Pinned && kept,
-                    ZM = ZFor(layout, rect, span, mount, margin, settings.ExternalStandoffM),
+                    ZM = ZFor(layout, rect, span, mount, margin, settings.ExternalStandoffM, input.DorsalMount && !input.Scanner),
                     HeightM = span,
                     Spine = mount,
                     SideRing = sideRing,
@@ -507,8 +512,9 @@ public static class SpineMounts
     /// <paramref name="layout"/> with each spine panel outside the armour and its root just off the hull where it now stands (after
     /// the armour was wrapped again, or a slot moved). Nothing moves along the ship; a panel at an angle keeps its angle.
     /// </summary>
-    public static ShipLayout Settle(ShipLayout layout, LayoutHullInput hull, ResolvedLayoutStyle style)
+    public static ShipLayout Settle(ShipLayout layout, LayoutHullInput hull, ResolvedLayoutStyle style, IReadOnlySet<string>? halfSunk = null)
     {
+        halfSunk ??= new HashSet<string>(StringComparer.Ordinal);
         if (!layout.Slots.Any(s => s.OnSpine))
             return layout;
         double margin = Math.Max(0, hull.ArmorThicknessM) + style.ArmorClearanceM;
@@ -516,7 +522,7 @@ public static class SpineMounts
         SlotPlacement Seated(SlotPlacement s)
         {
             if (s.RadialDeg is not double deg)
-                return s with { Side = SlotSide.Outside, ZM = ZFor(layout, s.RectM, s.HeightM, s.Spine, margin, standoff) };
+                return s with { Side = SlotSide.Outside, ZM = ZFor(layout, s.RectM, s.HeightM, s.Spine, margin, standoff, halfSunk.Contains(s.SlotId)) };
             var (length, thickness, span) = AngledSize(s);
             var at = AtAngle(layout, s.RectM.Centre.X, length, thickness, span, deg, margin, standoff);
             return s with { Side = SlotSide.Outside, RectM = at.Rect, ZM = at.ZM, HeightM = at.HeightM };

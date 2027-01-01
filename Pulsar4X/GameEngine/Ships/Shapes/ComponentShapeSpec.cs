@@ -105,6 +105,11 @@ namespace Pulsar4X.Ships.Shapes
         Aft = 1 << 1,
         Port = 1 << 2,
         Starboard = 1 << 3,
+        /// <summary>
+        /// Item 47 R3: the part may also sit on top of the hull, on its spine, lying as it is (a Command Room), when the player mounts
+        /// it there (<see cref="Pulsar4X.Ships.Layout.LayoutSlotInput.DorsalMount"/>). Never under it.
+        /// </summary>
+        Dorsal = 1 << 4,
     }
 
     public class ShapePlacement

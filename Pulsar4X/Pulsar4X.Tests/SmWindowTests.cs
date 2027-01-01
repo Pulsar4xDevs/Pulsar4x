@@ -42,6 +42,8 @@ public class SmWindowTests
         window.OpenTab = "Spawn Ship";
         screen.Frame(20);
         screen.Save(Path.Combine(folder, "sm-spawn-tab.png"));
+        // Item 47 R3: a copy kept as the "before" picture the first time, and as the "after" one from then on.
+        File.Copy(Path.Combine(folder, "sm-spawn-tab.png"), Path.Combine(folder, (File.Exists(Path.Combine(folder, "before-sm-spawn-tab.png")) ? "after" : "before") + "-sm-spawn-tab.png"), true);
         var preview = (ShipDesign?)typeof(SMWindow).GetField("_previewDesign", HeadlessClient.Any)!.GetValue(window);
         Assert.That(preview, Is.Not.Null, (string)typeof(SMWindow).GetField("_previewError", HeadlessClient.Any)!.GetValue(window)!);
         Assert.That(typeof(SMWindow).GetField("_previewModel", HeadlessClient.Any)!.GetValue(window), Is.Not.Null, "no 3D figure");

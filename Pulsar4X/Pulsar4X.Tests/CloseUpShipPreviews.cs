@@ -17,7 +17,7 @@ namespace Pulsar4X.Tests;
 /// Item 47: the bridge, the hardened bridge and the crew quarters as the ship designer's 3D view draws them (left) and as the map's near
 /// model does (right), on a stock ship with its armour, the same ship with none (where the quarters show on the map) and a station.
 /// Explicit: it checks nothing, it is for looking at. <c>SHIP_PREVIEW_OUT</c> is the folder, <c>SHIP_PREVIEW_TAG</c> a prefix for the names
-/// ("before", "after").
+/// ("before", "after"; with none, "before" in a folder that has no before sheets yet, else "after").
 /// </summary>
 [TestFixture, Explicit, Category("Slow"), NonParallelizable]
 public class CloseUpShipPreviews
@@ -26,8 +26,9 @@ public class CloseUpShipPreviews
     public void WriteSheets()
     {
         string folder = Environment.GetEnvironmentVariable("SHIP_PREVIEW_OUT") ?? Path.Combine(Path.GetTempPath(), "ship-close-up");
-        string tag = Environment.GetEnvironmentVariable("SHIP_PREVIEW_TAG") ?? "after";
         Directory.CreateDirectory(folder);
+        // With no tag, the first sheets in a folder are the "before" ones and are never written over; every later run is "after".
+        string tag = Environment.GetEnvironmentVariable("SHIP_PREVIEW_TAG") ?? (Directory.GetFiles(folder, "before-*").Length == 0 ? "before" : "after");
         var created = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.WarpTechStart", 12345);
         var data = created.Game.StartingGameData;
         var info = created.Faction.Blob<FactionInfoDB>();
@@ -58,6 +59,12 @@ public class CloseUpShipPreviews
             (Part("battery-bank", ("Mass", 2000)), 1), (Part("general-cargo-hold", ("Storage Volume", 5000)), 1),
         };
         ships.Add(("station core", new ShipDesign(info, "station core", core, (data.Armor["stainless-steel-armor"], 1), station: true)));
+        // Item 47 R3: the Command Room on top of the hull (there is no "before" of this: the mount is new).
+        var dorsal = new ShipDesign(info, "Freighter dorsal", stock.Components, stock.Armor);
+        dorsal.GetOrCreateLayout(data);
+        string bridgeSlot = dorsal.Layout!.Slots.First(s => dorsal.Components.Any(c => c.design.UniqueID == s.ComponentDesignId && c.design.TemplateID == "ship-command")).SlotId;
+        if (ShipDesignLayout.SetSpineMount(dorsal, bridgeSlot, Ships.Layout.SpineMount.Dorsal, data))
+            ships.Add(("Freighter, dorsal bridge", dorsal));
 
         const int w = 900, h = 560;
         ShipTextureAtlas.Shared.Pixels(0);
@@ -68,35 +75,36 @@ public class CloseUpShipPreviews
             string file = $"{tag}-{i + 1}-{name.Replace(", ", "-").Replace(' ', '-')}";
             Designer(design, data, Path.Combine(folder, file + "-designer.png"), w, h);
             var model = ShipMapModels.Of(design, data)!;
-            // The same model sorted as before item 47 R2, every triangle by its middle (no MeshColour.Backed).
-            var unbacked = model with { Fine = model.Fine with { Colours = model.Fine.Colours?.Select(c => c & ~Api.MeshColour.Backed).ToArray() } };
-            double focus = FocusOf(design, data);
-            ShipTexturePreviews.Sheet(folder, file + "-map.png", w, 3 * h, r =>
+            double focus = FocusOf(design, data, Quarters), bridge = FocusOf(design, data, Bridges);
+            ShipTexturePreviews.Sheet(folder, file + "-map.png", w, 4 * h, r =>
             {
                 ShipTexturePreviews.Ship(r, model, name + ", map near model", 0, 0, w, h, 3);
-                ShipTexturePreviews.Clip(r, 0, h, w, h, () => ShipTexturePreviews.Ship(r, model, name + ", close", 0, h, w, h, 3, lengthPx: 7 * w, focus: focus));
-                ShipTexturePreviews.Clip(r, 0, 2 * h, w, h, () => ShipTexturePreviews.Ship(r, unbacked, name + ", close, sorted by middles (before)", 0, 2 * h, w, h, 3, lengthPx: 7 * w, focus: focus));
+                ShipTexturePreviews.Clip(r, 0, h, w, h, () => ShipTexturePreviews.Ship(r, model, name + ", close on the quarters", 0, h, w, h, 3, lengthPx: 7 * w, focus: focus));
+                ShipTexturePreviews.Clip(r, 0, 2 * h, w, h, () => ShipTexturePreviews.Ship(r, model, name + ", close on the bridge", 0, 2 * h, w, h, 3, lengthPx: 5 * w, focus: bridge));
+                ShipTexturePreviews.Clip(r, 0, 3 * h, w, h, () => ShipTexturePreviews.Ship(r, model, name + ", quarters nearer", 0, 3 * h, w, h, 3, lengthPx: 16 * w, focus: focus));
             });
             TestContext.Out.WriteLine($"{name}: {model.Fine.TriangleCount} fine triangles, mid {model.Mid?.TriangleCount}, coarse {model.Coarse.TriangleCount}");
         }
     }
 
-    /// <summary>The designer's 3D layout view of a design, as it paints it: whole, and close on its crew quarters and its bridge below.</summary>
+    static readonly string[] Quarters = { "crew-quarters", "passenger-hold" }, Bridges = { "ship-command", "ship-command-hardened" };
+
+    /// <summary>The designer's 3D layout view of a design, as it paints it: whole, then close on its quarters, then close on its bridge.</summary>
     static void Designer(ShipDesign design, Modding.ModDataStore data, string path, int w, int h)
     {
         var replay = DesignModel3D.ReplayOf(DesignModel3D.From(ShipSceneBuilder.BuildForDesign(design, data)!));
         var size = new System.Numerics.Vector2(w, h);
         var pixels = new List<byte>();
-        var quarters = Near(design, data, "crew-quarters");
-        foreach (bool close in new[] { false, true })
+        var views = new[] { ((Pulsar4X.Damage.Abstractions.ZoneSolid3D?)null, 0f), (Near(design, data, Quarters), 3.5f), (Near(design, data, Bridges), 3.0f) };
+        foreach (var (near, distance) in views)
         {
             var camera = new Pulsar4X.Client.XRayCamera();
             camera.Frame(replay.Model!);
             camera.SetView(60, 25);
-            if (close && quarters is { } q)
+            if (near is { } q)
             {
                 camera.Target = new System.Numerics.Vector3((float)q.CenterM.X, (float)q.CenterM.Y, (float)q.CenterM.Z);
-                camera.Distance = (float)(3.5 * Math.Max(q.LengthM, Math.Max(q.WidthM, q.HeightM)));
+                camera.Distance = (float)(distance * Math.Max(q.LengthM, Math.Max(q.WidthM, q.HeightM)));
             }
             camera.Update(System.Numerics.Vector2.Zero, size);
             var xray = new Pulsar4X.Client.XRayRenderer();
@@ -105,15 +113,15 @@ public class CloseUpShipPreviews
             raster.Paint(xray, System.Numerics.Vector2.Zero, size, Pulsar4X.Client.XRayRenderer.Rgba(0.04f, 0.05f, 0.07f, 1));
             pixels.AddRange(Enumerable.Range(0, w * h).SelectMany(i => BitConverter.GetBytes(raster.PixelAt(i % w, i / w) | 0xFF000000)));
         }
-        ShipTexturePreviews.SavePixels(path, pixels.ToArray(), w, 2 * h);
+        ShipTexturePreviews.SavePixels(path, pixels.ToArray(), w, views.Length * h);
     }
 
-    /// <summary>The first solid of the first part of a template in a design, or null.</summary>
-    static Pulsar4X.Damage.Abstractions.ZoneSolid3D? Near(ShipDesign design, Modding.ModDataStore data, string templateId)
+    /// <summary>The first solid of the first part of one of the templates in a design, or null.</summary>
+    static Pulsar4X.Damage.Abstractions.ZoneSolid3D? Near(ShipDesign design, Modding.ModDataStore data, string[] templateIds)
     {
         var model = DesignModel3D.From(ShipSceneBuilder.BuildForDesign(design, data)!);
         for (int row = 0; row < design.Components.Count; row++)
-            if (design.Components[row].design.TemplateID == templateId)
+            if (templateIds.Contains(design.Components[row].design.TemplateID))
             {
                 string slot = ShipFactory.SlotIdFor(design.Components, row, 0);
                 if (model.Modules.FirstOrDefault(m => m.SlotId == slot && m.Solids is { Count: > 0 }) is { } part)
@@ -122,11 +130,11 @@ public class CloseUpShipPreviews
         return null;
     }
 
-    /// <summary>Where along the ship its first crew quarters are, 0 aft to 1 fore.</summary>
-    static double FocusOf(ShipDesign design, Modding.ModDataStore data)
+    /// <summary>Where along the ship the first part of one of the templates is, 0 aft to 1 fore.</summary>
+    static double FocusOf(ShipDesign design, Modding.ModDataStore data, string[] templateIds)
     {
         var model = DesignModel3D.From(ShipSceneBuilder.BuildForDesign(design, data)!);
         var xs = model.Modules.Where(m => m.Solids != null).SelectMany(m => m.Solids!).Select(s => s.Solid.CenterM.X).ToList();
-        return Near(design, data, "crew-quarters") is { } q ? Math.Clamp((q.CenterM.X - xs.Min()) / Math.Max(1e-3, xs.Max() - xs.Min()), 0, 1) : 0.5;
+        return Near(design, data, templateIds) is { } q ? Math.Clamp((q.CenterM.X - xs.Min()) / Math.Max(1e-3, xs.Max() - xs.Min()), 0, 1) : 0.5;
     }
 }

@@ -147,9 +147,12 @@ public sealed class LayoutValidator
             {
                 string where = slot.RadialDeg is double deg ? FormattableString.Invariant($"Ring ({deg:0}°)") : slot.Spine == SpineMount.Dorsal ? "Dorsal" : "Ventral";
                 string what = slotInput.Category == CoreCategory.Solar ? "solar panel" : slotInput.Scanner ? "scanner" : "part";
+                // Item 47 R3: a part whose template lists the Dorsal face (the Command Room) may sit on top of the hull, not under it.
                 if (!LayoutRules.CanMountOnSpine(slotInput))
-                    Report(LayoutIssueCode.ForbiddenFace, slot.SlotId, "Only a solar panel or a sensor or scanner outside the armour may mount dorsally or ventrally.");
-                else if (SpineMounts.IntoHull(layout, slot, style.ArmorClearanceM))
+                    Report(LayoutIssueCode.ForbiddenFace, slot.SlotId, "Only a solar panel, a sensor or scanner outside the armour, or a part made to sit dorsally may mount dorsally or ventrally.");
+                else if (slot.Spine == SpineMount.Ventral && !LayoutRules.CanMountVentral(slotInput))
+                    Report(LayoutIssueCode.ForbiddenFace, slot.SlotId, "This part may mount dorsally, not ventrally.");
+                else if (SpineMounts.IntoHull(layout, slot, style.ArmorClearanceM) && !(slotInput.DorsalMount && !slotInput.Scanner && slot.Spine == SpineMount.Dorsal))
                     Report(slotInput.Category switch
                     {
                         CoreCategory.Solar => LayoutIssueCode.BuriedSolar,
@@ -159,7 +162,7 @@ public sealed class LayoutValidator
                 if (!SpineMounts.OverHull(outline, slot))
                     Report(LayoutIssueCode.OffTheHull, slot.SlotId, $"{where} {what}'s root is off the hull's end or side.");
                 // Job mount-roll-thirds-1220: a spine scanner looks straight up (dorsal) or down (ventral), not over the bow.
-                if (LayoutRules.CanMountOnSpine(slotInput) && !SpineMounts.IsFin(slotInput.Category))
+                if (LayoutRules.CanMountOnSpine(slotInput) && slotInput.Scanner && !SpineMounts.IsFin(slotInput.Category))
                 {
                     var blockers = SpineMounts.ArcBlockers(slot, slotInput, slots, areaTol).Select(o => o.SlotId).ToList();
                     if (blockers.Count > 0)

@@ -859,6 +859,15 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 
 ## Open
 
+### Close-up ships R3 leftovers: the nose sensor in front of the deck, the nose pinch, supports through parts
+
+2027-01-01, branch `ada/item47r3-20270101` (`plans/close-up-ships-r3.md`). Not built in round 3 (the dorsal Command Room was built):
+
+1. The sensor still sits in front of the observation deck: sensors default to the fore face (`LayoutStyle.SensorFace`), and `AutoLayoutSolver.PlaceExternals` scans the fore row from the centreline, so it lands on the deck's tip. A 60° clear arc on the Command Room (`ClearArcDeg` in `storage.json`) moves it aside, but also moves the stock scenario layouts (`EarlyTechStartTests.StartingShipDesign_KeepsItsScenarioLayout` and `LayoutArrangementTests.ANewRow_GoesWhereTheStyleSuggests_AndStaysWhereThePlayerPutsIt` fail), so it was taken back. Other ways: start the scan beside a fore straddler, or mount the sensor dorsally by default where a Command Room holds the nose. Each moves the sensor on every stock ship.
+2. The hull necks in fore of the Hardened Command Room and swells again round the nose sensor. The 3D hull there is the damage model's armour too (`ShipSceneCache.ShapedHull`: Wrap, Slopes, Mould), so smoothing it changes armour. A fill that keeps each station at least as big as the smaller of the largest stations before and after it (no waist) would do it, whether in `Slopes` or in `Mould`.
+3. `ShipSupports` struts (the damage scene's, with mass and strength) still cross parts in the designer here and there; only the view's spine truss is routed round the parts.
+4. A dorsal Command Room lies on top with no struts to the hull (as a dorsal sensor does); the damage scene's armour plates are not changed under it.
+
 ### A destroyed entity is in a save made before the next step of time
 
 2026-12-30, job rations-item. `Entity.Destroy` only tags; `EntityManager.RemoveTaggedEntitys` takes it away with the next pulse. A save in between keeps it, and after a load it is there again: an army that had just joined another (`Reinforcements.Order` with both at one place, then `Game.Save`) was back beside the one that has its groups. Seen in a test, before `GroundFuelTests.Rations_StayWithAnArmy_...` was made to sweep first; not tried in the game, where it would take an order and a save while time stands still. Saving could sweep first or leave out who is not `IsValid`.

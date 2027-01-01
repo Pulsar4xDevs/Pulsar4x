@@ -1198,7 +1198,7 @@ namespace Pulsar4X.Client
         {
             bool changed = false;
             ImGui.Text($"{label}:");
-            foreach (var face in new[] { ShapeFaces.Fore, ShapeFaces.Aft, ShapeFaces.Port, ShapeFaces.Starboard })
+            foreach (var face in new[] { ShapeFaces.Fore, ShapeFaces.Aft, ShapeFaces.Port, ShapeFaces.Starboard, ShapeFaces.Dorsal })
             {
                 ImGui.SameLine();
                 bool on = faces.HasFlag(face);

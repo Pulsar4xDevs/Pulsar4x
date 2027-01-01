@@ -166,8 +166,8 @@ public class ShipPartFigureTests
     /// <summary>
     /// Item 47 R2: the Command Room, the Hardened Command Room and the crew quarters, on a stock ship with no armour, where every part shows:
     /// the map's near model draws each as the designer's figure, corner for corner and in the designer's colours. Their skin is sorted
-    /// behind the windows on it (<see cref="MeshColour.Backed"/>), and the windows are not. With armour the Command Room's deck still
-    /// shows outside the hull, and the hardened room, inside, does not.
+    /// behind the windows on it (<see cref="MeshColour.Backed"/>), and the windows are not. With armour the Command Room still
+    /// shows whole (item 47 R3: no hull drawn over it), and the hardened room, inside, does not.
     /// </summary>
     [TestCase("ship-command")]
     [TestCase("ship-command-hardened")]
@@ -223,10 +223,66 @@ public class ShipPartFigureTests
                 Assert.That(Enumerable.Range(0, mesh.TriangleCount).Where(t => (mesh.Colours![t] & 0xFFFFFF) == litRgb).All(t => !MeshColour.IsBacked(mesh.Colours![t])), templateId + ": its windows are not");
             }
             else if (templateId == "ship-command")
-                Assert.That(found, Is.GreaterThan(0.2 * paints.Length), "the Command Room's deck shows outside the hull");
+                // Item 47 R3: the room is out in the open, so the map leaves out the hull over it and draws it whole, as the designer does.
+                Assert.That(found, Is.GreaterThan(0.8 * paints.Length), "the Command Room shows whole over the hull moulded round it");
             else if (templateId == "ship-command-hardened")
                 Assert.That(found, Is.EqualTo(0), "the Hardened Command Room is inside the hull");
         }
+    }
+
+    /// <summary>
+    /// Item 47 R3: the Command Room may sit on top of the hull (dorsal) but not under it. Dorsal, on the armoured stock Freighter, it lies
+    /// flat clear above the hull, its tower up, with no layout error, and the map draws it whole as the designer does.
+    /// </summary>
+    [Test]
+    public void TheCommandRoom_MountsDorsal_NotVentral()
+    {
+        var created = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.WarpTechStart", 12345);
+        var data = created.Game.StartingGameData;
+        var info = created.Faction.Blob<FactionInfoDB>();
+        var stock = info.ShipDesigns.Values.Single(d => d.Name == "Freighter");
+        var design = new Pulsar4X.Ships.ShipDesign(info, "dorsal bridge", stock.Components, (stock.Armor.type, 3f));
+        design.GetOrCreateLayout(data);
+        int row = design.Components.FindIndex(c => c.design.TemplateID == "ship-command");
+        string slot = Pulsar4X.Ships.ShipFactory.SlotIdFor(design.Components, row, 0);
+        Assert.That(Pulsar4X.Ships.ShipDesignLayout.SetSpineMount(design, slot, Pulsar4X.Ships.Layout.SpineMount.Ventral, data), Is.False, "not under the hull");
+        Assert.That(Pulsar4X.Ships.ShipDesignLayout.SetSpineMount(design, slot, Pulsar4X.Ships.Layout.SpineMount.Dorsal, data), Is.True, "on top of it");
+        var placed = design.Layout!.Find(slot)!;
+        Assert.That(placed.Spine, Is.EqualTo(Pulsar4X.Ships.Layout.SpineMount.Dorsal));
+        Assert.That(design.ValidateLayout(data).Errors.Where(e => e.SlotId == slot), Is.Empty, string.Join("\n", design.LayoutProblems(data)));
+
+        var model = DesignModel3D.From(ShipSceneBuilder.BuildForDesign(design, data)!);
+        int index = model.Modules.ToList().FindIndex(m => m.SlotId == slot);
+        var module = model.Modules[index];
+        // Clear of the hull is the layout's own check (no error above); here it stands on top, not through the hull.
+        Assert.That(module.Min.Z, Is.GreaterThan(0.5 * model.Vertices.Max(v => v.Z)), "on top of the hull");
+        var deck = module.Solids!.First(s => s.Solid.ZoneId == "observation-deck").Solid;
+        var (axis, _, up) = ZoneSolids.Frame(deck);
+        Assert.That(Math.Abs(axis.X), Is.GreaterThan(0.99), "lying along the ship");
+        Assert.That(up.Z, Is.GreaterThan(0.99), "its tower up");
+
+        var figure = ShipPartFigures.Of(module.Solids!, true, new())!.Value;
+        var mesh = ShipMapModels.Of(design, data)!.Fine;
+        var drawn = new HashSet<(Vector3, uint)>();
+        for (int t = 0; t < mesh.TriangleCount; t++)
+            for (int k = 0; k < 3; k++)
+            {
+                int v = 3 * mesh.Triangles[3 * t + k];
+                drawn.Add((new Vector3(mesh.Points[v], mesh.Points[v + 1], mesh.Points[v + 2]), mesh.Colours![t] & 0xFFFFFF));
+            }
+        var (points, tris, _) = new Pulsar4X.Client.XRayRenderer().MeshOf(model, index, new Pulsar4X.Client.XRayOptions())!.Value;
+        var side = Pulsar4X.Client.XRayRenderer.CategoryColour(module.Category);
+        var paints = figure.Figure.Paints;
+        int first = tris.Length - paints.Length, found = 0;
+        for (int t = 0; t < paints.Length; t++)
+        {
+            var c = ShipPartFigures.Colour(paints[t], side);
+            uint rgb = MeshColour.Of(c.X, c.Y, c.Z, 0);
+            var (a, b, d) = tris[first + t];
+            if (drawn.Contains((points[a], rgb)) && drawn.Contains((points[b], rgb)) && drawn.Contains((points[d], rgb)))
+                found++;
+        }
+        Assert.That(found, Is.GreaterThan(0.8 * paints.Length), "the map draws the dorsal Command Room whole");
     }
 
     // Whether an outside part of an armoured ship reaches clear of the hull's box.

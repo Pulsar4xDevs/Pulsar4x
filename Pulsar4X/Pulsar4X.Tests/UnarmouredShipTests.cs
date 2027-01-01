@@ -89,6 +89,39 @@ public class UnarmouredShipTests
         Assert.That(DesignModel3D.From(ShipSceneBuilder.BuildForDesign(Design(name, 3), _data)!).Modules.Any(m => m.SlotId == SpineTruss.SlotId), Is.False, "armoured: none");
     }
 
+    /// <summary>
+    /// Item 47 R3: the truss is routed round the parts: no bar of it runs through a part's solids, on the stock ships with no armour.
+    /// Each bar is probed at 40 points down its middle, its ends (where it meets a part's skin) left out by its own thickness.
+    /// </summary>
+    [TestCaseSource(nameof(Names))]
+    public void NoArmour_TheTruss_PassesThroughNoPart(string name)
+    {
+        var model = DesignModel3D.From(ShipSceneBuilder.BuildForDesign(Design(name, 0), _data)!);
+        var parts = model.Modules.Where(m => m.SlotId != SpineTruss.SlotId && !ShipSupports.IsSupportSlot(m.SlotId) && m.Solids != null)
+            .SelectMany(m => m.Solids!.Where(s => !s.IsContents && s.Solid.Form is SolidForm.Cuboid or SolidForm.Cylinder && s.Solid.BendM == null)
+                .Select(s => (m.SlotId, Body: new ShipMapModels.Hider(s.Solid)))).ToList();
+        var truss = model.Modules.Single(m => m.SlotId == SpineTruss.SlotId);
+        var through = new List<string>();
+        foreach (var bar in truss.Solids!.Select(s => s.Solid))
+        {
+            var axis = new Vector3((float)bar.AxisM.X, (float)bar.AxisM.Y, (float)bar.AxisM.Z);
+            var middle = new Vector3((float)bar.CenterM.X, (float)bar.CenterM.Y, (float)bar.CenterM.Z);
+            double end = Math.Min(0.45, bar.WidthM / bar.LengthM);
+            for (int i = 0; i <= 40; i++)
+            {
+                double t = end + (1 - 2 * end) * i / 40 - 0.5;
+                var p = middle + axis * (float)(t * bar.LengthM);
+                if (parts.FirstOrDefault(b => b.Body.Inside(p)) is { SlotId: { } slot })
+                {
+                    through.Add($"bar at {bar.CenterM} through {slot}");
+                    break;
+                }
+            }
+        }
+        Assert.That(through, Is.Empty);
+        Assert.That(truss.Solids!, Has.Count.GreaterThan(20), "the truss is still there");
+    }
+
     /// <summary>The map's and the livery preview's model, near and far: no hull, the parts it would hide, and the truss.</summary>
     [TestCaseSource(nameof(Names))]
     public void NoArmour_MapModel_ShowsThePartsBare(string name)

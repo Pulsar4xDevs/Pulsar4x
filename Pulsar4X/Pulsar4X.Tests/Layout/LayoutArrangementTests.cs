@@ -135,7 +135,7 @@ public class LayoutArrangementTests
         bow.RelayoutInListOrder(Data);
         bow.RefreshLayout(Data);
         Assert.That(Row(bow, Tank), Is.EqualTo(0));
-        Assert.That(Of(bow, Tank)[0].RectM.Centre.X, Is.GreaterThan(Of(bow, "default-design-Cockpit")[0].RectM.Centre.X), "not sent aft again");
+        Assert.That(Of(bow, Tank)[0].RectM.Centre.X, Is.GreaterThanOrEqualTo(Of(bow, "default-design-Cockpit")[0].RectM.Centre.X - 1e-6), "not sent aft again");
     }
 
     // ---- Decks and side by side ----

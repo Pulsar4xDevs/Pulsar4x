@@ -244,7 +244,8 @@ public static class ShipSceneBuilder
         var cache = ShipSceneCache.For(layout);
         hull = cache.ShapedHull(hull, plan, layout, liveSlots, volumes, insideSlots, margin, doorParts);
         hull = hull with { Openings = Openings(doors, lozenges, margin) };
-        HangSpinePanels(volumes, layout, hull, style.ApplyTo(LayoutSettings.Default).ExternalStandoffM);
+        var sunk = live.Where(l => ShipDesignLayout.SlotInput(l.SlotId, l.Design, data) is { DorsalMount: true, Scanner: false }).Select(l => l.SlotId).ToHashSet(StringComparer.Ordinal);
+        HangSpinePanels(volumes, layout, hull, style.ApplyTo(LayoutSettings.Default).ExternalStandoffM, sunk);
         if (!posed)
             AddWarpRings(volumes, storedVolumes, hull, liveParts, layout.Slots.Where(s => s.Side == SlotSide.Outside).Select(s => s.SlotId).ToHashSet(StringComparer.Ordinal));
         if (support != null)
@@ -1318,7 +1319,8 @@ public static class ShipSceneBuilder
         // ship, its sensing face fore), then pitched (Pitch) so that face points straight up (dorsal) or down (ventral), its aft end,
         // its root, on the hull.
         bool fin = placement.OnSpine && SpineMounts.IsFin(ShipDesignLayout.CategoryOf(component));
-        bool pitched = placement.OnSpine && !fin;
+        // Item 47 R3: a Command Room mounted dorsal lies on the hull's top as it is (SpineMounts.SizeOf), not pitched.
+        bool pitched = placement.OnSpine && !fin && !shape.Placement.Faces.HasFlag(ShapeFaces.Dorsal);
         // Job mount-roll-thirds-1220: a panel of a ring at an angle is built as the same wing, its span its own (Span), then rolled.
         var wing = fin
             ? placement with { RectM = new RectM(placement.RectM.Centre.X, 0, placement.RectM.Length, placement.Span), RotationDeg = 0, TiltDeg = 0, ZM = 0 }
@@ -1520,7 +1522,7 @@ public static class ShipSceneBuilder
     /// external standoff plus <see cref="SpineMounts.ClearanceM"/> off the 3D <paramref name="hull"/> as built (its stations' highest
     /// point over the panel's length, bay boxes and wrapped parts included), not the layout's reckoning of it.
     /// </summary>
-    internal static void HangSpinePanels(List<ModuleVolume3D> volumes, ShipLayout layout, HullBody3D hull, double standoffM)
+    internal static void HangSpinePanels(List<ModuleVolume3D> volumes, ShipLayout layout, HullBody3D hull, double standoffM, IReadOnlySet<string>? halfSunk = null)
     {
         foreach (var slot in layout.Slots.Where(s => s.OnSpine))
         {
@@ -1541,7 +1543,9 @@ public static class ShipSceneBuilder
             {
                 int sign = slot.Spine == SpineMount.Ventral ? -1 : 1;
                 double top = HullTopAt(hull, slot.RectM.MinX, slot.RectM.MaxX, sign);
-                double shift = sign * (top + Math.Max(0, standoffM) + SpineMounts.ClearanceM + slot.HeightM / 2) - slot.ZM;
+                // Item 47 R3: a dorsal Command Room sits half sunk, its centre on the hull's top.
+                bool sunk = halfSunk != null && halfSunk.Contains(slot.SlotId) && slot.Spine == SpineMount.Dorsal;
+                double shift = (sunk ? top : sign * (top + Math.Max(0, standoffM) + SpineMounts.ClearanceM + slot.HeightM / 2)) - slot.ZM;
                 if (Math.Abs(shift) < 1e-9)
                     continue;
                 lift = new Vec3d(0, 0, shift);
