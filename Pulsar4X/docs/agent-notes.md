@@ -859,6 +859,28 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 
 ## Open
 
+### A disabled hold counts for capacity when a part is removed, not when a store is recounted
+
+2027-01-01, overlap audit L2. `StorageSpaceProcessor.ShrinkAfterHoldLost` counts every hold that is still fitted, working or not. `RecalcVolumeCapacityAndRates` counts only working ones, and throws out what does not fit. Since L2 only the resizing of a Thrumbrood organ calls the second one, so a disabled hold keeps its cargo everywhere else. `FluidTanks.WorkingSlots` leaves out disabled tanks while the store's `MaxVolume` keeps them. We should settle on one rule for damaged holds and tanks.
+
+### Morale inside buildings and ships leaves out some of what counts in the open
+
+2027-01-01, overlap audit L5. Both clashes end a beat with `GroundRations.AfterBeat`, but work out the change differently. In the open (`ClashState.Settle`) neighbours, digging in, flanking and rear fire and `MoralePerSteadyBeat` count, a quiet part of a beat counts for its share, and a beat has steps. Inside (`InteriorClash.Settle`) none of those do, and a beat is quiet or not. Possibly meant for the first ones; the steady bonus is worth a decision.
+
+### Sixteen tests fail beside the l2to6 job
+
+2027-01-01. They fail with the same figures when we take the L2 engine change out again, so it is not the cause; the base commit was not run.
+- `FleetBootstrap_AListWithNoInfrastructureLine_...`, `FleetBootstrap_AnUnknownInfrastructureDesign_...`, `FleetBootstrap_NoFittingInfrastructure_...`, `TheProjectedInfrastructureDesign_CarriesItsWindow`, `ColonyShip_InRange_MountsInfrastructure_...`: their setup does not load `default-design_solarpanel`, which the freighter needs.
+- `QuickstartEarthColony_HasALogisticsOffice`: the expected list lacks the starship design. `ColonyShipDiff_MountsTheBayWhenItIsInCargo`: bays 6, 7, 8 come out. `AStationDesign_IsValidWithNoThrust_AndIsHeavy`: the core is 238 t, 220 t is the most wanted.
+- `AStarvedCreature_...`, `ACreatureWithNoSolarAndNoStore_...`, `AYoungCreatureWithNoSolar_...`, `ADeadCreature_LeavesNoBodyInTheFactionList`: the Thrumbrood keeps its solar wings, so it does not starve.
+- `Replays_AreCapturedForPlayerShips_...`: a ship given to the game master's faction, which has no design of its fuel.
+- `ACharteredCompany_KeepsItsPeopleFedAndWatered`: 18.6 days in stock on day 15, more than 25 wanted. Cause not known.
+- `GroundCombatTestStartTests.AClashIsThereToPlayBack...` (both seeds): the siege of the Moon dome ends without the company holding it. The same without L5. Cause not known.
+
+### The migration step of the tutorial names a page that is called Hauls now
+
+2027-01-01, overlap audit L4. `tutorial.json` (step "migration") sends the player to "Relocations and hauls" in Stock & Logistics; the view's button says "Hauls". `MigrationLabels.MarketTabNote` still says "the Shipping tab". `MigrationLabelsTests` expects both texts. Only words.
+
 ### Close-up ships R3 leftovers: the nose sensor in front of the deck, the nose pinch, supports through parts
 
 2027-01-01, branch `ada/item47r3-20270101` (`plans/close-up-ships-r3.md`). Not built in round 3 (the dorsal Command Room was built):
@@ -1084,9 +1106,9 @@ Still to look at, seen in `GroundAttackMissileTests.AStrikeTime_...` (strike ask
 
 2026-12-23, job ui-tooltips-moveto-pods-1223. ImGui's Text, TextWrapped, TextDisabled, TextColored, BulletText and SetTooltip read their text as a printf format, so a '%' in it prints garbage. In `Pulsar4X.Client/Interface` and `Rendering` every such call now gets a plain literal or goes through `PlainText` / `ImGui.TextUnformatted` (`PlainTextTests` guards it). In `Pulsar4X.Client.Host` only the designer's description tooltips were changed (`ComponentDesignDisplay.Title`, the attribute, fuel and property descriptions, `ComponentsWindow`'s descriptions). About 600 calls there (DevTools, the ship, missile and layout designers) still pass runtime text; a ship or design name with '%' would show wrong. The same mechanical change and guard would cover them.
 
-### Manoeuvre burns do not count for sensors or the hit replay
+### Manoeuvre burns do not count for sensors or the hit replay (fixed)
 
-2026-12-20, job zoomed-shuttles-plumes. `EngineThrottle.Of` reads only NewtonMoveDB and low-thrust spirals. A player manoeuvre (SoiTransferAction, CirculariseAction, ChangeOrbitalAltitudeAction, MatchOrbitAction, NewtonSimpleAction) burns on NewtonSimpleMoveDB, so `SensorTools.DriveLoad` shows the ship dark in the plume band during the burn, and `DamageService`/`DamageSim3DTestHit` draw no plume in a hit replay. The map plume now uses `EngineThrottle.Burning(NewtonSimpleMoveDB, now)` through `NewtonSimpleMoveView`. Adding that to `Of` is one line, but it changes sensor detection, so it waits for a decision.
+Fixed 2027-01-01, overlap audit M4 (closed by L6). `EngineThrottle.Of` reads `NewtonSimpleMoveDB` too, so `SensorTools.DriveLoad` and the plume in a hit replay (`DamageService`) count a player manoeuvre's burn. `ShipFacing` turns the ship with it.
 
 ### DamageSim3D does not hit a small outer part's solids
 
@@ -1250,9 +1272,10 @@ Done 2026-12-16 (job all-in-3d, phase B, Jon's direction): tanks are built from 
 
 2026-12-16. `DamageService` calls `ShipSceneBuilder.Build` once per resolved hit, about 3.7 ms warm on the Gunship. Of that, 1.6 ms is `AddComponent` over the slots and 1.4 ms is the FNV text in `Hash`; that text must stay byte for byte, because saved engine blobs are keyed by it. A ship hit many times in one step rebuilds the same scene each time. A cache per ship keyed by design version, the layout object, the live slot ids and a fingerprint of the cargo stores (contents blocks follow the fill) would save it. Not built: the key has to cover everything `Build` reads. Measured in all-in-3d phase G (`docs/plans/all-in-3d.md`).
 
-### Cargo transfer: bays' whole-number rates add, their ranges average
+### Cargo transfer: bays' whole-number rates add, their ranges average (fixed)
 
-2026-12-16. `StorageSpaceProcessor.CalcRateAndRange` adds each bay's `TransferRate_kgs`, an int cut from the template's fractional kg/s, and averages `TransferRange_ms`. Two 2500 m³ bays therefore give 2 kg/s against one 5000 m³ bay's 3 kg/s, and half the range. Seen in all-in-3d phase F (the Tanker and Freighter now carry a pair).
+Fixed before 2027-01-01 (closed by overlap audit L6). Rates are doubles, and `StorageSpaceProcessor.Combine` sums them and takes the longest range.
+
 ### A mod's partial edit resets the entry's number and bool fields
 
 2026-12-14. Seen on `mod-data-cleanup` while splitting iodine from hydrogen sulphide. `ModLoader.ApplyModGeneric` copies every non-null property of an edit onto the existing entry. A `double`, `int` or `bool` is never null, so an edit that names only `Weight` of a gas also sets its `BoilingPoint`, `MeltingPoint`, `MinGravity` and the rest to 0 or false. `GasIdMigrationTests.AModThatEditsAnOldId_EditsTheRenamedGas` only checks a string field is kept. The new gas fields `MinTemperature` and `TraceOnly` are nullable to avoid it. Fix would be to apply only the fields present in the JSON payload. Not fixed.
@@ -1298,9 +1321,9 @@ puts the old value back before it ends; the others do not. Not changed.
 
 2026-12-19, job ordnance-rack-rate-1219. The rack (`ordnance-cargo-hold`) carries a `CargoTransferAtb`, so everything that reads "a part with a CargoTransferAtb" as a shuttlebay counts it: `StorageSpaceProcessor.CalcRateAndRange` (its rate is added and its range can be the ship's longest), `SalvageOps.ShuttleRangeOf` (a rack-only ship gets a shuttle range), `CargoShuttles.BaysOf` (the map draws a plain bay for it), and `ShipCrew` (its crew is work crew). Since the rack rate is now kg/s (kg/h / 3600), a warship whose only transfer parts are two stock 2.5 t racks moves 0.056 kg/s at 100 m/s, where the same ship with no rack would get the bayless fallback of 1 kg/s. Options: drop the rack's `CargoTransferAtb`, or keep the fallback as a floor. Not changed: it changes behaviour, so ask Jon first.
 
-### Removing a component recalculates before the part is gone
+### Removing a component recalculates before the part is gone (fixed)
 
-2026-12-19, job spaceport-shuttlebay-1219. `Entity.RemoveComponent` calls each attribute's `OnComponentUninstallation` before `ComponentInstancesDB.RemoveComponentInstance`. `CargoTransferAtb` and the storage attributes recalculate there (`StorageSpaceProcessor.RecalcVolumeCapacityAndRates`), so they still count the removed part. A colony whose Spaceport is scrapped or destroyed keeps its transfer rate and range, and a ship that loses a cargo hold keeps its capacity, until something else recalculates. Seen in the spaceport-shuttlebay autotest, which now recalculates again after removing Earth's Spaceport. The fix is to run the hooks after the instance is removed, but every attribute's uninstall hook would then see the part already gone. Not changed: ask Jon first.
+Fixed 2027-01-01, overlap audit L2. Attributes have a second hook, `OnComponentRemoved`, which `Entity.RemoveComponent` runs once the part is off the list. Storage, transfer, mines and airfields recount there; the other uninstall hooks undo what the part itself added, or leave it out of the sum. Damage, cook-offs and refits no longer shrink the store themselves. Found beside it: the Spaceport's own storage was counted twice when it was installed, and losing one of several parts alike dropped their design from `GetDesignsByType` (infrastructure, water, air, dumps, population support). `ComponentRemovalTests`.
 
 ### The UI-frame autotest leaves ShowTutorial off when it dies
 
@@ -1350,9 +1373,9 @@ Found 2026-12-20, job prefab-minimums. Every other prefab is `[Mass] / 300` m3 p
 
 2026-12-20, job fix-spaceport-shuttle-travel. Shuttles are added to the ship's model mesh, which `ShipModelRenderer.Build` draws orthographically round the ship's centre, while the planet is drawn with the tilted perspective (`Camera.ViewCoordinateV2_m`). When both the ship's model and the planet are on screen under a tilt, the shuttles' far end (the planet's surface on the line to it) may not sit on the drawn planet. Zoomed in on the ship (the usual case) the far end is just off screen and this does not show.
 
-### MarketListing.Relocation is no longer posted
+### MarketListing.Relocation is no longer posted (fixed)
 
-2026-12-20, job passengers-migration-goal. Colonists now move only through the migration ledger (`ColonyMigrationDB`, `MigrationBook.Refresh`) and the Passengers / Fleet Passengers goals; no market listing with `Relocation = true` is posted any more, and Trade, Haul and the fleet trade pairs skip `SpeciesCargo`. The flag and its checks (market tables, `RunMarketPlan`, listing filters) are left in place and are dead. Removing them is a cleanup across the market code, left for a separate job.
+Fixed 2027-01-01, overlap audit L4. The flag, its checks, `MarketGoodView.Relocation` and `Note`, and the client's relocation rows are gone. The Hauls page of Stock & Logistics counts the routes of `MigrationView` instead, so a colony with people waiting is listed there without a haul.
 
 ### Earth's blocs swap their overcrowded people with each other
 
@@ -1395,9 +1418,9 @@ Seen 2026-12-22 (job orbits-orders-1222, ADA-348). `OrbitalMath.GetStateVectors(
 
 A threaded step (`EnableMultiThreading`) runs each system on its own thread, but `AgentProcessor.HandDown`/`AssignGoal`/`ScheduleAgent` write the `GoalsDB`, action queue and interrupt queue of a subordinate that may be in another system, and `MarketRun`, `SupplyLocalPlan`, `PassengerPlan` and `FleetParcel` read other systems' colonies live. `EngineGameServer` projects the whole fleet tree on whichever thread published `OrdersChanged`. Found by reading, not by a failing run. A fix would defer cross-system hand-downs, and the projection, to the end of the step, as transfers already are.
 
-### Removing a warp drive leaves its warp numbers on the ship
+### Removing a warp drive leaves its warp numbers on the ship (fixed)
 
-2026-12-24, job tweaker-warp-speed-power-1224. `WarpDriveAtb.OnComponentUninstallation` is empty, so a refit or damage removal that takes a drive off leaves `WarpAbilityDB` with that drive's creation, sustain and collapse costs, its coupling and its bleed. `TotalWarpPower` is only rebuilt the next time a drive is installed (`WarpMath.CalcMaxWarpAndEnergyUsage`). With the two warp tiers (Alcubierre and Superluminal) a refit that swaps one tier for the other keeps the old tier's coupling, because installation takes the greater coupling. Read in the code during the two-tier warp change; no test shows it yet. Not changed: the fix touches refits, so ask Jon first.
+Fixed before 2027-01-01 (seen in overlap audit L2). `WarpDriveAtb.OnComponentUninstallation` recalculates from the drives that are left.
 
 ### The ship designer's part type filter ends a combo it did not begin
 
