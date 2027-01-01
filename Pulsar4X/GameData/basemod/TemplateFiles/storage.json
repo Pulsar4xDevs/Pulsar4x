@@ -891,8 +891,8 @@
             "Side": "Starboard",
             "Op": "rect",
             "X": 0.02,
-            "W": 0.63,
-            "H": 0.38,
+            "W": 0.96,
+            "H": 0.7,
             "Resources": {
               "space-crete": 0.5
             },
@@ -902,9 +902,9 @@
             "Id": "terminal",
             "Side": "Port",
             "Op": "rect",
-            "X": 0.68,
-            "W": 0.3,
-            "H": 0.42,
+            "X": 0.51,
+            "W": 0.47,
+            "H": 0.26,
             "Resources": {
               "structural-steel": 1.0,
               "power-harness": 1.0,
@@ -915,11 +915,11 @@
           },
           {
             "Id": "cargo-shed",
-            "Side": "Starboard",
+            "Side": "Port",
             "Op": "shell",
-            "X": 0.68,
-            "W": 0.3,
-            "H": 0.5,
+            "X": 0.02,
+            "W": 0.47,
+            "H": 0.28,
             "Thickness": 0.03,
             "Resources": {
               "structural-steel": 1.0
@@ -928,11 +928,11 @@
           },
           {
             "Id": "cargo",
-            "Side": "Starboard",
+            "Side": "Port",
             "Op": "rect",
-            "X": 0.7,
-            "W": 0.26,
-            "H": 0.44,
+            "X": 0.04,
+            "W": 0.43,
+            "H": 0.24,
             "Resources": {  },
             "Contents": "cargo",
             "Rise": { "Form": "Block", "Top": 0.38 }

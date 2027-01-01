@@ -163,25 +163,17 @@ namespace Pulsar4X.Client.Rendering
             double sideways = Math.Abs(dx * ey - dy * ex);
             if (ahead > 0 && sideways < 25)
                 return SmoothCorners(new List<(double EastM, double NorthM)> { yard, pad }, 24);
-            // Item 74: Pad 0 stands just outside the slipway exit, so for any other pad the hull rolls out of the exit,
-            // turns beside Pad 0 on the side the target pad lies, and goes on to that pad without crossing Pad 0.
-            double mouth = Math.Max(20, clear * 0.375 / 0.52 + 8);
+            // Item 74: for another pad the hull leaves the slipway straight, turns outward before Pad 0 onto the lane between the two
+            // rows of pads, follows that lane to the target and turns into it, without crossing another pad.
+            double mouth = Math.Max(20, clear * 0.375 / 0.52 + 12);
             var p1 = (yard.EastM + ex * mouth, yard.NorthM + ey * mouth);
-            const double padRadius = 46;
-            double pad0Ahead = mouth - 8 + 18 + padRadius;
-            var pad0 = (yard.EastM + ex * pad0Ahead, yard.NorthM + ey * pad0Ahead);
-            // Left normal of the exit direction.
             double nx = -ey, ny = ex;
-            // The other pads stand on the outward side of Pad 0, so the hull turns that way whichever side of the exit line the target lies on.
-            double ox = Math.Cos(downrangeRad), oy = Math.Sin(downrangeRad);
-            double side = nx * ox + ny * oy;
-            double off = (side >= 0 ? 1 : -1) * (padRadius + 34);
-            var via = (pad0.Item1 + nx * off, pad0.Item2 + ny * off);
-            // Turn aside as soon as the hull is out of the exit, so it does not run onto Pad 0 before turning.
-            var side0 = (p1.Item1 + nx * off, p1.Item2 + ny * off);
-            var corners = new List<(double EastM, double NorthM)> { yard, p1, side0, via };
-            corners.Add(pad);
-            return SmoothCorners(corners, 24);
+            double targetSide = (pad.EastM - yard.EastM) * nx + (pad.NorthM - yard.NorthM) * ny;
+            double lane = targetSide / 2;
+            var turn = (p1.Item1 + nx * lane, p1.Item2 + ny * lane);
+            var before = (pad.EastM - nx * lane, pad.NorthM - ny * lane);
+            var corners = new List<(double EastM, double NorthM)> { yard, p1, turn, before, pad };
+            return SmoothCorners(corners, 12);
         }
 
         /// <summary>

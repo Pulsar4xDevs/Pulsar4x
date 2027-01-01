@@ -360,13 +360,14 @@ namespace Pulsar4X.Colonies.Layout
         /// <summary>Gap between the shipyard slipway's open end and the edge of Pad 0, metres.</summary>
         public const double SlipwayPadGapM = 18;
 
-        /// <summary>Pad 0's radius when no spaceport model gives one, metres.</summary>
-        const double DefaultPadRadiusM = 46;
+        /// <summary>Radius shared by the saved launch pads and their drawing, small enough to fit the reserved complex.</summary>
+        public static double ComplexPadRadiusM(double? portLengthM)
+            => portLengthM is { } l ? Math.Min(40, 0.145 * l) : 40;
 
         /// <summary>
-        /// Item 74: puts Pad 0 (the first of <see cref="ColonyComplex.LaunchPads"/>) on the shipyard slipway's axis, just outside its open end,
-        /// so a finished hull rolls straight out onto it. The spaceport model's own pads follow it. The slipway opens at the -X end of the
-        /// shipyard footprint (its fabrication hall is at +X), whichever way the complex is mirrored. Does nothing without a shipyard plot.
+        /// Item 74: Pad 0 stands on the shipyard slipway's axis, just outside its open end. The other two pads stand in a row on the outward
+        /// side, between the shipyard and the spaceport buildings, clear of the airfield. The layout is in the slipway's own frame, so it holds
+        /// for mirrored and rotated complexes.
         /// </summary>
         static void AlignSlipwayPad(ColonyLayoutDB layout, ColonyComplex complex)
         {
@@ -379,27 +380,34 @@ namespace Pulsar4X.Colonies.Layout
                 (length, width) = (width, length);
             var along = new Vec2(Math.Cos(rect.HeadingRad), Math.Sin(rect.HeadingRad));
             var exit = rect.Centre - along * (length / 2);
-            double radius = DefaultPadRadiusM;
             var port = layout.Plots.FirstOrDefault(p => p.ComplexId == complex.Id && p.Role == "spaceport" && p.Footprint != null);
-            if (port?.Footprint is { } pf && complex.LaunchPads.Count > 0)
-            {
-                // The model's pads are discs; their radius is a share of the spaceport's length (pad-west is 0.29 of it).
-                radius = 0.145 * Math.Max(pf.Length, pf.Width);
-            }
-            var at = exit - along * (SlipwayPadGapM + radius);
-            double downrange = OutwardHeadingRad(complex.Transform);
-            // The spaceport model's own pads swap ends when the complex is mirrored, so they are not used as the other launch pads.
-            // The other pads stand on the apron past the slipway exit, on the outward side, in the complex's own frame, so mirrored and rotated complexes match.
-            // Placed from Pad 0 along the slipway's own exit direction, so a mirrored complex (whose shipyard is not turned) puts them on the same side.
+            double radius = ComplexPadRadiusM(port?.Footprint is { } pf ? Math.Max(pf.Length, pf.Width) : null);
             var exitDir = along * -1;
+            double downrange = OutwardHeadingRad(complex.Transform);
             var outward = new Vec2(Math.Cos(downrange), Math.Sin(downrange));
-            var rest = new List<ColonyLaunchPad>
+            double p0 = SlipwayPadGapM + radius;
+            double side = Math.Max(2 * radius + 18, width / 2 + radius + 14);
+            double spacing = 2 * radius + 26;
+
+            double X(Vec2 q) { var d = q - exit; return d.X * exitDir.X + d.Y * exitDir.Y; }
+            double Y(Vec2 q) { var d = q - exit; return d.X * outward.X + d.Y * outward.Y; }
+            double limit = complex.ReservedBoundary.Count > 0 ? complex.ReservedBoundary.Max(X) : double.PositiveInfinity;
+            foreach (var air in layout.Plots.Where(p => p.ComplexId == complex.Id && p.Role == "airfield"))
             {
-                new(at - exitDir * 101 + outward * 146, downrange),
-                new(at + exitDir * 9 + outward * 146, downrange),
+                var c = air.Envelope.Corners();
+                if (c.Min(X) > 0 && c.Min(Y) < side + radius && c.Max(Y) > side - radius)
+                    limit = Math.Min(limit, c.Min(X) - 6);
+            }
+            double first = p0 - 10;
+            double excess = first + spacing + radius + 18 - limit;
+            if (excess > 0)
+                first -= excess;
+            complex.LaunchPads = new List<ColonyLaunchPad>
+            {
+                new(exit + exitDir * p0, downrange),
+                new(exit + exitDir * first + outward * side, downrange),
+                new(exit + exitDir * (first + spacing) + outward * side, downrange),
             };
-            complex.LaunchPads = new List<ColonyLaunchPad> { new(at, downrange) };
-            complex.LaunchPads.AddRange(rest.Where(p => (p.PositionM - at).Length > 1));
         }
 
         /// <summary>The two approach zones past the ends of the longest runway, widening outward.</summary>
@@ -547,6 +555,29 @@ namespace Pulsar4X.Colonies.Layout
                 (length, width) = (width, length);
             var outward = Outward(complex.Transform);
             var centre = e.Centre - outward * (e.Width / 2) + outward * (width / 2);
+            if (complex.DefinitionId == "spaceport-complex")
+            {
+                var firstYard = layout.Plots.Where(p => p.ComplexId == complex.Id && p.Role == "shipyard").OrderBy(p => p.Id, StringComparer.Ordinal).FirstOrDefault();
+                if (firstYard != null && plot.Id == firstYard.Id && length <= e.Length + 1e-9)
+                {
+                    // The yard stands at the back of its plot, leaving the ground beyond its slipway exit for the pads.
+                    var exitDir = new Vec2(-Math.Cos(e.HeadingRad), -Math.Sin(e.HeadingRad));
+                    centre -= exitDir * (Math.Max(0, e.Length - length) / 2);
+                }
+                else if (firstYard != null && plot.Role == "spaceport" && width <= e.Width + 1e-9)
+                {
+                    // The spaceport stands against the outward edge of its plot; its terminal and cargo buildings are on that edge,
+                    // clear of the shipyard and the launch pads. An upgrade keeps the town-side edge where the new footprint fits.
+                    centre = e.Centre + outward * ((e.Width - width) / 2);
+                    if (plot.Footprint is { } previous)
+                    {
+                        var delta = previous.Centre - outward * (previous.Width / 2) - e.Centre;
+                        double lower = delta.X * outward.X + delta.Y * outward.Y;
+                        lower = Math.Max(-e.Width / 2, Math.Min(lower, e.Width / 2 - width));
+                        centre = e.Centre + outward * (lower + width / 2);
+                    }
+                }
+            }
             return new RotatedRect(centre, length, width, e.HeadingRad);
         }
 
