@@ -717,7 +717,16 @@ namespace Pulsar4X.Colonies.Layout
                 return size.LengthM <= e.Length + 1e-9 && size.WidthM <= e.Width + 1e-9 || GrownOnStreet(layout, plot, size) != null ? null
                     : $"The upgrade needs a {size.LengthM:0} x {size.WidthM:0} m plot; its plot is {e.Length:0} x {e.Width:0} m and there is no room behind or beside it. Build another one.";
             }
-            if (Fits(footprint, e.Length, e.Width))
+            // Item 74: a spaceport starts on the outward side of its plot. Its upgrades grow outward from its present town-side edge.
+            double portOffset = 0;
+            var owner = layout.Complexes.FirstOrDefault(c => c.Id == plot.ComplexId);
+            if (owner?.DefinitionId == "spaceport-complex" && plot.Role == "spaceport" && plot.Footprint is { } currentPort)
+            {
+                var o = Outward(owner.Transform);
+                var d = (currentPort.Centre - o * (currentPort.Width / 2)) - (e.Centre - o * (e.Width / 2));
+                portOffset = Math.Max(0, d.X * o.X + d.Y * o.Y);
+            }
+            if (Fits(footprint, e.Length, e.Width) && (portOffset <= 1e-9 || portOffset + footprint.WidthM <= e.Width + 1e-9))
                 return null;
             const string another = " Build another complex for it.";
             if (footprint.LengthM > e.Length + 1e-9)
@@ -725,7 +734,7 @@ namespace Pulsar4X.Colonies.Layout
             var complex = layout.Complexes.First(c => c.Id == plot.ComplexId);
             if (complex.GrowthCorridor is not { } corridor)
                 return "The upgrade does not fit its plot, and the complex has no growth corridor (the map's edge)." + another;
-            double grow = footprint.WidthM - e.Width;
+            double grow = footprint.WidthM + portOffset - e.Width;
             if (grow > corridor.Width + 1e-9)
                 return $"The upgrade needs {grow:0} m more outward; the growth corridor has {corridor.Width:0} m left." + another;
             var outward = Outward(complex.Transform);
@@ -739,6 +748,12 @@ namespace Pulsar4X.Colonies.Layout
             {
                 more = false;
                 foreach (var other in layout.Plots.Where(p => p.ComplexId == complex.Id && p != plot && !moving.Contains(p)))
+                {
+                    // The first shipyard shares the town side of the spaceport's reserved ground; it stays where it is.
+                    if (complex.DefinitionId == "spaceport-complex"
+                        && (plot.Role == "spaceport" && other.Role == "shipyard" || plot.Role == "shipyard" && other.Role == "spaceport")
+                        && other.Envelope.Overlaps(e))
+                        continue;
                     if (other.Envelope.Overlaps(sweep) || moving.Any(m => (m.Envelope with { Centre = m.Envelope.Centre + outward * grow }).Overlaps(other.Envelope)))
                     {
                         if (other.InstallationId != null)
@@ -746,6 +761,7 @@ namespace Pulsar4X.Colonies.Layout
                         moving.Add(other);
                         more = true;
                     }
+                }
             }
             foreach (var m in moving)
                 envelopes.Add((m, m.Envelope with { Centre = m.Envelope.Centre + outward * grow }));
