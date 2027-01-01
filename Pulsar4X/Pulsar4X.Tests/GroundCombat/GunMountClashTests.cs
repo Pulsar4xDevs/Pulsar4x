@@ -42,7 +42,7 @@ public class GunMountClashTests
     {
         field.Data.GroundDesigns.Add(id, new GroundDesignBlueprint
         {
-            UniqueID = id, Name = id, Components = Enumerable.Repeat("crewman", crew).Concat(new[] { "tank-engine", "tank-track", "tank-track", "shell-box-30mm-ap", "shell-box-30mm-he", Gun }).ToList(),
+            UniqueID = id, Name = id, Components = Enumerable.Repeat("crewman", crew).Concat(new[] { "tank-engine", "tank-track", "shell-box-30mm-ap", "shell-box-30mm-he", Gun }).ToList(),
             CustomHull = new() { Spec = new() { Mounts = new[] { new GroundGunMount { ArcDeg = arc } } } },
         });
         field.Data.GroundGroups.Add(id, new GroundGroupBlueprint { UniqueID = id, Name = id, Members = { [id] = 1 } });

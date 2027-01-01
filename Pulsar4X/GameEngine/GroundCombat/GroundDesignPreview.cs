@@ -121,6 +121,9 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
     /// <summary>An engine of a ground vehicle that burns its fuel, and has a pipe for the smoke.</summary>
     public static bool Smokes(GroundComponentBlueprint part) => GroundPropulsion.DriveOf(part) is GroundDrive.Combustion or GroundDrive.GasTurbine;
 
+    /// <summary>Whether tracks with their top so high are under the body of a hull, and not beside it.</summary>
+    public static bool IsUnder(IReadOnlyList<GroundBlockBlueprint> blocks, double topM) => blocks.Count > 0 && topM <= blocks[0].Levels[0].ZM + 1e-3;
+
     /// <summary>Between the hull and the wheels or tracks beside it.</summary>
     internal const double BesideM = 0.05;
 
@@ -210,9 +213,15 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
             double floor = corners?.Min(c => c.Z) ?? -target.Scene.Hull.Stations.Max(s => s.HalfHeightM);
             var blocks = BlocksOf(design, data);
             bool flies = parts.Any(p => p.Lift != GroundLiftKind.None);
+            var slots = FittedIn(design, target, data);
+            // Tracks beside the hull are drawn outside of its plates, and one that is further out than another stays so.
+            var tracks = target.Scene.Geometry3D!.Modules.Where(m => GroundHullLayout.IsTrack(slots[m.SlotId])).ToList();
+            double innermost = tracks.Select(m => Math.Abs(m.CenterM.Y) - m.HalfExtentsM.Y).DefaultIfEmpty(0).Min();
+            // A hull that stands on tracks under it is drawn with those on the ground, and else a little over it.
+            double wheelsOn = tracks.Any(m => IsUnder(blocks, m.CenterM.Z + m.HalfExtentsM.Z)) ? floor : floor - 0.15;
             foreach (var slot in target.Scene.Modules!)
             {
-                var part = parts.First(p => p.UniqueID == slot.DesignId);
+                var part = slots[slot.SlotId];
                 var volume = target.Scene.Geometry3D!.Modules.First(m => m.SlotId == slot.SlotId);
                 if (part.Kind == GroundComponentKind.RunningGear)
                 {
@@ -269,15 +278,15 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
             Propellers(parts.Where(p => p.Propulsion == GroundPropulsionKind.Propeller).ToList());
             return gear;
 
-            // Beside the hull, down to the ground: a wheel at each end of an axle, or a track, which goes as high as its part does in the hull, but in proportion to its wheels.
+            // Beside the hull, down to the ground: a wheel at each end of an axle, or a track, which goes as high as its part does in the hull, but in proportion to its wheels. Tracks under the hull are where they are.
             void Wheels(string slot, GroundComponentBlueprint part, Vec3d at, Vec3d half)
             {
-                double ground = floor - 0.15, wheel = part.WheelM;
-                bool axle = GroundHullLayout.IsAxle(part), track = part.Wheels > 1;
-                double wide = axle ? part.WheelWideM : 2 * half.Y, top = ground + (track ? Math.Clamp(at.Z + half.Z - ground, 1.27 * wheel, 1.9 * wheel) : wheel), middle = (ground + top) / 2;
+                bool axle = GroundHullLayout.IsAxle(part), track = part.Wheels > 1, under = track && IsUnder(blocks, at.Z + half.Z);
+                double ground = wheelsOn, wheel = part.WheelM;
+                double wide = axle ? part.WheelWideM : 2 * half.Y, top = ground + (track ? Math.Clamp(at.Z + half.Z - ground, GroundHullLayout.TrackOverWheel * wheel, 1.9 * wheel) : wheel), middle = (ground + top) / 2;
                 Add(slot, track ? $"{part.Name}: {part.Wheels} road wheels" : part.Name, "Other", (axle ? new[] { 1, -1 } : new[] { at.Y < 0 ? -1 : 1 }).Select(left =>
                 {
-                    double y = left * (SideOf(left, top) + BesideM + wide / 2);
+                    double y = under ? at.Y : left * (SideOf(left, top) + BesideM + wide / 2 + (track ? Math.Abs(at.Y) - half.Y - innermost : 0));
                     return track ? Solid(SolidForm.Cuboid, new Vec3d(at.X, y, middle), forward, 2 * half.X, wide, top - ground) : Solid(SolidForm.Cylinder, new Vec3d(at.X, y, middle), across, wide, wheel, wheel);
                 }).ToArray());
             }

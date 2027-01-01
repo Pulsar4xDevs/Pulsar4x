@@ -238,11 +238,8 @@ public sealed record GroundKitTemplateView(string Id, string Name, string Kind, 
 {
     /// <summary>For the fitting of a component: the most that a design takes of it. Null: any number.</summary>
     public int? Most { get; init; }
-    /// <summary>With <see cref="PairOnly"/>: the fewest that there is, and how many of it are the pair as it comes.</summary>
-    public int Least { get; init; } = 1;
-    public int Standard { get; init; } = 1;
-    /// <summary>However many are taken, they are one pair, and more of them make it longer.</summary>
-    public bool PairOnly { get; init; }
+    /// <summary>Each that is taken is a set, one on the left and one on the right, with settings and a place of its own: tracks.</summary>
+    public bool InSets { get; init; }
     /// <summary>What the slider for the number of it is called, and what it says; empty for none.</summary>
     public string CountName { get; init; } = "";
     public string CountText { get; init; } = "";
@@ -420,7 +417,7 @@ public sealed record GroundDesignSpec(string Name, string Species, IReadOnlyList
     /// </summary>
     public IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> Fittings { get; init; } = new Dictionary<string, IReadOnlyDictionary<string, double>>();
     /// <summary>What a value in <see cref="Fittings"/> is kept under that only one of several has, where the property allows it (<see cref="GroundKitPropertyView.Each"/>). The others have that of the property itself.</summary>
-    /// <param name="number">As <see cref="GroundPartPlace.Number"/>, from 1.</param>
+    /// <param name="number">As <see cref="GroundPartPlace.Number"/>, from 1. Of tracks, which come in sets, that of the set (<see cref="GroundPlacedPartView.Set"/>).</param>
     public static string OwnKey(string property, int number) => $"{property}.{number}";
     /// <summary>The number in an <see cref="OwnKey"/>; 0 for the value of all.</summary>
     public static int NumberIn(string key) => key.IndexOf('.') is >= 0 and var dot && int.TryParse(key.AsSpan(dot + 1), out int number) ? number : 0;

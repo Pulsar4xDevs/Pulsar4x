@@ -15,7 +15,8 @@ namespace Pulsar4X.GroundCombat;
 /// front to back; with it in front, engine, driver, fighting compartment and cargo. Each is as short as its parts allow.</item>
 /// <item>In a turret the gun stands on the deck in the middle, with the machine gun and the crew of the mount beside it, sunk a little into the
 /// hull, and the sight on top of it. The ammunition lies under them on the floor, or behind them when they stand. A driver as high as the gun is beside its barrel. In a casemate the gun is in the front of the hull with the crew at its sides.</item>
-/// <item>Tracks and wheels stand in pairs along the sides, axles lie under the floor. With both, the axles are in front and the tracks behind them, as on a half-track.</item>
+/// <item>Tracks and wheels stand in pairs along the sides, axles lie under the floor. With both, the axles are in front and the tracks behind them, as on a half-track.
+/// Several sets of tracks that are in line stay beside the hull. Those that are side by side, or moved in under it, all go under its floor, the first outermost and each further one inside the one before.</item>
 /// <item>An aircraft has its guns in the nose, then crew, ammunition and equipment, cargo and engine. Wings go under it with racks and stores
 /// under them, rotors and beating wings on top with the stores under the belly, thrusters under both sides with the stores inside, and pods with fans beside it.</item>
 /// <item>A vessel or a hovercraft has its gun on the deck in front with the ammunition under it, then the deckhouse with the crew, cargo, engine, and the drive at the stern.</item>
@@ -28,6 +29,10 @@ internal sealed class GroundHullLayout
     const double Gap = 0.04;
     /// <summary>The least room across and up inside a ground vehicle, and inside an aircraft.</summary>
     const double WidthM = 1.6, HeightM = 1.0, FuselageM = 0.9;
+    /// <summary>The least room between two tracks side by side, and between the left and the right track of a set.</summary>
+    const double BetweenTracksM = 0.06, BetweenSidesM = 0.3;
+    /// <summary>How high the picture of a track is at least, against its road wheels: under the hull it has room for that.</summary>
+    public const double TrackOverWheel = 1.27;
     /// <summary>The least length of the room under the gun of a vessel, and how much longer than its crew a deckhouse is, with room to walk round it.</summary>
     const double DeckRoomM = 1.9, RoundTheHouseM = 1.1;
     /// <summary>A gun on a deck that is at least so wide has a turret with two of the crew in it.</summary>
@@ -59,6 +64,15 @@ internal sealed class GroundHullLayout
 
     /// <summary>A long part beside the hull, such as a track, against an axle under it.</summary>
     public static bool IsAxle(GroundComponentBlueprint part) => part.Kind == GroundComponentKind.RunningGear && part.SizeM[1] > part.SizeM[0];
+
+    public static bool IsTrack(GroundComponentBlueprint part) => part.Kind == GroundComponentKind.RunningGear && part.Wheels > 1;
+
+    /// <summary>The tracks of a vehicle by their sets, each a left and a right one.</summary>
+    static List<List<int>> TrackSets(IReadOnlyList<GroundComponentBlueprint> parts)
+    {
+        var numbers = GroundCustomHull.Numbers(parts);
+        return Enumerable.Range(0, parts.Count).Where(i => IsTrack(parts[i])).GroupBy(i => (parts[i].UniqueID, (numbers[i] + 1) / 2)).Select(g => g.ToList()).ToList();
+    }
 
     /// <summary>Equipment that stands with the crew, and not with the cargo.</summary>
     public static bool IsSmall(GroundComponentBlueprint part) => part.Kind is not (GroundComponentKind.Cargo or GroundComponentKind.RunningGear) && !IsOfEngineRoom(part)
@@ -109,22 +123,27 @@ internal sealed class GroundHullLayout
     public static List<Vec3d> Arrange(IReadOnlyList<GroundComponentBlueprint> parts, GroundCustomHullSpec spec, HashSet<int>? turret, IReadOnlyList<Vec3d?> put)
     {
         var layout = new GroundHullLayout(parts, spec, turret);
+        var tracks = new HashSet<int>();
         if (parts.Any(p => p.Lift != GroundLiftKind.None))
             layout.Aircraft();
         else if (GroundFloating.HasDeck(parts))
             layout.Vessel();
         else
+        {
             layout.Vehicle();
+            tracks = layout.Tracks(put);
+        }
         // A sight goes with a gun that the player moved.
         if (Enumerable.Range(0, parts.Count).Where(i => parts[i].Kind == GroundComponentKind.Gun).OrderBy(i => parts[i].Secondary).Select(i => (int?)i).FirstOrDefault() is { } gun && put[gun] is { } moved)
             foreach (int i in layout.Those(GroundGunMounts.IsSight))
                 layout._at[i] += moved - layout._at[gun];
-        var at = layout._at.Select((p, i) => put[i] ?? new Vec3d(Math.Round(p.X, 3), Math.Round(p.Y, 3), Math.Round(p.Z, 3))).ToList();
+        bool IsPut(int i) => put[i] != null || tracks.Contains(i);
+        var at = layout._at.Select((p, i) => put[i] is { } own && !tracks.Contains(i) ? own : new Vec3d(Math.Round(p.X, 3), Math.Round(p.Y, 3), Math.Round(p.Z, 3))).ToList();
         // The player's first: the others make room for them, in their order.
-        var settled = Enumerable.Range(0, parts.Count).Where(i => put[i] != null).Select(i => Box.At(at[i], parts[i])).ToList();
+        var settled = Enumerable.Range(0, parts.Count).Where(IsPut).Select(i => Box.At(at[i], parts[i])).ToList();
         for (int i = 0; i < parts.Count; i++)
         {
-            if (put[i] != null)
+            if (IsPut(i))
                 continue;
             at[i] = NearestFree(at[i], parts[i], settled);
             settled.Add(Box.At(at[i], parts[i]));
@@ -201,7 +220,8 @@ internal sealed class GroundHullLayout
     {
         var gear = Those(p => p.Kind == GroundComponentKind.RunningGear);
         var axles = gear.Where(i => IsAxle(_parts[i])).ToList();
-        var sides = gear.Except(axles).ToList();
+        // Further sets of tracks find their places by the first one (Tracks).
+        var sides = gear.Except(axles).Except(TrackSets(_parts).Skip(1).SelectMany(s => s)).ToList();
         var guns = Those(p => p.Kind == GroundComponentKind.Gun).OrderBy(i => _parts[i].Secondary).ToList();
         var crew = Those(p => p.Kind == GroundComponentKind.Crew);
         var engines = Those(IsOfEngineRoom);
@@ -281,6 +301,55 @@ internal sealed class GroundHullLayout
         double ahead = sides.Max(i => _at[i].X + Long(i) / 2), reach = ahead - sides.Min(i => _at[i].X - Long(i) / 2), back = Math.Min(rear, reach - length / 2) - ahead;
         foreach (int i in sides)
             _at[i] += new Vec3d(back, 0, 0);
+    }
+
+    /// <summary>
+    /// Puts the tracks of a vehicle that has several sets, or one that the player moved: both sides alike, and all on the same ground. In line with one another they stand beside the
+    /// hull. When two are side by side, or one is nearer to the middle than the side of the hull, all are under the floor. Which tracks it put; none for a single set that stays where it is.
+    /// </summary>
+    HashSet<int> Tracks(IReadOnlyList<Vec3d?> put)
+    {
+        var sets = TrackSets(_parts);
+        if (sets.Count == 0 || sets.Count == 1 && sets[0].All(i => put[i] == null))
+            return new();
+        // A hull whose parts stay where they are gets no wider by what is added to it.
+        double half = (_spec.KeepPlaces ? WidthM : _width) / 2, middle = _at[sets[0][0]].X, front = middle + Long(sets[0][0]) / 2;
+        bool axles = _parts.Any(IsAxle);
+        var placed = sets.Select(s =>
+        {
+            double least = (Wide(s[0]) + BetweenSidesM) / 2;
+            if (s.Where(i => put[i] != null).Select(i => put[i]).FirstOrDefault() is { } own)
+                return (Put: true, own.X, Y: Math.Max(least, Math.Abs(own.Y)));
+            return (Put: false, X: axles ? Math.Min(middle, front - Long(s[0]) / 2) : middle, Y: half + Gap + Wide(s[0]) / 2);
+        }).ToList();
+        double Inner(int n) => placed[n].Y - Wide(sets[n][0]) / 2;
+        double Outer(int n) => placed[n].Y + Wide(sets[n][0]) / 2;
+        bool Abreast(int a, int b) => Math.Abs(placed[a].X - placed[b].X) < (Long(sets[a][0]) + Long(sets[b][0])) / 2 - GroundCustomHull.SlackM;
+        var all = Enumerable.Range(0, sets.Count).ToList();
+        bool under = all.Any(n => Inner(n) < half - GroundCustomHull.SlackM || all.Any(o => o != n && Abreast(n, o)));
+        if (under)
+        {
+            // From the side of the hull inwards, or from further out when they do not all fit.
+            double side = Math.Max(half, sets.Sum(s => Wide(s[0]) + BetweenTracksM) + BetweenSidesM / 2);
+            var settled = all.Where(n => placed[n].Put).ToList();
+            foreach (int n in all.Where(n => !placed[n].Put))
+            {
+                double wide = Wide(sets[n][0]);
+                var beside = settled.Where(o => Abreast(n, o)).ToList();
+                double y = side - wide / 2;
+                while (beside.Where(o => y - wide / 2 - BetweenTracksM < Outer(o) - 1e-6 && y + wide / 2 + BetweenTracksM > Inner(o) + 1e-6).Select(o => (int?)o).FirstOrDefault() is { } meets)
+                    y = Inner(meets) - BetweenTracksM - wide / 2;
+                if (y < (wide + BetweenSidesM) / 2 - 1e-6)
+                    y = beside.Max(Outer) + BetweenTracksM + wide / 2;
+                placed[n] = placed[n] with { Y = y };
+                settled.Add(n);
+            }
+        }
+        double ground = under ? UnderFloor - sets.Max(s => Math.Max(High(s[0]), TrackOverWheel * _parts[s[0]].WheelM)) : 0;
+        foreach (int n in all)
+            for (int k = 0; k < sets[n].Count; k++)
+                _at[sets[n][k]] = new Vec3d(placed[n].X, (k == 0 ? 1 : -1) * placed[n].Y, ground + High(sets[n][k]) / 2);
+        return sets.SelectMany(s => s).ToHashSet();
     }
 
     /// <summary>Whether the main gun of a vessel has a turret with two of the crew in it.</summary>

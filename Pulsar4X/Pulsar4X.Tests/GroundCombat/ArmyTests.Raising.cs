@@ -116,9 +116,8 @@ public partial class ArmyTests
 
     static readonly string[] _heavyTank =
     {
-        // Picked in no good order: the designer finds room for them all. Six road wheels a side.
-        "tank-track", "tank-track", "tank-track", "tank-track",
-        "shell-rack-105mm-he", "tank-track", "crewman", "crewman", "tank-engine", "large-fuel-tank", "crewman", "shell-rack-105mm-sabot", "tank-gun-105mm", "tank-track", "crewman",
+        // Picked in no good order: the designer finds room for them all.
+        "shell-rack-105mm-he", "crewman", "crewman", "tank-engine", "large-fuel-tank", "crewman", "shell-rack-105mm-sabot", "tank-gun-105mm", "tank-track", "crewman",
     };
 
     [Test]

@@ -58,7 +58,6 @@ internal static class GroundFittings
         if (design.Fittings is not { } fittings)
             return design.Components.Where(data.GroundComponents.ContainsKey).Select(c => AsBefore(data.GroundComponents[c], design));
         var parts = new List<GroundComponentBlueprint>();
-        var paired = new HashSet<string>();
         var numbers = new Dictionary<string, int>();
         foreach (string id in design.Components)
         {
@@ -70,13 +69,8 @@ internal static class GroundFittings
                 parts.Add(part);
                 continue;
             }
-            var values = fittings.GetValueOrDefault(id);
-            if (template.Pair == null)
-                parts.Add(Fitted(part, template, 1, ValuesOf(template, values, numbers[id] = numbers.GetValueOrDefault(id) + 1)));
-            else if (template.Pair.Each)
-                parts.AddRange(Enumerable.Repeat(Fitted(part, template, 1, values), 2));
-            else if (paired.Add(id))
-                parts.AddRange(Enumerable.Repeat(Fitted(part, template, Within(template.Pair, design.Components.Count(c => c == id)), values), 2));
+            var fitted = Fitted(part, template, ValuesOf(template, fittings.GetValueOrDefault(id), numbers[id] = numbers.GetValueOrDefault(id) + 1));
+            parts.AddRange(Enumerable.Repeat(fitted, template.Pair == null ? 1 : 2));
         }
         return parts;
     }
@@ -101,22 +95,19 @@ internal static class GroundFittings
         }
     }
 
-    static int Within(GroundKitPairBlueprint pair, int count) => Math.Clamp(count, pair.Least, pair.Most);
-
-    static GroundComponentBlueprint Fitted(GroundComponentBlueprint part, GroundKitTemplateBlueprint template, int count, IReadOnlyDictionary<string, double>? values)
+    static GroundComponentBlueprint Fitted(GroundComponentBlueprint part, GroundKitTemplateBlueprint template, IReadOnlyDictionary<string, double>? values)
     {
         // As it comes.
-        if (template.Pair is null or { Each: true } && template.Properties.All(p => AsItComes(part, p, values)))
+        if (template.Properties.All(p => AsItComes(part, p, values)))
             return part;
-        string key = string.Join(';', template.Properties.Select(p => ValueOf(part, p, values).ToString("R", CultureInfo.InvariantCulture))
-            .Prepend(count.ToString(CultureInfo.InvariantCulture)).Prepend(template.UniqueID));
+        string key = string.Join(';', template.Properties.Select(p => ValueOf(part, p, values).ToString("R", CultureInfo.InvariantCulture)).Prepend(template.UniqueID));
         var made = _made.GetOrCreateValue(part);
         lock (made)
         {
             if (made.TryGetValue(key, out var known))
                 return known;
             var fitted = part.Copy();
-            using (var figures = FormulasOf(part, template, count, values).Filled(template.Component).CreateReader())
+            using (var figures = FormulasOf(part, template, 1, values).Filled(template.Component).CreateReader())
                 _overlay.Populate(figures, fitted);
             if (part.Kind == GroundComponentKind.Engine)
                 InProportion(part, template, fitted, values);
@@ -187,17 +178,17 @@ internal static class GroundFittings
         if (part.Kind == GroundComponentKind.Engine)
         {
             var power = FormulasOf(part, template, 1, values);
-            return ("", template.Stats.Take(1).Select(s => new GroundStatView("Fitting", s.Name, power.Text(s.Text))).Concat(GroundKitDesigner.Facts(Fitted(part, template, 1, values), data).Skip(1)).ToList());
+            return ("", template.Stats.Take(1).Select(s => new GroundStatView("Fitting", s.Name, power.Text(s.Text))).Concat(GroundKitDesigner.Facts(Fitted(part, template, values), data).Skip(1)).ToList());
         }
-        // Those that are alike together: "1 reclining: ...", "3 sitting: ...". Those that are set by numbers go by which they are: "No. 1, 3: ...".
+        // Those that are alike together: "1 reclining: ...", "3 sitting: ...". Those that are set by numbers go by which they are: "No. 1, 3: ...", and tracks "Set 1, 3: ...".
         var each = template.Properties.Where(p => p.Each).ToList();
         bool inWords = each.All(p => p.Options.Count > 0);
         var kinds = ValuesOfEach(template, values, count).Select((v, i) => (Values: v, Number: i + 1))
             .GroupBy(v => string.Join(", ", each.Select(p => ValueOf(part, p, v.Values) is var set && inWords ? p.Options[(int)set].ToLowerInvariant() : set.ToString("R", CultureInfo.InvariantCulture))))
-            .Select(g => (Named: inWords ? $"{g.Count()} {g.Key}" : "No. " + string.Join(", ", g.Select(v => v.Number)), Formulas: FormulasOf(part, template, count, g.First().Values))).ToList();
+            .Select(g => (Named: inWords ? $"{g.Count()} {g.Key}" : (template.Pair == null ? "No. " : "Set ") + string.Join(", ", g.Select(v => v.Number)), Formulas: FormulasOf(part, template, count, g.First().Values))).ToList();
         if (kinds.Count > 1)
             return ("", template.Stats.Select(s => new GroundStatView("Fitting", s.Name, string.Join("\n", kinds.Where(k => k.Formulas.Holds(s.When)).Select(k => $"{k.Named}: {k.Formulas.Text(s.Text)}")))).Where(s => s.Value != "").ToList());
-        var formulas = template.Pair is { } pair ? FormulasOf(part, template, Within(pair, count), values) : kinds[0].Formulas;
+        var formulas = kinds[0].Formulas;
         return (template.Pair == null ? "" : formulas.Text(template.Pair.Text),
             template.Stats.Where(s => formulas.Holds(s.When)).Select(s => new GroundStatView("Fitting", s.Name, formulas.Text(s.Text))).ToList());
     }
@@ -224,8 +215,7 @@ internal static class GroundFittings
 
     /// <summary>
     /// The list of components of a design from before there were pairs (<see cref="GroundDesignBlueprint.Fittings"/> null) as it is written now, for the game data of a mod and for
-    /// the designer: two tracks are the <see cref="GroundKitPairBlueprint.OldPair"/> of a pair, and two more add <see cref="GroundKitPairBlueprint.Further"/>;
-    /// two wheels are one pair. An odd one gets its other side.
+    /// the designer: two tracks are one set, and two wheels one pair. An odd one gets its other side.
     /// </summary>
     public static List<string> Renewed(IReadOnlyList<string> components, ModDataStore data)
     {
@@ -236,31 +226,32 @@ internal static class GroundFittings
             if (!data.GroundComponents.TryGetValue(id, out var part) || TemplateOf(part, data)?.Pair is not { } pair)
                 renewed.Add(id);
             else if (paired.Add(id))
-                renewed.AddRange(Enumerable.Repeat(id, Math.Min(pair.Most, pair.OldPair + ((components.Count(c => c == id) + 1) / 2 - 1) * pair.Further)));
+                renewed.AddRange(Enumerable.Repeat(id, Math.Min(pair.Most, (components.Count(c => c == id) + 1) / 2)));
         }
         return renewed;
     }
 
-    /// <summary>
-    /// What <see cref="GroundKitPairBlueprint.OldPair"/> of a track was while the least that a track could be was 5 road wheels, which was one component. Now there is one for
-    /// each road wheel. The difference is what a design from then is short of, whatever its length.
-    /// </summary>
-    const int OldPairBefore = 2;
+    /// <summary>The setting of a track for the road wheels on a side.</summary>
+    const string RoadWheels = "Wheels";
 
-    /// <summary>The list of components of a design that counts its tracks as they were counted when their <see cref="GroundKitPairBlueprint.OldPair"/> was another, with as many road wheels as it had.</summary>
-    /// <param name="before">By fitting; one that is not here is as it was.</param>
-    public static List<string> Recounted(IReadOnlyCollection<string> components, IReadOnlyDictionary<string, int> before, ModDataStore data)
+    /// <summary>A track is set in sets, each with its road wheels. Before that, there was one of it in the list of a design for each road wheel, and all were one set.</summary>
+    internal static bool IsInSets(GroundKitTemplateBlueprint template) => template.Pair != null && template.Properties.Any(p => p.Id == RoadWheels);
+
+    /// <summary>The components and fittings of a design from when its tracks were counted by their road wheels: one set, with as many of them.</summary>
+    /// <param name="more">How many road wheels there were that were not in the list.</param>
+    public static (List<string> Components, Dictionary<string, Dictionary<string, double>> Fittings) InSets(IReadOnlyCollection<string> components, IReadOnlyDictionary<string, Dictionary<string, double>> fittings, int more, ModDataStore data)
     {
-        var recounted = components.ToList();
+        var (sets, set) = (components.ToList(), fittings.ToDictionary(f => f.Key, f => f.Value));
         foreach (string id in components.Distinct())
-            if (data.GroundComponents.TryGetValue(id, out var part) && TemplateOf(part, data) is { Pair: { Each: false } pair } template && before.TryGetValue(template.UniqueID, out int old) && old < pair.OldPair)
-                recounted.InsertRange(recounted.IndexOf(id), Enumerable.Repeat(id, pair.OldPair - old));
-        return recounted;
+        {
+            if (!data.GroundComponents.TryGetValue(id, out var part) || TemplateOf(part, data) is not { } template || !IsInSets(template))
+                continue;
+            int at = sets.IndexOf(id);
+            set[id] = new(fittings.GetValueOrDefault(id) ?? new()) { [RoadWheels] = sets.RemoveAll(c => c == id) + more };
+            sets.Insert(at, id);
+        }
+        return (sets, Within(set.ToDictionary(f => f.Key, f => (IReadOnlyDictionary<string, double>)f.Value), sets, data));
     }
-
-    /// <summary>The same for a design from a faction profile, which does not have the game data that it was made with.</summary>
-    public static List<string> Recounted(IReadOnlyCollection<string> components, ModDataStore data)
-        => Recounted(components, data.GroundKitTemplates.Values.Where(t => t.Pair is { Each: false }).ToDictionary(t => t.UniqueID, _ => OldPairBefore), data);
 
     /// <summary>For when the components of the game data have been changed in place.</summary>
     public static void Forget() => _made.Clear();

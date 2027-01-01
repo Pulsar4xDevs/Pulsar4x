@@ -300,12 +300,12 @@ public static class GroundKitDesigner
     internal static GroundKitTemplateView ViewOf(GroundKitTemplateBlueprint t, Game game, int factionId) => new(t.UniqueID, t.Name, t.Kind, t.Description,
         t.Properties.Select(p => new GroundKitPropertyView(p.Id, p.Name, p.Description, p.Unit, p.Min, p.Max, p.Step, p.Default, p.Log, p.Toggle, p.Options)
             { Each = p.Each, Locks = GroundTech.LocksOf(p, game, factionId).Select(l => new GroundKitLockView(l.Gate.Over, l.Gate.Option, l.Lack.Reason) { InSight = l.Lack.InSight }).ToList() }).ToList(),
-        t.Presets.Select(p => new GroundKitPresetView(p.Name, p.Values)).ToList()) { Most = t.Pair?.Most ?? t.Most, Least = t.Pair?.Least ?? 1, Standard = t.Pair is { Each: false } ? t.Pair.OldPair : 1, PairOnly = t.Pair is { Each: false }, CountName = t.CountName, CountText = t.CountText, Locked = GroundTech.LackOf(t, game, factionId)?.Reason ?? "", OutOfSight = GroundTech.LackOf(t, game, factionId) is { InSight: false } };
+        t.Presets.Select(p => new GroundKitPresetView(p.Name, p.Values)).ToList()) { Most = t.Pair?.Most ?? t.Most, InSets = GroundFittings.IsInSets(t), CountName = t.CountName, CountText = t.CountText, Locked = GroundTech.LackOf(t, game, factionId)?.Reason ?? "", OutOfSight = GroundTech.LackOf(t, game, factionId) is { InSight: false } };
 
     /// <summary>
     /// A save gets the templates that its mods have now and it does not, and its stock weapons and engines the template and values that they have now, so that
     /// they open in the designer. Those it has stay as they are, and so do all figures of its stock kit. Only a fitting that can do more now is the new one: a rotor that has a number
-    /// of blades, a crew of which each has a posture, fuel tanks of which each has a size, and a track that can be shorter, whose road wheels are counted anew in the designs that have it, so that each keeps its length.
+    /// of blades, a crew of which each has a posture, fuel tanks of which each has a size, and tracks that come in sets. A design that has one of these for each road wheel gets one set with as many, so that it keeps its length.
     /// The stock crew and benches get the room that people take now, and the designs that it has keep them as they were.
     /// The engines of its ground vehicles had their fuel tanks and power supplies in them once: those become parts of their own (<see cref="GroundTankSplit"/>).
     /// Fuel tanks were set by the kilogram for a time, and are by their size now (<see cref="GroundTankShape"/>).
@@ -326,7 +326,7 @@ public static class GroundKitDesigner
         if (data.GroundCombatRules.GetValueOrDefault(CoreIds.GroundCombatRules)?.Clash is { FireReveal: null } unseen)
             unseen.FireReveal = current.Data.GroundCombatRules.GetValueOrDefault(CoreIds.GroundCombatRules)?.Clash?.FireReveal;
         GroundRations.AfterLoad(game, current.Data.GroundCombatRules.GetValueOrDefault(CoreIds.GroundCombatRules)?.Battle);
-        var before = new Dictionary<string, int>();
+        bool inSets = true;
         foreach (var (id, template) in current.Data.GroundKitTemplates)
         {
             foreach (var property in template.Properties.Where(p => p.When != ""))
@@ -337,14 +337,14 @@ public static class GroundKitDesigner
                 data.GroundKitTemplates[id] = template;
             if (data.GroundKitTemplates.TryAdd(id, template) || template.Kind != GroundKitTemplateBlueprint.FittingKind || data.GroundKitTemplates[id] is not { Kind: GroundKitTemplateBlueprint.FittingKind } had)
                 continue;
-            if (template.Pair is { Each: false } pair && had.Pair is { Each: false } old && old.OldPair < pair.OldPair)
-                before[id] = old.OldPair;
-            else if (template.Properties.All(p => had.Properties.Any(h => h.Id == p.Id && h.Each == p.Each)) && template.CountName == had.CountName)
+            if (template.Properties.All(p => had.Properties.Any(h => h.Id == p.Id && h.Each == p.Each)) && template.CountName == had.CountName)
                 continue;
+            inSets &= !GroundFittings.IsInSets(template) || GroundFittings.IsInSets(had);
             data.GroundKitTemplates[id] = template;
         }
-        foreach (var design in data.GroundDesigns.Values.Where(d => d.Fittings != null))
-            design.Components = GroundFittings.Recounted(design.Components, before, data);
+        if (!inSets)
+            foreach (var design in data.GroundDesigns.Values.Where(d => d.Fittings != null))
+                (design.Components, design.Fittings) = GroundFittings.InSets(design.Components, design.Fittings!, 0, data);
         foreach (var (id, now) in current.Data.GroundComponents)
         {
             if (now.OwnerFactionId == null && (GroundGunMounts.IsSight(now) || now.RationsKg > 0))

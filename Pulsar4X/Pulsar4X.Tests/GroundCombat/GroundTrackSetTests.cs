@@ -1,0 +1,195 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using Pulsar4X.Api;
+using Pulsar4X.Blueprints;
+using Pulsar4X.Damage.Abstractions;
+using Pulsar4X.GroundCombat;
+using Pulsar4X.Modding;
+
+namespace Pulsar4X.Tests.GroundCombat;
+
+/// <summary>Vehicles with several sets of tracks: where each set stands, its own settings, what it weighs and carries, and what the loss of one does.</summary>
+[TestFixture]
+public class GroundTrackSetTests
+{
+    const string Track = "tank-track";
+    readonly ModDataStore _data = new();
+
+    [OneTimeSetUp]
+    public void Basemod() => new ModLoader().LoadModManifest("Data/basemod/modInfo.json", _data);
+
+    /// <summary>The stock tank with so many sets of tracks.</summary>
+    /// <param name="set">Settings of its tracks: "WidthPercent" for all sets, "WidthPercent.2" for the second.</param>
+    /// <param name="at">Where the player put the left track of a set.</param>
+    GroundDesignBlueprint Tank(int sets, Dictionary<string, double>? set = null, params (int Set, double XM, double YM)[] at)
+    {
+        var stock = _data.GroundDesigns["tank"];
+        return GroundDesigner.Draft(new GroundDesignSpec("Test", "", stock.Components.Where(c => c != Track).Concat(Enumerable.Repeat(Track, sets)).ToList(), 1)
+        {
+            CustomHull = stock.CustomHull!.Asked! with { Places = at.Select(a => new GroundPartPlace(Track, 2 * a.Set - 1, a.XM, a.YM, 0)).ToList() },
+            Fittings = new Dictionary<string, IReadOnlyDictionary<string, double>> { [Track] = set ?? new() },
+            AmmoPickedFor = stock.Components.Where(c => _data.GroundComponents[c].Kind == GroundComponentKind.Gun).ToList(),
+        }, _data, "test", 1);
+    }
+
+    List<GroundPlacedPartView> Tracks(GroundDesignBlueprint design)
+        => GroundCustomHull.ViewOf(design.CustomHull!, design.CustomHull!.Spec, design.PartsIn(_data)).Parts.Where(p => p.Place.Component == Track).ToList();
+
+    double KPa(GroundDesignBlueprint design) => GroundGoing.PressureKPa(design.PartsIn(_data).ToList());
+    double Kg(GroundDesignBlueprint design) => design.PartsIn(_data).Sum(p => p.MassKg);
+    static double Foot(GroundPlacedPartView track) => track.Place.ZM - track.SizeM[2] / 2;
+
+    /// <summary>Left and right alike, all on the same ground and clear of one another.</summary>
+    void IsSound(GroundDesignBlueprint design, int sets, string what)
+    {
+        Assert.That(GroundDesigner.Problem(design, 1, _data), Is.Null, what);
+        var tracks = Tracks(design);
+        Assert.That(tracks.Select(t => t.Set), Is.EqualTo(Enumerable.Range(1, sets).SelectMany(s => new[] { s, s })), what);
+        Assert.That(tracks.Any(t => t.Overlaps), Is.False, what);
+        foreach (var set in tracks.GroupBy(t => t.Set).Select(s => s.ToList()))
+        {
+            Assert.That((set[0].Place.XM, set[0].Place.YM, set[0].Place.ZM), Is.EqualTo((set[1].Place.XM, -set[1].Place.YM, set[1].Place.ZM)), what);
+            Assert.That(set[0].Place.YM, Is.Positive, what);
+            Assert.That(set[0].SizeM, Is.EqualTo(set[1].SizeM), what);
+        }
+        Assert.That(tracks.Max(Foot) - tracks.Min(Foot), Is.LessThan(0.003), what);
+    }
+
+    [Test]
+    public void TheStockTank_HasOneSet_BesideItsHull_AtTheUsualPressure()
+    {
+        var tank = Tank(1);
+        IsSound(tank, 1, "stock");
+        Assert.That(Foot(Tracks(tank)[0]), Is.Zero.Within(0.003), "on the floor of the hull");
+        Assert.That(KPa(tank), Is.EqualTo(KPa(_data.GroundDesigns["tank"])).Within(1e-6));
+        Assert.That(KPa(tank), Is.EqualTo(120.6).Within(1).Percent, "the usual one of tracks in groundCombat.json");
+    }
+
+    /// <summary>As on the Object 279: four tracks side by side under the hull.</summary>
+    [TestCase(2), TestCase(3), TestCase(4)]
+    public void FurtherSets_StandInsideTheFirst_UnderTheHull(int sets)
+    {
+        var (one, more) = (Tank(1), Tank(sets));
+        IsSound(more, sets, $"{sets} sets");
+        var left = Tracks(more).Where(t => t.Place.YM > 0).ToList();
+        Assert.That(left.Select(t => t.Place.YM), Is.Ordered.Descending);
+        Assert.That(left.All(t => t.Place.ZM + t.SizeM[2] / 2 < 0), Is.True, "under the floor");
+        Assert.That(more.CustomHull!.Hull.Hull!.Blocks.Where(b => b.Name.StartsWith("track frame")).Select(b => b.Open), Is.EqualTo(new[] { true }), "one frame round them, that is not drawn");
+        Assert.That(GroundSceneBuilder.Build(more, _data).Roles.Keys.Count(k => k.StartsWith(Track)), Is.EqualTo(2 * sets));
+
+        double track = _data.GroundComponents[Track].MassKg;
+        Assert.That(more.GearIn(_data).Where(p => p.UniqueID == Track).Sum(p => p.MassKg), Is.EqualTo(2 * sets * track).Within(1e-6));
+        Assert.That(Kg(more), Is.GreaterThan(Kg(one) + (2 * sets - 2) * track));
+        Assert.That(ArmyRaising.CostOf(more, _data).KitKg, Is.GreaterThan(ArmyRaising.CostOf(one, _data).KitKg));
+        Assert.That(KPa(more), Is.LessThan(KPa(one)));
+        // The same ground under each track.
+        Assert.That(KPa(more) / KPa(one), Is.EqualTo(Kg(more) / Kg(one) / sets).Within(1e-6));
+    }
+
+    [Test]
+    public void SetsInLine_StandBesideTheHull()
+    {
+        var at = Tracks(Tank(1))[0];
+        double half = at.SizeM[0] / 2 + 0.1;
+        var tank = Tank(2, null, (1, half, at.Place.YM), (2, -half, at.Place.YM));
+        IsSound(tank, 2, "in line");
+        Assert.That(Tracks(tank).Select(t => t.Place.XM), Is.EqualTo(new[] { half, half, -half, -half }).Within(0.001));
+        Assert.That(Foot(Tracks(tank)[0]), Is.Zero.Within(0.003));
+        Assert.That(tank.CustomHull!.Hull.Hull!.Blocks.Any(b => b.Name.StartsWith("track frame")), Is.False);
+    }
+
+    [Test]
+    public void ASetThatIsMoved_TakesItsOtherSideAlong_AndNeverMeetsItself()
+    {
+        var at = Tracks(Tank(1))[0].Place;
+        var back = Tank(1, null, (1, at.XM - 0.5, at.YM + 0.2));
+        IsSound(back, 1, "back and out");
+        Assert.That(Tracks(back)[0].Place.XM, Is.EqualTo(at.XM - 0.5).Within(0.001));
+        Assert.That(Tracks(back)[0].Place.YM, Is.EqualTo(at.YM + 0.2).Within(0.001));
+        Assert.That(Foot(Tracks(back)[0]), Is.Zero.Within(0.003), "still beside the hull");
+
+        var inwards = Tank(1, null, (1, at.XM, 0));
+        IsSound(inwards, 1, "to the middle");
+        Assert.That(Tracks(inwards)[0].Place.YM - Tracks(inwards)[0].SizeM[1] / 2, Is.EqualTo(0.15).Within(0.002), "a gap between the sides");
+        Assert.That(Foot(Tracks(inwards)[0]), Is.LessThan(-0.5), "under the hull");
+    }
+
+    /// <summary>Two sets that the player puts into one another are said to be, by their sets.</summary>
+    [Test]
+    public void SetsInOnePlace_AreFlagged()
+    {
+        var tank = Tank(2, null, (1, 0, 1), (2, 0.3, 1.1));
+        Assert.That(GroundDesigner.Problem(tank, 1, _data), Does.Contain("set 1").And.Contain("set 2").And.Contain("in the same place"));
+    }
+
+    [Test]
+    public void ASettingOfOneSet_IsOfThatSetOnly()
+    {
+        var usual = Tracks(Tank(2));
+        var tank = Tank(2, new() { ["Wheels.2"] = 4, ["WidthPercent.2"] = 150, ["HeightPercent.1"] = 120 });
+        IsSound(tank, 2, "own settings");
+        var gear = tank.GearIn(_data).Where(p => p.UniqueID == Track).ToList();
+        Assert.That(gear.Select(g => g.Wheels), Is.EqualTo(new[] { 6, 6, 4, 4 }));
+        var sizes = Tracks(tank).Select(t => t.SizeM).ToList();
+        Assert.That(sizes[0].Take(2), Is.EqualTo(usual[0].SizeM.Take(2)));
+        Assert.That(sizes[2][1], Is.EqualTo(1.5 * usual[2].SizeM[1]).Within(0.002));
+        Assert.That(sizes[2][0], Is.LessThan(usual[2].SizeM[0]));
+        Assert.That(sizes[0][2], Is.EqualTo(1.2 * usual[0].SizeM[2]).Within(0.002));
+        Assert.That(sizes[2][2], Is.EqualTo(usual[2].SizeM[2]));
+        var facts = GroundFittings.Told(_data.GroundComponents[Track], 2, tank.Fittings![Track].ToDictionary(v => v.Key, v => v.Value), _data).Facts;
+        Assert.That(facts.Select(f => f.Value), Has.Some.Contains("Set 1: ").And.Some.Contains("Set 2: "));
+    }
+
+    [Test]
+    public void AtMostFourSets_OfAKind()
+        => Assert.That(GroundDesigner.Problem(Tank(5), 1, _data), Is.Not.Null.And.Not.Empty);
+
+    /// <summary>More ground under it for its length, but not as much as with more road wheels; and it weighs more.</summary>
+    [Test]
+    public void ALongerTrack_SpreadsTheWeight_LessThanOneWithMoreWheels()
+    {
+        var (usual, longer) = (Tank(1), Tank(1, new() { ["LengthPercent"] = 150 }));
+        IsSound(longer, 1, "longer");
+        double size = Tracks(usual)[0].SizeM[0];
+        Assert.That(Tracks(longer)[0].SizeM[0], Is.EqualTo(1.5 * size).Within(0.01));
+        var wheels = Enumerable.Range(7, 6).Select(n => Tank(1, new() { ["Wheels"] = n })).First(t => Tracks(t)[0].SizeM[0] >= 1.5 * size - 0.01);
+        Assert.That(new[] { KPa(wheels), KPa(longer), KPa(usual) }, Is.Ordered.Ascending.And.Unique);
+        Assert.That(Kg(longer), Is.GreaterThan(Kg(usual)));
+    }
+
+    /// <summary>Under the hull a higher track lifts it. Rollers weigh a little, and which end drives is for its looks.</summary>
+    [Test]
+    public void TheHeightTheRollersAndTheSprocket_DoWhatTheySay()
+    {
+        Assert.That(Foot(Tracks(Tank(2, new() { ["HeightPercent"] = 150 }))[0]), Is.LessThan(Foot(Tracks(Tank(2))[0]) - 0.1));
+        Assert.That(Kg(Tank(1, new() { ["Rollers"] = 6 })), Is.GreaterThan(Kg(Tank(1))));
+        var rear = Tank(1, new() { ["Drive"] = 1 });
+        Assert.That(rear.GearIn(_data).First(p => p.UniqueID == Track).RearDrive, Is.True);
+        Assert.That((Kg(rear), KPa(rear)), Is.EqualTo((Kg(Tank(1)), KPa(Tank(1)))));
+    }
+
+    [Test]
+    public void WithSeveralSets_OneTrackLessSlowsIt_AndNoneOnOneSideStopsIt()
+    {
+        var rules = _data.GroundCombatRules[CoreIds.GroundCombatRules];
+        GroundCondition Of(int sets, params int[] lost) => GroundConditions.Classify(GroundSceneBuilder.Build(Tank(sets), _data),
+            lost.Select(n => new ComponentDamage($"{Track}.{n}", 1, 0.5f, false)).ToList(), rules);
+        const GroundCondition limps = GroundCondition.TrackOut, stands = GroundCondition.TrackOut | GroundCondition.MobilityOut;
+
+        Assert.That(Of(1, 1), Is.EqualTo(GroundCondition.MobilityOut), "the only one on that side");
+        Assert.That(Of(2), Is.EqualTo(GroundCondition.NoEffect));
+        Assert.That(Of(2, 1), Is.EqualTo(limps));
+        Assert.That(Of(2, 4), Is.EqualTo(limps));
+        Assert.That(Of(2, 1, 2), Is.EqualTo(limps), "one left on each side");
+        Assert.That(Of(2, 1, 3), Is.EqualTo(stands), "both on the left");
+        Assert.That(Of(3, 1, 3), Is.EqualTo(limps));
+        Assert.That(Of(3, 2, 4, 6), Is.EqualTo(stands));
+
+        Assert.That(GroundConditions.Add(limps, GroundCondition.WeaponOut), Is.EqualTo(limps | GroundCondition.WeaponOut));
+        Assert.That(GroundConditions.Add(limps, limps), Is.EqualTo(stands), "which one it was is not known, so a second hit stops it");
+        Assert.That(stands & ~GroundConditions.Repairable, Is.EqualTo(GroundCondition.NoEffect), "mechanics put both right");
+        Assert.That((int)(stands | GroundCondition.Out | GroundCondition.Catastrophic), Is.LessThan(GroundConditions.Combinations));
+    }
+}

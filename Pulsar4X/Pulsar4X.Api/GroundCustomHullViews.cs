@@ -87,6 +87,8 @@ public sealed record GroundCustomHullSpec
 public sealed record GroundPlacedPartView(string SlotId, string Name, GroundPartPlace Place, IReadOnlyList<double> SizeM, bool Moved, bool Overlaps)
 {
     public bool IsCrew { get; init; }
+    /// <summary>Of a track, which set of its component it is in, from 1; 0 for all else. The left one has an odd <see cref="GroundPartPlace.Number"/>, and the right one, always opposite, the next. What is put somewhere is the left one of them, and how high they are follows from the ground.</summary>
+    public int Set { get; init; }
     /// <summary>Of a crew member, what they do: Driver, Gunner, Loader or Commander. Empty for all else, and for those with no job of their own.</summary>
     public string Job { get; init; } = "";
 }

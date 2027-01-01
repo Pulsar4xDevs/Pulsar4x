@@ -31,21 +31,23 @@ public enum GroundCondition
     Stabilised = 64,
     /// <summary>A vehicle: one of its fuel tanks was holed, and what was in it ran out. When it was the only one the vehicle cannot move either, and so it is when a second one is holed.</summary>
     TankOut = 128,
+    /// <summary>A vehicle with several sets of tracks: one track was shot off, and it goes on, slower, on those it has left. With none left on one side it cannot move either, and so it is when it loses a second one.</summary>
+    TrackOut = 256,
 }
 
 /// <summary>Turns an engine's part damage into conditions. The engine says how hurt each part is; what that means is decided here only.</summary>
 public static class GroundConditions
 {
     /// <summary>What mechanics can put right on a vehicle that is not out.</summary>
-    public const GroundCondition Repairable = GroundCondition.WeaponOut | GroundCondition.MobilityOut | GroundCondition.TankOut;
+    public const GroundCondition Repairable = GroundCondition.WeaponOut | GroundCondition.MobilityOut | GroundCondition.TankOut | GroundCondition.TrackOut;
 
     /// <summary>Dead or destroyed: out, and nobody has saved it.</summary>
     public static bool IsLost(GroundCondition c) => (c & (GroundCondition.Out | GroundCondition.Stabilised)) == GroundCondition.Out;
 
-    /// <summary>How many different sets of flags a hit can have: a row counts its shots by the flags' value, in an array of this length or up to <see cref="WithoutTanks"/> when no tank was hit.</summary>
-    public const int Combinations = 256;
+    /// <summary>How many different sets of flags a hit can have: a row counts its shots by the flags' value, in an array of this length or up to <see cref="WithoutTanks"/> when no tank and no track of several sets was lost.</summary>
+    public const int Combinations = 512;
 
-    /// <summary>The same for hits that hole no tank.</summary>
+    /// <summary>The same for hits that hole no tank and shoot off no track of several sets.</summary>
     public const int WithoutTanks = 32;
 
     /// <param name="woundShare">Of the round (<see cref="GroundRoundBlueprint.WoundShare"/>). It counts for people only.</param>
@@ -55,7 +57,7 @@ public static class GroundConditions
         var lostShare = damage.Where(d => target.Roles.ContainsKey(d.SlotId)).ToDictionary(d => d.SlotId, d => (target.Roles[d.SlotId] == GroundPartRole.Power ? 1 : wounds) * (d.Destroyed ? 1.0 : 1.0 - d.NewHealth));
         if (lostShare.Count == 0)
             return GroundCondition.NoEffect;
-        bool Lost(string slot, GroundPartRole role) => lostShare.TryGetValue(slot, out double share) && share >= rules.LostAtDamage[role == GroundPartRole.Power ? GroundPartRole.Mobility : role];
+        bool Lost(string slot, GroundPartRole role) => lostShare.TryGetValue(slot, out double share) && share >= rules.LostAtDamage[role is GroundPartRole.Power or GroundPartRole.Track ? GroundPartRole.Mobility : role];
         bool AnyLost(GroundPartRole role) => target.Roles.Any(r => r.Value == role && Lost(r.Key, role));
         bool Hurt(string slot) => lostShare.TryGetValue(slot, out double share) && share >= rules.HurtAtDamage;
 
@@ -64,6 +66,9 @@ public static class GroundConditions
             result |= GroundCondition.WeaponOut;
         if (AnyLost(GroundPartRole.Mobility) || AnyLost(GroundPartRole.Power))
             result |= GroundCondition.MobilityOut;
+        if (AnyLost(GroundPartRole.Track))
+            // The left and the right tracks have odd and even numbers in turn.
+            result |= GroundCondition.TrackOut | (target.Roles.Where(r => r.Value == GroundPartRole.Track).GroupBy(r => (r.Key[^1] - '0') % 2).Any(side => side.All(r => Lost(r.Key, GroundPartRole.Track))) ? GroundCondition.MobilityOut : 0);
         if (AnyLost(GroundPartRole.Fuel))
             result |= GroundCondition.TankOut | (target.Roles.Where(r => r.Value == GroundPartRole.Fuel).All(r => Lost(r.Key, GroundPartRole.Fuel)) ? GroundCondition.MobilityOut : 0);
         if (target.IsPerson)
@@ -87,11 +92,11 @@ public static class GroundConditions
         return result;
     }
 
-    /// <summary>A second hit on a member already in <paramref name="before"/>: both sets of flags, hurt twice is out, and with two tanks holed it cannot move.</summary>
+    /// <summary>A second hit on a member already in <paramref name="before"/>: both sets of flags, hurt twice is out, and with two tanks holed or two tracks gone it cannot move.</summary>
     public static GroundCondition Add(GroundCondition before, GroundCondition hit)
     {
         var both = before | hit;
-        if ((before & hit & GroundCondition.TankOut) != 0)
+        if ((before & hit & (GroundCondition.TankOut | GroundCondition.TrackOut)) != 0)
             both |= GroundCondition.MobilityOut;
         return (before & hit & GroundCondition.CrewHurt) != 0 ? both | GroundCondition.Out : both;
     }

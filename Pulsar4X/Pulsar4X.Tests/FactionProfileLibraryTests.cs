@@ -524,7 +524,7 @@ public class FactionProfileLibraryTests
         }
         var data = kit.Game.StartingGameData;
         string engine = Done(new SaveGroundKitCommand(kit.Faction.Id, new GroundKitSpec("Own Engine", "electric-drive", new Dictionary<string, double> { ["PowerKw"] = 400 })));
-        string tank = Done(new SaveGroundDesignCommand(kit.Faction.Id, new GroundDesignSpec("Own Hull", "", new[] { "crewman", "crewman", engine, "power-supply", "fuel-tank", "tank-track", "tank-track", "tank-gun-75mm" }, 1)
+        string tank = Done(new SaveGroundDesignCommand(kit.Faction.Id, new GroundDesignSpec("Own Hull", "", new[] { "crewman", "crewman", engine, "power-supply", "fuel-tank", "tank-track", "tank-gun-75mm" }, 1)
         {
             CustomHull = new() { FrontMm = 77, Places = new[] { new GroundPartPlace(engine, 1, -3, 0, 0.8) } },
         }));

@@ -251,7 +251,7 @@ there. So slopes and ricochets count, and a tank shot at from 30° off its front
 disables it with 7 % of hits from ahead, and with none when every shot is square on. The sequence is fixed, so a table stays repeatable.
 The flat Simple engine gets the bearings only.
 
-Part damage becomes flags in `GroundConditions` only: WeaponOut, MobilityOut, CrewHurt, Out, Catastrophic. A row counts the shots for each
+Part damage becomes flags in `GroundConditions` only: WeaponOut, MobilityOut, CrewHurt, Out, Catastrophic, TankOut, and TrackOut for one of [several sets of tracks](ground-kit-templates.md#parts-adjusted-on-the-unit). A row counts the shots for each
 set of flags, and keeps what each shot did. So a hit in a battle's log can be [fired again](ground-combat-battle.md#playback).
 
 - **Speed.** The bands are shares of the muzzle speed. A battle works out the speed at impact from range and air, so one table serves

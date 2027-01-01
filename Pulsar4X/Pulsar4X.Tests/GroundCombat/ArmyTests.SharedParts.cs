@@ -30,7 +30,7 @@ public partial class ArmyTests
     static void OnTheTable(HeadlessClient screen, params string[] parts)
     {
         // With tracks of six road wheels.
-        parts = parts.Concat(Enumerable.Repeat("tank-track", 6)).ToArray();
+        parts = parts.Append("tank-track").ToArray();
         DesignPanel.GetInstance().OpenDesigner(DesignTabs.GroundUnit, "tank");
         screen.Frame(3);
         var designer = GroundUnitDesignWindow.GetInstance().DesignerForTest;

@@ -140,7 +140,7 @@ internal sealed class GroundUnitDesigner
             && !ImGui.IsAnyItemActive() && !ImGui.GetIO().WantTextInput && !ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopup)
             && OnTable(forces).FirstOrDefault(t => t.Component.Id == _inspect).Component is { } selected)
         {
-            Remove(selected, forces);
+            Remove(selected);
             Refresh(client, forces);
         }
 
@@ -640,8 +640,8 @@ internal sealed class GroundUnitDesigner
         }
         // From the Inspect tab one can still be picked that is not listed: it takes the place of what is there.
         _parts.RemoveAll(p => forces.Components.Any(c => c.Id == p && GroundPartRules.Rivals(Unit, c, component)));
-        // What a soldier puts on goes over the rest. The first of a track is all of it, as it comes.
-        _parts.InsertRange(0, Enumerable.Repeat(component.Id, FittingOf(component, forces) is { PairOnly: true, Standard: var standard } && !_parts.Contains(component.Id) ? standard : 1));
+        // What a soldier puts on goes over the rest.
+        _parts.Insert(0, component.Id);
     }
 
     void ChangeAmmo(string pack, int by)
@@ -663,23 +663,25 @@ internal sealed class GroundUnitDesigner
     /// <summary>The part of the Inspect tab where it is picked in the hull; null when it has no place there.</summary>
     GroundPlacedPartView? Placed => _hull.Picked is { } picked && picked.Place.Component == _inspect ? picked : null;
 
-    /// <summary>Takes the part of the Inspect tab off the table: of several, the one that is picked. A track goes as a whole.</summary>
-    void Remove(GroundComponentView part, GroundForcesView forces)
+    /// <summary>Takes the part of the Inspect tab off the table: of several, the one that is picked. Of tracks it is a set.</summary>
+    void Remove(GroundComponentView part)
     {
         if (part.ComesWithGun)
             ChangeAmmo(part.Id, -1);
-        else if (FittingOf(part, forces) is { PairOnly: true })
-            _parts.RemoveAll(p => p == part.Id);
         else
             _parts.Remove(part.Id);
         if (Placed is not { } placed)
             return;
         _hull.TakeOut(placed.Place);
         // Those after it keep what is set for them alone.
+        int number = OwnNumber(placed);
         if (_fittings.TryGetValue(part.Id, out var values))
-            _fittings[part.Id] = values.Where(v => GroundDesignSpec.NumberIn(v.Key) != placed.Place.Number)
-                .ToDictionary(v => GroundDesignSpec.NumberIn(v.Key) is var n && n > placed.Place.Number ? GroundDesignSpec.OwnKey(v.Key[..v.Key.IndexOf('.')], n - 1) : v.Key, v => v.Value);
+            _fittings[part.Id] = values.Where(v => GroundDesignSpec.NumberIn(v.Key) != number)
+                .ToDictionary(v => GroundDesignSpec.NumberIn(v.Key) is var n && n > number ? GroundDesignSpec.OwnKey(v.Key[..v.Key.IndexOf('.')], n - 1) : v.Key, v => v.Value);
     }
+
+    /// <summary>What a part's own settings are kept under: its number, and for a track that of its set.</summary>
+    static int OwnNumber(GroundPlacedPartView part) => part.Set > 0 ? part.Set : part.Place.Number;
 
     /// <summary>The stats of a part, and of one on the table what can be done with it: where it stands in the hull, and the ammunition of a gun.</summary>
     void Inspect(GroundForcesView forces)
@@ -693,8 +695,8 @@ internal sealed class GroundUnitDesigner
             if (_hull.Mount != null && ImGui.Selectable("Gun mount###inspect-mount", _hull.MountPicked))
                 InspectPart(GroundHullEditor.MountId);
             // Each part in the hull by itself, and what is outside or worn once.
-            foreach (var one in _hull.Made?.Parts ?? Array.Empty<GroundPlacedPartView>())
-                if (ImGui.Selectable($"{_hull.NameOf(one)}###inspect-{one.SlotId}", one.SlotId == placed?.SlotId))
+            foreach (var one in _hull.Listed)
+                if (ImGui.Selectable($"{_hull.NameOf(one)}###inspect-{one.SlotId}", placed != null && _hull.IsPicked(one)))
                     _hull.Pick(one.SlotId);
             foreach (var (component, _) in table.Where(t => _hull.Made?.Parts.Any(p => p.Place.Component == t.Component.Id) != true))
                 if (ImGui.Selectable($"{component.Name}###inspect-{component.Id}", component.Id == _inspect))
@@ -720,7 +722,7 @@ internal sealed class GroundUnitDesigner
         if (count > 0)
         {
             if (Kit.Button("Remove##inspect-remove", Kit.Tone.Danger, px: Kit.SmallPx))
-                Remove(part, forces);
+                Remove(part);
             ItemDrawn?.Invoke("inspect-remove");
             Kit.Tip("Takes it off the design. Shortcut: Delete, also in the picture.");
         }
@@ -746,7 +748,7 @@ internal sealed class GroundUnitDesigner
             Section("As it is on this unit", fitted.Facts);
         if (count > 0 && _stats.Ammo.FirstOrDefault(a => a.GunId == part.Id || a.Packs.Any(p => p.Id == part.Id)) is { } ammo)
             Ammunition(ammo);
-        Section(count > 0 && _stats.Fitted.Any(f => f.Id == part.Id) ? "As it comes" : "Component", ComponentStats(part, FittingOf(part, forces) is { PairOnly: true } ? Math.Min(count, 2) : count));
+        Section(count > 0 && _stats.Fitted.Any(f => f.Id == part.Id) ? "As it comes" : "Component", ComponentStats(part, FittingOf(part, forces) is { InSets: true } ? 2 * count : count));
         if (part.Techs.Count > 0)
             Section("Technology", part.Techs);
     }
@@ -763,13 +765,25 @@ internal sealed class GroundUnitDesigner
         bool alone = own.Count > 0 && (own.Count == fitting.Properties.Count || count > 1);
         DisplayHelpers.Header("On this unit", fitting.Description + "\nWhat is set here is saved with the design, and goes for " + (own.Count == 0 ? "every " + part.Name + " of it."
             : (own.Count == fitting.Properties.Count ? "" : "every " + part.Name + " of it, but for " + string.Join(", ", own.Select(p => p.Name.ToLowerInvariant())) + ": those are of ") + "the one that is picked. Pick another in the picture or in the list above."));
-        if (fitting.PairOnly || fitting.CountName != "")
+        if (fitting.InSets && count > 1)
         {
-            Kit.Label(fitting.CountName != "" ? fitting.CountName : "Length: " + (_stats.Fitted.FirstOrDefault(f => f.Id == part.Id)?.Text ?? ""));
-            Kit.Tip(fitting.CountName != "" ? fitting.CountText : "A longer track has more road wheels, on both sides alike. They spread the weight: it sinks in less on soft ground. It gets heavier, and the hull longer.");
-            int set = Math.Max(count, fitting.Least);
+            foreach (var one in _hull.Listed.Where(p => p.Place.Component == part.Id))
+            {
+                if (one.Set > 1)
+                    Kit.SameLineIfFits(60);
+                if (Kit.Chip($"Set {one.Set}##fitting-set", picked != null && _hull.IsPicked(one)))
+                    _hull.Pick(one.SlotId);
+                ItemDrawn?.Invoke("fitting-set-" + one.Set);
+                Kit.Tip("Each set is a track on both sides, with settings and a place of its own.");
+            }
+        }
+        if (fitting.CountName != "")
+        {
+            Kit.Label(fitting.CountName);
+            Kit.Tip(fitting.CountText);
+            int set = Math.Max(count, 1);
             ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X);
-            if (DotSlider.SliderInt("##fitting-count", ref set, fitting.Least, fitting.Most ?? 1, "%d", ImGuiSliderFlags.AlwaysClamp) && set != count)
+            if (DotSlider.SliderInt("##fitting-count", ref set, 1, fitting.Most ?? 1, "%d", ImGuiSliderFlags.AlwaysClamp) && set != count)
             {
                 _parts.RemoveAll(p => p == part.Id);
                 _parts.InsertRange(0, Enumerable.Repeat(part.Id, set));
@@ -778,7 +792,7 @@ internal sealed class GroundUnitDesigner
         }
         var values = _fittings.GetValueOrDefault(part.Id);
         var properties = PropertiesOf(part, fitting);
-        int? NumberFor(GroundKitPropertyView property) => property.Each ? picked?.Place.Number : null;
+        int? NumberFor(GroundKitPropertyView property) => property.Each && picked != null ? OwnNumber(picked) : null;
         double Now(GroundKitPropertyView property) => ValueOf(values, property, NumberFor(property) ?? 0);
         var each = properties.Where(p => NumberFor(p) != null).ToList();
         if (fitting.Presets.Count > 0)
@@ -1049,14 +1063,14 @@ internal sealed class GroundUnitDesigner
                 ItemDrawn?.Invoke("row-" + component.Id);
                 if (ImGui.IsItemHovered())
                     PlainText.Tooltip($"{component.Name}\n{component.Text}");
-                string has = string.Join(", ", new[] { _stats.Fitted.FirstOrDefault(f => f.Id == component.Id)?.Text ?? "" }
-                    .Concat(FittingOf(component, forces) is { } adjusted ? Settings(component, adjusted, count) : Array.Empty<string>()).Where(t => t != ""));
+                string text = _stats.Fitted.FirstOrDefault(f => f.Id == component.Id)?.Text ?? "";
+                // The text of tracks has their main settings in it, as long as all sets are alike.
+                string has = string.Join(", ", new[] { text }.Concat(FittingOf(component, forces) is { } adjusted && !(adjusted.InSets && text != "") ? Settings(component, adjusted, count) : Array.Empty<string>()).Where(t => t != ""));
                 if (has.Length > 0)
                     Kit.Wrapped(has, Kit.Muted, Kit.SmallPx);
                 ImGui.TableNextColumn();
                 ImGui.TextUnformatted(count.ToString());
                 ImGui.SameLine();
-                var pair = FittingOf(component, forces) is { PairOnly: true } fitting ? fitting : null;
                 ImGui.BeginDisabled(!CanAdd(component, forces) || component.Deleted);
                 if (ImGui.SmallButton("+"))
                     Add(component, forces);
@@ -1067,9 +1081,6 @@ internal sealed class GroundUnitDesigner
                 {
                     if (component.ComesWithGun)
                         ChangeAmmo(component.Id, -1);
-                    else if (count <= pair?.Least)
-                        // It cannot be shorter.
-                        _parts.RemoveAll(p => p == component.Id);
                     else
                         _parts.Remove(component.Id);
                 }

@@ -13,15 +13,15 @@ namespace Pulsar4X.Tests.GroundCombat;
 /// <summary>What is adjusted on the unit is seen in its picture at once.</summary>
 public partial class ArmyTests
 {
-    /// <summary>The number of road wheels, which is not a setting: a track is among the parts that many times.</summary>
-    const string RoadWheels = "";
+    const string RoadWheels = "Wheels";
 
     /// <summary>Every setting of every component that a design adjusts, from one end to the other.</summary>
     /// <param name="Room">The part takes another room in the vehicle too, so that the layout changes.</param>
     static readonly (string Design, string Part, string Property, double Low, double High, bool Room)[] _sliders =
     {
-        ("tank", "tank-track", RoadWheels, 2, 12, true), ("tank", "tank-track", "WidthPercent", 70, 140, true), ("tank", "tank-track", "WheelPercent", 80, 125, true),
-        ("troop-carrier", "light-track", RoadWheels, 2, 12, true), ("troop-carrier", "light-track", "WidthPercent", 70, 140, true), ("troop-carrier", "light-track", "WheelPercent", 80, 125, true),
+        ("tank", "tank-track", RoadWheels, 2, 12, true), ("tank", "tank-track", "WidthPercent", 70, 200, true), ("tank", "tank-track", "WheelPercent", 80, 125, true),
+        ("tank", "tank-track", "LengthPercent", 100, 180, true), ("tank", "tank-track", "HeightPercent", 100, 150, true), ("tank", "tank-track", "Rollers", 0, 6, false),
+        ("troop-carrier", "light-track", RoadWheels, 2, 12, true), ("troop-carrier", "light-track", "WidthPercent", 70, 200, true), ("troop-carrier", "light-track", "WheelPercent", 80, 125, true),
         ("supply-truck", "truck-axle", "WheelPercent", 80, 150, true), ("supply-truck", "truck-axle", "TyrePercent", 70, 200, false),
         ("anti-tank-gun", "gun-wheel", "WheelPercent", 70, 160, true), ("anti-tank-gun", "gun-wheel", "TyrePercent", 70, 200, true),
         ("attack-jet", "aircraft-wing", "SpanPercent", 60, 150, true), ("attack-jet", "aircraft-wing", "ChordPercent", 70, 140, true), ("fighter-jet", "swept-wing", "SpanPercent", 60, 150, true),
@@ -39,19 +39,10 @@ public partial class ArmyTests
     /// <summary>As the sliders of the designer do it.</summary>
     static void Slide(HeadlessClient screen, GroundUnitDesigner units, string part, string property, double value)
     {
-        if (property == RoadWheels)
-        {
-            var parts = Field<List<string>>(units, "_parts");
-            parts.RemoveAll(p => p == part);
-            parts.AddRange(Enumerable.Repeat(part, (int)value));
-        }
-        else
-        {
-            var forces = GroundForcesSource.Get(screen.Client);
-            var component = forces.Components.Single(c => c.Id == part);
-            var setting = forces.Fittings.Single(f => f.Id == component.Fitting).Properties.Single(p => p.Id == property);
-            units.SetFitting(part, setting with { Default = component.TemplateValues.GetValueOrDefault(property, setting.Default) }, value);
-        }
+        var forces = GroundForcesSource.Get(screen.Client);
+        var component = forces.Components.Single(c => c.Id == part);
+        var setting = forces.Fittings.Single(f => f.Id == component.Fitting).Properties.Single(p => p.Id == property);
+        units.SetFitting(part, setting with { Default = component.TemplateValues.GetValueOrDefault(property, setting.Default) }, value);
         screen.Frame(2);
     }
 
@@ -73,7 +64,7 @@ public partial class ArmyTests
             {
                 foreach (var (design, part, property, low, high, room) in _sliders)
                 {
-                    string what = $"{design}, {part}, {(property == RoadWheels ? "road wheels" : property)}";
+                    string what = $"{design}, {part}, {property}";
                     var units = OpenUnitDesigner(screen, design);
                     (Vector3 Size, int Faces, string Layout, GroundDesignPreview Shown) At(double value)
                     {
@@ -98,7 +89,7 @@ public partial class ArmyTests
                     var (little, much) = (At(low), At(high));
                     TestContext.Out.WriteLine($"{what}: {little.Size} with {little.Faces} faces to {much.Size} with {much.Faces}");
                     Assert.That(little.Faces != much.Faces || Vector3.Distance(little.Size, much.Size) > 0.03f, Is.True, what + ": its model");
-                    if (property is not ("Blades" or "Thermal" or "Posture"))
+                    if (property is not ("Blades" or "Rollers" or "Thermal" or "Posture"))
                         Assert.That(much.Size.Length(), Is.GreaterThan(little.Size.Length()), what);
                     if (room)
                         Assert.That(much.Layout, Is.Not.EqualTo(little.Layout), what + ": the layout");
@@ -143,11 +134,11 @@ public partial class ArmyTests
         foreach (int wheels in new[] { 2, 3, 4, 6, 8, 12 })
             foreach (float size in new[] { 0.8f, 1, 1.25f })
                 foreach (float wide in new[] { 0.35f, 0.7f })
-                    foreach (float high in new[] { 1.27f, 1.9f })
+                    foreach (var (high, stretch, rollers, rear) in new[] { (1.27f, 1f, 3, false), (1.9f, 1f, 6, true), (1.9f, 1.8f, 0, false) })
                     {
                         float wheel = 0.6f * size;
-                        var room = new Vector3(5 * (2 + wheels * size) / 8, wide, high * wheel);
-                        var (low, top) = Around(GroundModel3D.MakeTrack(room, wheels, wheel, 1).Faces.Select(f => new XRayRenderer.ModuleTri(f.A, f.B, f.C, f.Normal, default)));
+                        var room = new Vector3(5 * (2 + wheels * size) / 8 * stretch, wide, high * wheel);
+                        var (low, top) = Around(GroundModel3D.MakeTrack(room, wheels, wheel, 1, stretch, rollers, rear).Faces.Select(f => new XRayRenderer.ModuleTri(f.A, f.B, f.C, f.Normal, default)));
                         string what = $"{wheels} wheels of {wheel} m, {wide} m wide, {room.Z} m high";
                         Assert.That((top - low).X, Is.EqualTo(room.X).Within(0.03), what);
                         Assert.That(low.Z, Is.EqualTo(-room.Z / 2).Within(0.01), what);
@@ -222,7 +213,7 @@ public partial class ArmyTests
             const GroundDesignViewer.Look outside = GroundDesignViewer.Look.Outside, cut = GroundDesignViewer.Look.Cutaway;
             Pair("track", "tank", "tank-track", RoadWheels, outside, 60, 12, 0, ("2-wheels", 2), ("4-wheels", 4), ("6-wheels", 6), ("8-wheels", 8), ("12-wheels", 12));
             Pair("track-close", "tank", "tank-track", RoadWheels, outside, 65, 10, 6, ("2-wheels", 2), ("6-wheels", 6));
-            Pair("track-width", "tank", "tank-track", "WidthPercent", outside, 25, 15, 0, ("narrow-70", 70), ("wide-140", 140));
+            Pair("track-width", "tank", "tank-track", "WidthPercent", outside, 25, 15, 0, ("narrow-70", 70), ("wide-200", 200));
             Pair("track-road-wheels", "tank", "tank-track", "WheelPercent", outside, 80, 8, 0, ("small-80", 80), ("large-125", 125));
             Pair("light-track", "troop-carrier", "light-track", RoadWheels, outside, 60, 12, 0, ("2-wheels", 2), ("6-wheels", 6));
             Pair("axle-wheel", "supply-truck", "truck-axle", "WheelPercent", outside, 60, 12, 0, ("small-80", 80), ("large-150", 150));

@@ -115,7 +115,7 @@ desktop's `MarchForecasts`. `BrowserCombatGalaxyTests` compares the two, so chan
 
 These came with the merge of DevBranch (Dec 2026) and are large enough to be jobs of their own:
 
-- In the ground unit designer: placing parts, mounts and hull plates by hand, a posture for each of the crew, "Keep parts in place", and
+- In the ground unit designer: placing parts (also sets of tracks, whose settings the page has), mounts and hull plates by hand, a posture for each of the crew, "Keep parts in place", and
   test fire. A design made on the desktop keeps its hull when the page changes it.
 - Painted exteriors, posed infantry and power-armour figures in the ground 3D view.
 - The 3D battle map and its playback; the page has the flat map.

@@ -421,7 +421,7 @@ public sealed partial class GroundDesignViewer
         }
 
         foreach (var gear in shown.Gear)
-            if (shown.Parts.GetValueOrDefault(gear.SlotId["gear.".Length..]) is { Kind: GroundComponentKind.RunningGear, Legs: 0 } part)
+            if (shown.Parts.GetValueOrDefault(gear.SlotId["gear.".Length..]) is { Kind: GroundComponentKind.RunningGear, Legs: 0 } part && !(part.Wheels > 1 && GroundDesignPreview.IsUnder(shown.Blocks, gear.Max.Z)))
                 OverTheGear(on, part, V(gear.Min), V(gear.Max), y, At(hull, Math.Clamp(F(gear.Max.Z), low, deck)).Half);
         return on;
     }
@@ -517,7 +517,8 @@ public sealed partial class GroundDesignViewer
     /// <summary>Of the figures of parts in the hull, only what comes out of its plates: a round body is narrower than they are here and there.</summary>
     void LeaveOutWhatIsInside(GroundDesignPreview shown, ReplayModel3D model)
     {
-        if (shown.Plates.Any(p => p.Open))
+        // All but the frames of tracks under the hull, which are open too.
+        if (shown.Blocks.Any(b => b.Open && !b.Name.StartsWith("track frame ")))
             return;
         var body = shown.Blocks.Where(b => b.Name is "hull" or "turret" or "deckhouse" or "casemate" or "hood" or "storey").ToList();
         bool Inside(Vector3 at) => body.Any(b =>

@@ -91,6 +91,10 @@ public sealed record Ground3dPart(string Component, GroundComponentKind Kind, do
     public int Wheels { get; init; }
     public double WheelM { get; init; }
     public double WheelWideM { get; init; }
+    /// <summary>Of a track: how much longer it is than its road wheels need, its return rollers, and whether its sprocket is at the rear.</summary>
+    public double TrackStretch { get; init; } = 1;
+    public int Rollers { get; init; }
+    public bool RearDrive { get; init; }
     /// <summary>How many legs there are of it on this side, and how high its hips are over the ground.</summary>
     public int Legs { get; init; }
     public double LegM { get; init; }
@@ -270,7 +274,7 @@ public static class Web3dPreview
         => new(p.UniqueID, p.Kind, room == null ? null : Flat(room.Min), room == null ? null : Flat(room.Max))
         {
             Template = p.Template, Values = p.TemplateValues, Size = p.SizeM, Mobility = p.Mobility,
-            Wheels = p.Wheels, WheelM = p.WheelM, WheelWideM = p.WheelWideM, Legs = p.Legs, LegM = p.LegM, DeckKg = p.DeckKg,
+            Wheels = p.Wheels, WheelM = p.WheelM, WheelWideM = p.WheelWideM, TrackStretch = p.TrackStretch, Rollers = p.Rollers, RearDrive = p.RearDrive, Legs = p.Legs, LegM = p.LegM, DeckKg = p.DeckKg,
             Lift = p.Lift, BladeM = p.BladeM, Blades = p.Blades, Propulsion = p.Propulsion, Afterburner = p.Afterburner,
             Posture = p.Posture, Seats = p.Seats, Rounds = p.Rounds, SupplyPoints = p.SupplyPoints,
             Repairs = p.RepairSkill > 0, Spots = p.SpotsShare > 1, Radar = GroundDesignPreview.IsRadar(p), SmokeCharges = p.SelfSmokeCharges,

@@ -2245,6 +2245,8 @@ internal sealed partial class ClashState
         if (g.Alive.Count == 0)
             return 0;
         int stuck = g.Alive.Count(m => (g.Conditions[m] & GroundCondition.MobilityOut) != 0);
+        // One that has lost some of its tracks goes at three quarters of its pace, and the others with it.
+        bool limps = g.Alive.Any(m => (g.Conditions[m] & (GroundCondition.MobilityOut | GroundCondition.TrackOut)) == GroundCondition.TrackOut);
         g.Moving = haste > 1 || g.Dash == null || ByTurns(g) ? 1 : g.Dash.Share;
         double slowest = Stuck(g) ? 0 : double.PositiveInfinity;
         foreach (var (piece, _) in g.Kinds)
@@ -2257,7 +2259,7 @@ internal sealed partial class ClashState
         }
         if (g.Burrows && !g.Under)
             slowest *= _rules.Burrow.SurfacePace;
-        return slowest * (1 - 0.5 * stuck / g.Alive.Count) * (Suppressed(g) ? _rules.SuppressedMoveShare : 1);
+        return slowest * (limps ? 0.75 : 1) * (1 - 0.5 * stuck / g.Alive.Count) * (Suppressed(g) ? _rules.SuppressedMoveShare : 1);
     }
 
     /// <summary>
