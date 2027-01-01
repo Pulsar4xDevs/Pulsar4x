@@ -172,7 +172,9 @@ namespace Pulsar4X.Client.Rendering
             var pad0 = (yard.EastM + ex * pad0Ahead, yard.NorthM + ey * pad0Ahead);
             // Left normal of the exit direction.
             double nx = -ey, ny = ex;
-            double side = (pad.EastM - pad0.Item1) * nx + (pad.NorthM - pad0.Item2) * ny;
+            // The other pads stand on the outward side of Pad 0, so the hull turns that way whichever side of the exit line the target lies on.
+            double ox = Math.Cos(downrangeRad), oy = Math.Sin(downrangeRad);
+            double side = nx * ox + ny * oy;
             double off = (side >= 0 ? 1 : -1) * (padRadius + 34);
             var via = (pad0.Item1 + nx * off, pad0.Item2 + ny * off);
             // Turn aside as soon as the hull is out of the exit, so it does not run onto Pad 0 before turning.
