@@ -63,7 +63,12 @@ public class SpaceMasterEventLog : IEventLog
 
     private void OnEvent(Event e)
     {
-        _events.Add(e);
-        _trimmed += EventLogTrim.AfterAppend(_events, e, Retention, ref _lastAgeTrimDay);
+        lock (_events)
+        {
+            var merged = ContactLog.Merge(_events, e, out int replaced);
+            _trimmed += replaced;
+            _events.Add(merged);
+            _trimmed += EventLogTrim.AfterAppend(_events, merged, Retention, ref _lastAgeTrimDay);
+        }
     }
 }

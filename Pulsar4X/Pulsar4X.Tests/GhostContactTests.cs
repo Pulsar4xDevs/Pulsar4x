@@ -213,7 +213,9 @@ public class GhostContactTests : ContactTestBase
 
         Assert.That(_sol.HasSensorContact(_player.Id, ship.Id), Is.True);
         Assert.That(Contacts().GetGhost(ship.Id), Is.Null);
-        Assert.That(Logged(ship, EventType.ContactGained), Has.Count.EqualTo(1), "only the first sight of it");
+        Assert.That(Logged(ship, EventType.ContactGained), Has.Count.EqualTo(1), "one entry for the contact");
+        Assert.That(Logged(ship, EventType.ContactGained).Single().SightingCount, Is.EqualTo(2), "found where its ghost said: still another sighting");
+        Assert.That(Logged(ship, EventType.ContactGained).Single().ContactTraits.HasFlag(ContactTraits.Known), Is.True);
         Assert.That(Contacts().GetSensorContact(ship.Id).SensorInfo.IdLevel, Is.EqualTo(ContactIdLevel.Class), "what was known of it is kept");
     }
 
@@ -228,7 +230,8 @@ public class GhostContactTests : ContactTestBase
         Detect(ship, t0.AddDays(2));
 
         var gained = Logged(ship, EventType.ContactGained);
-        Assert.That(gained, Has.Count.EqualTo(2));
+        Assert.That(gained, Has.Count.EqualTo(1));
+        Assert.That(gained.Single().SightingCount, Is.EqualTo(2));
         Assert.That(gained.Last().ContactTraits, Is.EqualTo(ContactTraits.Known));
         Assert.That(gained.Last().Message, Does.Contain("off its predicted track"));
     }
@@ -243,7 +246,8 @@ public class GhostContactTests : ContactTestBase
         // On its track still, but the week is up; the watch has not come round to drop the ghost.
         Detect(ship, t0.AddDays(8));
 
-        Assert.That(Logged(ship, EventType.ContactGained), Has.Count.EqualTo(2));
+        Assert.That(Logged(ship, EventType.ContactGained), Has.Count.EqualTo(1));
+        Assert.That(Logged(ship, EventType.ContactGained).Single().SightingCount, Is.EqualTo(2));
     }
 
     [TestCase(true)]

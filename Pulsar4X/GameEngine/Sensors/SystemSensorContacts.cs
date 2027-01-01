@@ -31,14 +31,13 @@ namespace Pulsar4X.Engine.Sensors
         public XThreadData<Message> Changes = new XThreadData<Message>();
 
         /// <summary>
-        /// The one contact-log rule, the same in single player and multiplayer and for NPCs as for the player: a contact lost
-        /// and regained within this long of its last detection is not logged again (<see cref="EventType.ContactGained"/>);
-        /// only one lost for at least this long is logged again, as a known contact.
-        /// This may be retuned later (for example if ships hopping through a jump point and back still cause noise).
+        /// How long a contact must have been lost before seeing it again notes a hostile sighting for the faction's officers
+        /// and wakes its survey fleets. Every re-sighting is logged whatever this is (<see cref="LogGained"/>).
+        /// This may be retuned later.
         /// </summary>
         public static readonly TimeSpan ReacquireLogGap = TimeSpan.FromHours(6);
 
-        /// <summary>Lost contacts by entity id, with when each was last detected, for <see cref="ReacquireLogGap"/>.</summary>
+        /// <summary>Lost contacts by entity id, with when each was last detected.</summary>
         [JsonProperty]
         Dictionary<int, DateTime> _lostLastSeen = new ();
 
@@ -73,8 +72,8 @@ namespace Pulsar4X.Engine.Sensors
         }
 
         /// <summary>
-        /// Adds a contact. A ship found where its ghost said it would be takes the ghost's place without a word; anything else is
-        /// logged (<see cref="LogGained"/>).
+        /// Adds a contact. A ship found where its ghost said it would be takes the ghost's place and keeps what was known of it.
+        /// Every sighting is logged (<see cref="LogGained"/>).
         /// </summary>
         internal void AddContact(SensorContact sensorContact)
         {
@@ -98,6 +97,7 @@ namespace Pulsar4X.Engine.Sensors
             if (onTrack)
             {
                 sensorContact.SensorInfo.CarryFrom(ghost!.SensorInfo);
+                LogGained(sensorContact, ghost, onTrack: true);
                 if (at - ghost.LastDetection >= ReacquireLogGap)
                     NoteHostile(sensorContact.ActualEntity, faction, at);
             }
@@ -227,16 +227,16 @@ namespace Pulsar4X.Engine.Sensors
         }
 
         /// <summary>
-        /// Logs a new contact to the faction (<see cref="EventType.ContactGained"/>): one entry when the contact is
-        /// made, and again when it is regained after <see cref="ReacquireLogGap"/> or more without a detection (orbiting ships
-        /// that pass below a ground colony's horizon every orbit come back well inside it). Its own
+        /// Logs a contact to the faction (<see cref="EventType.ContactGained"/>), the same in single player and multiplayer and
+        /// for NPCs as for the player: one when the contact is first made, and one each time it is regained after being lost.
+        /// The faction's log folds them into one entry with a count (<see cref="FactionEventLog"/>). Its own
         /// entities and the bodies every faction sees by default (<see cref="VisibleByDefaultDB"/>) are not logged. The entry
         /// says whether the contact was known already or is a friend's, which decides if it pauses the clock
         /// (<see cref="FactionEventLog.ContactPauses"/>). A faction that shares its ship positions with us
         /// (<see cref="FactionGrants.Positions"/>) has nothing to surprise us with: its contacts are not logged.
         /// </summary>
         /// <param name="ghost">The ghost the ship was found away from, if it had one.</param>
-        void LogGained(SensorContact contact, GhostContact? ghost = null)
+        void LogGained(SensorContact contact, GhostContact? ghost = null, bool onTrack = false)
         {
             var entity = contact.ActualEntity;
             var manager = entity?.Manager;
@@ -249,24 +249,30 @@ namespace Pulsar4X.Engine.Sensors
                 lostHere = true;
                 lastSeen = ghost.LastDetection;
             }
-            if (lostHere && at - lastSeen < ReacquireLogGap)
-                return;
             var traits = ContactTraits.None;
-            // The faction's own memory forgets a lost missile (MissileContacts), so the contacts lost here count too.
-            if (contact.SeenBefore || lostHere)
+            int previous = 0;
+            if (manager.Game.Factions.TryGetValue(FactionId, out var observer)
+                && observer.TryGetDataBlob<FactionInfoDB>(out var observerInfo) && observerInfo.EventLog != null)
+                previous = ContactLog.Count(observerInfo.EventLog.GetEvents(), FactionId, entity.Id);
+            // The faction's own memory forgets a lost missile (MissileContacts), so the contacts lost here and its log count too.
+            if (contact.SeenBefore || lostHere || previous > 0)
                 traits |= ContactTraits.Known;
             if (manager.Game.Factions.TryGetValue(FactionId, out var faction)
                 && faction.TryGetDataBlob<FactionInfoDB>(out var info)
                 && info.Stances.TryGetValue(entity.FactionOwnerID, out var stance)
                 && stance is FactionStance.Friendly or FactionStance.Allied)
                 traits |= ContactTraits.Friendly;
-            string text = ghost == null
-                ? $"New contact: {KindOf(entity)} {contact.Name}."
-                : $"New contact: {KindOf(entity)} {contact.Name}, off its predicted track.";
+            string text = traits.HasFlag(ContactTraits.Known)
+                ? $"Contact seen again: {KindOf(entity)} {contact.Name}."
+                : $"New contact: {KindOf(entity)} {contact.Name}.";
+            if (ghost != null && !onTrack)
+                text = text.Substring(0, text.Length - 1) + ", off its predicted track.";
             if (!FactionStanceRules.Granted(manager.Game, entity.FactionOwnerID, FactionId, FactionGrants.Positions))
                 manager.Game.Events.Publish(Event.Create(EventType.ContactGained, at, text, FactionId, manager.ManagerID, entity.Id,
-                    contactTraits: traits));
-            if (faction != null)
+                    contactTraits: traits, sightingCount: previous + 1));
+            // A ship found on its predicted track notes hostile sightings in AddContact, as before.
+            bool longGap = !lostHere || at - lastSeen >= ReacquireLogGap;
+            if (faction != null && !onTrack && longGap)
                 NoteHostile(entity, faction, at);
         }
 

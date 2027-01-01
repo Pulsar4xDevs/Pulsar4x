@@ -871,7 +871,7 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 - Who may stop the clock is `Game.TimePolicy`. Its default is what DevBranch does: any human's halt stops it.
 - A faction a human plays has no brain (`FactionAi.HasBrain`, `FactionAi.Tick`) and does not hire for itself (`Recruitment.HiresForItself`). Its brain blob stays, so it starts again if the human goes. `FactionInfoDB.NpcEconomy` (the bloc's tax income) is not switched off, so a human who takes over a bloc keeps it.
 - Multiplayer is hidden unless Settings, Display & Interface, Experimental, "Multiplayer" is on (`GameSettings.ShowMultiplayer`, off by default). The rotating autosave (`GameAutosaver`; on by default, every game day, three files) works in local and single-player games either way, and everyone sees its settings in Settings, Game, and in New Game.
-- Contact log: the multiplayer branch logs a ship's contact once for good, DevBranch logs it again after `ReacquireLogGap`. `SystemSensorContacts.LogGained` keeps DevBranch's rule with one human and the other with several. One rule for both would be better.
+- Contact log: one rule for single player, multiplayer, players and NPCs. Every re-sighting counts, and the faction log keeps one entry per contact with the sighting count; known contacts never pause.
 - `MoveToPlanners` now names Newtonian, not Warp, in the preview of a refused Newtonian move. It reaches single player too.
 
 ### Browser economy visuals: what they leave to the desktop for now

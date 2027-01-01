@@ -102,36 +102,153 @@ public class ContactPauseTests
 
         Lose(ship);
         Detect(ship, daysLater: 30);
-        AssertLogged(2, ContactTraits.Known, paused: false);
+        AssertLogged(1, ContactTraits.Known, paused: false);
+        Assert.That(Contacts(_log).Single().SightingCount, Is.EqualTo(2));
 
         Lose(ship);
         _log.SetContactPause(ContactTraits.Known, true);
         Detect(ship, daysLater: 60);
-        AssertLogged(3, ContactTraits.Known, paused: false);
+        AssertLogged(1, ContactTraits.Known, paused: false);
+        Assert.That(Contacts(_log).Single().SightingCount, Is.EqualTo(3));
     }
 
-    [Test]
-    public void AKnownShipThatHopsThroughAJumpPointAndBack_IsNotLoggedAgain_AndDoesNotPause()
+    [TestCase(false)]
+    [TestCase(true)]
+    public void AKnownShipThatHopsThroughAJumpPointAndBack_IsOneEntryWhoseCountGoesUp_AndDoesNotPause(bool severalHumans)
     {
+        if (severalHumans)
+            _game.AdditionalHumanFactionIds.Add(_other.Id);
         var ship = Ship(_other.Id);
         Detect(ship);
         AssertLogged(1, ContactTraits.None, paused: true);
+        Assert.That(Contacts(_log).Single().SightingCount, Is.EqualTo(1));
         Resume();
         // Even with the old option on, a known ship must not pause.
         _log.SetContactPause(ContactTraits.Known, true);
 
-        // Out through the jump point and back a little later, too soon to engage: not a new contact.
         var alpha = NewSystem("Alpha");
-        alpha.Transfer(ship);
-        _system.Transfer(ship);
-        DetectAt(ship, TimeSpan.FromHours(1));
-        AssertLogged(1, ContactTraits.None, paused: false);
+        for (int hop = 1; hop <= 3; hop++)
+        {
+            alpha.Transfer(ship);
+            _system.Transfer(ship);
+            var later = hop < 3 ? TimeSpan.FromHours(hop) : TimeSpan.FromDays(2);
+            DetectAt(ship, later);
 
-        // Away longer than the gap, then back: logged again as known, and still no pause.
-        alpha.Transfer(ship);
-        _system.Transfer(ship);
-        DetectAt(ship, TimeSpan.FromHours(1) + Pulsar4X.Engine.Sensors.SystemSensorContacts.ReacquireLogGap + TimeSpan.FromMinutes(1));
-        AssertLogged(2, ContactTraits.Known, paused: false);
+            AssertLogged(1, ContactTraits.Known, paused: false);
+            var entry = Contacts(_log).Single();
+            Assert.That(entry.SightingCount, Is.EqualTo(hop + 1));
+            Assert.That(entry.StarDate, Is.EqualTo(_game.TimePulse.GameGlobalDateTime + later));
+            Assert.That(_log.GetEvents().Last(), Is.SameAs(entry), "the re-sighted contact moves to the newest place");
+        }
+    }
+
+    [Test]
+    public void AnNpcFaction_KeepsOneEntryPerContact_AsThePlayerDoes()
+    {
+        var ship = Ship(_player.Id);
+        var npc = (FactionEventLog)NpcLog();
+        var now = _game.TimePulse.GameGlobalDateTime;
+        var contacts = _system.GetSensorContacts(_other.Id);
+        for (int i = 0; i < 3; i++)
+        {
+            if (i > 0) contacts.RemoveContact(ship.Id);
+            contacts.AddContact(new SensorContact(_other, ship, now.AddMinutes(i * 10)));
+        }
+        var entry = Contacts(npc).Single(e => e.EntityId == ship.Id);
+        Assert.That(entry.SightingCount, Is.EqualTo(3));
+        Assert.That(entry.StarDate, Is.EqualTo(now.AddMinutes(20)));
+        Assert.That(entry.ContactTraits.HasFlag(ContactTraits.Known), Is.True);
+    }
+
+    [Test]
+    public void DifferentContacts_KeepSeparateEntries_AndTheReSightedOneBecomesTheNewest()
+    {
+        var first = Ship(_other.Id);
+        var second = Ship(_other.Id);
+        Detect(first);
+        Detect(second);
+        Resume();
+
+        Lose(first);
+        DetectAt(first, TimeSpan.FromMinutes(20));
+        Assert.That(Contacts(_log).Select(e => e.EntityId), Is.EqualTo(new int?[] { second.Id, first.Id }));
+        Assert.That(Contacts(_log).Select(e => e.SightingCount), Is.EqualTo(new[] { 1, 2 }));
+
+        var third = Ship(_other.Id);
+        DetectAt(third, TimeSpan.FromMinutes(30));
+        Assert.That(Contacts(_log).Last().EntityId, Is.EqualTo(third.Id));
+        Assert.That(Contacts(_log).Last().SightingCount, Is.EqualTo(1));
+        Assert.That(_game.TimePulse.GetPauseReason(_player.Id)?.Event, Is.SameAs(Contacts(_log).Last()), "a genuinely new contact still pauses");
+    }
+
+    [Test]
+    public void TheSightingCount_SurvivesSaveAndLoad_AndIsSentLiveAndInTheBacklog()
+    {
+        var ship = Ship(_other.Id);
+        Detect(ship);
+        Resume();
+
+        using var server = new EngineGameServer(_game);
+        var connected = ((IGameServer)server).Connect(new ConnectRequest { PlayerName = "Tester", FactionId = _player.Id });
+        Assert.That(connected.Success, Is.True, connected.FailureReason);
+        var received = new List<GameEventEnvelope>();
+        using (var sub = ((IGameServer)server).Subscribe(connected.Session, received.Add))
+        {
+            static List<LogEvent> Logs(IEnumerable<GameEventEnvelope> env, int id)
+                => env.Where(e => e.Type == GameEventType.LogEvent).SelectMany(e => e.Log ?? Array.Empty<LogEvent>())
+                    .Where(e => e.EventType == "ContactGained" && e.EntityId == id).ToList();
+
+            var client = new List<LogEvent>();
+            ContactLogEntries.Append(client, Logs(received, ship.Id));
+            Assert.That(client.Single().SightingCount, Is.EqualTo(1));
+            received.Clear();
+
+            Lose(ship);
+            DetectAt(ship, TimeSpan.FromHours(1));
+            var live = Logs(received, ship.Id).Single();
+            Assert.That(live.SightingCount, Is.EqualTo(2), "the live update carries the count");
+
+            var wire = Pulsar4X.Api.Net.WireJson.Deserialize<GameEventEnvelope>(
+                Pulsar4X.Api.Net.WireJson.Serialize(received.First(e => e.Type == GameEventType.LogEvent)))!;
+            ContactLogEntries.Append(client, wire.Log!);
+            Assert.That(client, Has.Count.EqualTo(1));
+            Assert.That(client[0].SightingCount, Is.EqualTo(2));
+        }
+
+        var backlog = new List<GameEventEnvelope>();
+        using (var sub = ((IGameServer)server).Subscribe(connected.Session, backlog.Add))
+        {
+            var sent = backlog.Where(e => e.Type == GameEventType.LogEvent).SelectMany(e => e.Log ?? Array.Empty<LogEvent>())
+                .Where(e => e.EventType == "ContactGained" && e.EntityId == ship.Id).ToList();
+            Assert.That(sent.Single().SightingCount, Is.EqualTo(2), "a client connecting later gets the count");
+        }
+
+        var loaded = Game.Load(Game.Save(_game));
+        var log = LogOf(loaded);
+        Assert.That(Contacts(log).Single().SightingCount, Is.EqualTo(2));
+        Assert.That(loaded.GlobalManager.TryGetGlobalEntityById(ship.Id, out var again), Is.True);
+        Lose(again);
+        Detect(again, daysLater: 1);
+        Assert.That(Contacts(log).Single().SightingCount, Is.EqualTo(3));
+    }
+
+    [Test]
+    public void ARepeatedContact_IsOneRowForTheFilters_AndSearchingFindsItsCount()
+    {
+        var ship = Ship(_other.Id);
+        Detect(ship);
+        Lose(ship);
+        DetectAt(ship, TimeSpan.FromHours(1));
+        var projector = new GameProjector(_game);
+        var rows = Contacts(_log).Select(e => projector.ProjectLogEvent(e, _player.Id)).ToList();
+        var filter = new Pulsar4X.Client.LogFilter { Search = "Seen 2 times" };
+        Assert.That(filter.Apply(rows, _player.Id), Has.Count.EqualTo(1));
+        var text = Pulsar4X.Client.GameLogWindow.DisplayMessage(rows.Single());
+        Assert.That(text, Does.Contain("Seen 2 times"));
+        Assert.That(text, Does.Contain("Last seen"));
+
+        filter.Hidden.Add(Pulsar4X.Api.LogCategory.Detections);
+        Assert.That(filter.Apply(rows, _player.Id), Is.Empty);
     }
 
     [Test]
@@ -143,7 +260,8 @@ public class ContactPauseTests
 
         NewSystem("Alpha").Transfer(ship);
         Detect(ship, daysLater: 30);
-        AssertLogged(2, ContactTraits.Known, paused: false);
+        AssertLogged(1, ContactTraits.Known, paused: false);
+        Assert.That(Contacts(_log).Single().SightingCount, Is.EqualTo(2));
     }
 
     [Test]
@@ -157,12 +275,13 @@ public class ContactPauseTests
         _log.SetContactPause(ContactTraits.Friendly, true);
         Lose(ship);
         Detect(ship, daysLater: 30);
-        AssertLogged(2, both, paused: false);
+        AssertLogged(1, both, paused: false);
 
         _log.SetContactPause(ContactTraits.Known, true);
         Lose(ship);
         Detect(ship, daysLater: 60);
-        AssertLogged(3, both, paused: false);
+        AssertLogged(1, both, paused: false);
+        Assert.That(Contacts(_log).Single().SightingCount, Is.EqualTo(3));
     }
 
     [Test]
@@ -228,6 +347,9 @@ public class ContactPauseTests
         => game.Factions[_player.Id].TryGetDataBlob<FactionInfoDB>(out var info) ? info : throw new KeyNotFoundException(nameof(FactionInfoDB));
 
     FactionEventLog LogOf(Game game) => (FactionEventLog)Info(game).EventLog;
+
+    Pulsar4X.Events.IEventLog NpcLog()
+        => _other.TryGetDataBlob<FactionInfoDB>(out var info) ? info.EventLog : throw new KeyNotFoundException(nameof(FactionInfoDB));
 
     static List<Event> Contacts(FactionEventLog log) => log.GetEvents().Where(e => e.EventType == EventType.ContactGained).ToList();
 

@@ -455,10 +455,12 @@ namespace Pulsar4X.Client
         {
             "MissileShotDown" => $"{count} missile shoot-downs",
             "ContactGained" => $"{count} new contacts",
+            SeenAgainGroup => $"{count} contacts seen again",
             "SOIChanged" => $"{count} crossings from one body's pull to another's",
             _ => $"{count} entries",
         };
 
+        const string SeenAgainGroup = "ContactSeenAgain";
         readonly HashSet<string> _openRuns = new();
         float _whereW;
 
@@ -472,7 +474,9 @@ namespace Pulsar4X.Client
                 longest = MathF.Max(longest, Kit.Measure(name!, Kit.SmallPx + 1).X);
             _whereW = longest > 0 ? Math.Clamp(longest + 18, 60, 200) : 0;
             DateTime? day = null;
-            foreach (var run in LogRuns.Split(newestFirst, e => FoldedTypes.Contains(e.EventType) ? e.EventType : null))
+            foreach (var run in LogRuns.Split(newestFirst, e => FoldedTypes.Contains(e.EventType)
+                ? (e.EventType == "ContactGained" && e.ContactTraits.HasFlag(Pulsar4X.Api.ContactTraits.Known) ? SeenAgainGroup : e.EventType)
+                : null))
             {
                 var first = newestFirst[run.Start];
                 if (day != first.StarDate.Date)
@@ -511,6 +515,12 @@ namespace Pulsar4X.Client
 
         static string Time(DateTime t) => t.ToString("HH:mm");
 
+        /// <summary>The row's text: a contact seen more than once also says how many times and when it was last seen.</summary>
+        internal static string DisplayMessage(LogEvent e)
+            => e.EventType == "ContactGained" && e.SightingCount > 1
+                ? $"{e.Message} Seen {e.SightingCount} times. Last seen {DateDisplay.FormatDateTime(e.StarDate)}."
+                : e.Message;
+
         private bool FoldRow(string key, string type, int count, DateTime from, DateTime to, bool open)
         {
             var p = ImGui.GetCursorScreenPos();
@@ -547,7 +557,7 @@ namespace Pulsar4X.Client
             string where = e.EntityName ?? "";
             // A fixed column for where, so every message starts at one x; the message drops the name when it leads with it.
             float whereW = _whereW;
-            string message = e.Message;
+            string message = DisplayMessage(e);
             if (where.Length > 0 && message.StartsWith(where + " ", StringComparison.Ordinal))
                 message = message.Substring(where.Length + 1);
             float msgW = MathF.Max(80, w - textX - whereW - rightW);

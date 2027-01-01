@@ -58,7 +58,44 @@ public sealed record LogEvent(
     string? FactionName = null,
     int? FactionId = null,
     int? TargetFactionId = null,
-    ContactTraits ContactTraits = ContactTraits.None);
+    ContactTraits ContactTraits = ContactTraits.None,
+    int SightingCount = 0);
+
+public static class ContactLogEntries
+{
+    /// <summary>Appends to a client's log, replacing an earlier entry for the same contact with the newer one (at the newest place).</summary>
+    public static void Append(IList<LogEvent> log, IEnumerable<LogEvent> events)
+    {
+        foreach (var e in events)
+        {
+            if (e.EventType == "ContactGained" && e.EntityId is { } id)
+            {
+                int previous = 0;
+                for (int i = log.Count - 1; i >= 0; i--)
+                {
+                    var old = log[i];
+                    if (old.EventType == "ContactGained" && old.EntityId == id && old.FactionId == e.FactionId)
+                    {
+                        previous += Math.Max(1, old.SightingCount);
+                        log.RemoveAt(i);
+                    }
+                }
+                if (previous > 0 || e.SightingCount > 0)
+                {
+                    // The server sends the count; an older entry without one stands for a single sighting.
+                    int count = e.SightingCount > 0 ? e.SightingCount : previous + 1;
+                    log.Add(e with
+                    {
+                        SightingCount = count,
+                        ContactTraits = previous > 0 ? e.ContactTraits | ContactTraits.Known : e.ContactTraits,
+                    });
+                    continue;
+                }
+            }
+            log.Add(e);
+        }
+    }
+}
 
 /// <summary>
 /// A single faction-scoped notification. Deltas are <b>self-contained</b>: the payload carries the new

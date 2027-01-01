@@ -85,6 +85,14 @@ public class FactionEventLog : IEventLog
             return;
         }
 
+        // A re-sighting is a known contact even if the faction's sensors had forgotten the earlier one.
+        if (e.IsContactEntry && !e.ContactTraits.HasFlag(ContactTraits.Known))
+        {
+            lock (_events)
+                if (ContactLog.Count(_events, e.FactionId, e.EntityId!.Value) > 0)
+                    e = e.WithSightings(e.SightingCount, known: true);
+        }
+
         // A contact already known never pauses; a friend's pauses only when the player asked for friendly contacts.
         if (HaltsOn(e.EventType) && !e.ContactTraits.HasFlag(ContactTraits.Known)
             && (e.ContactTraits & ~ContactPauses) == 0 && _masterTimePulse != null)
@@ -92,8 +100,14 @@ public class FactionEventLog : IEventLog
             _masterTimePulse.PauseTime(_factionId, e);
         }
 
-        _events.Add(e);
-        _trimmed += EventLogTrim.AfterAppend(_events, e, Retention, ref _lastAgeTrimDay);
+        lock (_events)
+        {
+            // A re-sighting moves the contact's one entry to the newest place, with the count of sightings.
+            var merged = ContactLog.Merge(_events, e, out int replaced);
+            _trimmed += replaced;
+            _events.Add(merged);
+            _trimmed += EventLogTrim.AfterAppend(_events, merged, Retention, ref _lastAgeTrimDay);
+        }
     }
 
     public void ToggleHaltsOn(EventType eventType)

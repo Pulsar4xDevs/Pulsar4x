@@ -465,7 +465,7 @@ namespace Pulsar4X.Engine.Api
                 factionName = faction.GetName(factionId);
 
             return new LogEvent(e.StarDate, e.EventType.ToString(), e.Message,
-                e.SystemId, e.EntityId, entityName, factionName, e.FactionId, e.TargetFactionId, e.ContactTraits);
+                e.SystemId, e.EntityId, entityName, factionName, e.FactionId, e.TargetFactionId, e.ContactTraits, e.SightingCount);
         }
 
         // ----- entity views: add a view by adding one entry here (+ a To*View helper if it needs logic) -----
