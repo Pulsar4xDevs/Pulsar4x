@@ -1088,6 +1088,14 @@ public sealed class AutoLayoutSolver
                     // A mirrored pair: the port one of the two, clear of its starboard twin, scanning out from the centreline.
                     double pairLo = item.Width / 2 + _s.MountSpacingM / 2;
                     bool paired = item.Twin != null && pairLo <= hi;
+                    // Item 47 R3: a fore sensor does not sit on the centreline in front of a fore Command Room's deck.
+                    double sensorFrom = 0;
+                    if (fore && !paired && item.Input.Category == CoreCategory.Sensors)
+                    {
+                        var bridge = _items.FirstOrDefault(o => o.Rect != null && o.Face == LayoutFace.Fore && o.Input.DorsalMount && !o.Input.Scanner && Math.Abs(o.Rect.Value.Centre.Y) < 1e-3);
+                        if (bridge != null)
+                            sensorFrom = Math.Min(hi, bridge.Rect!.Value.Width / 2 + item.Width / 2 + _s.MountSpacingM);
+                    }
                     for (int k = 0; k < _s.MaxScanRows && found == null; k++)
                     {
                         double centreX = baseX + sign * (k * (item.Length + _s.MountSpacingM) + item.Length / 2);
@@ -1095,7 +1103,7 @@ public sealed class AutoLayoutSolver
                             first = new RectM(centreX, 0, item.Length, item.Width);
                         found = paired
                             ? Scan(v => new RectM(centreX, v, item.Length, item.Width), pairLo, pairLo, hi, alongX: false, item, item.Face, mirrored: true)
-                            : Scan(v => new RectM(centreX, v, item.Length, item.Width), 0, lo, hi, alongX: false, item, item.Face, mirrored: false);
+                            : Scan(v => new RectM(centreX, v, item.Length, item.Width), sensorFrom, lo, hi, alongX: false, item, item.Face, mirrored: false);
                     }
                     if (paired && found != null)
                     {

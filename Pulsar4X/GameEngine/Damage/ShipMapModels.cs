@@ -111,28 +111,74 @@ namespace Pulsar4X.Damage
                     foreach (var s in module.Solids.Where(s => !s.IsContents).Select(s => s.Solid).Distinct())
                         cutters.Add((new Hider(s), (float)(0.5 * Math.Min(s.WidthM, s.HeightM))));
                 }
+            var cutRooms = new List<ZoneSolid3D>();
+            if (cutters.Count > 0)
+                foreach (var module in model.Modules)
+                    if (shown.Contains(module.SlotId) && module.Solids != null)
+                        foreach (var s in module.Solids.Where(s => !s.IsContents).Select(s => s.Solid).Distinct())
+                            cutRooms.Add(s);
+            // Plates on the lower hull, under the room's middle, are kept: cutting them left a hole under the bridge's aft lower corner.
+            bool BelowExposedRooms(float z)
+            {
+                if (cutRooms.Count == 0)
+                    return false;
+                foreach (var room in cutRooms)
+                    if (z >= room.CenterM.Z - 0.25 * room.HeightM)
+                        return false;
+                return true;
+            }
+            bool OverRoom(Vector3 point, Vector3 inward)
+            {
+                foreach (var (room, depth) in cutters)
+                    for (int k = 0; k <= 6; k++)
+                        if (room.Inside(point + inward * (depth * k / 6)))
+                            return true;
+                return false;
+            }
+            void KeepHull(Vector3 a, Vector3 b, Vector3 c, Vector3 normal, byte part)
+            {
+                mesh.Add(a, b, c, normal, part);
+            }
+            void ClipHull(Vector3 a, Vector3 b, Vector3 c, Vector3 normal, Vector3 inward, byte part, int depth)
+            {
+                var mid = (a + b + c) / 3;
+                bool oa = OverRoom(a, inward), ob = OverRoom(b, inward), oc = OverRoom(c, inward), om = OverRoom(mid, inward);
+                if (!oa && !ob && !oc && !om)
+                {
+                    KeepHull(a, b, c, normal, part);
+                    return;
+                }
+                if (oa && ob && oc && om)
+                    return;
+                if (depth >= 4)
+                {
+                    if (!om)
+                        KeepHull(a, b, c, normal, part);
+                    return;
+                }
+                var ab = (a + b) / 2;
+                var bc = (b + c) / 2;
+                var ca = (c + a) / 2;
+                ClipHull(a, ab, ca, normal, inward, part, depth + 1);
+                ClipHull(ab, b, bc, normal, inward, part, depth + 1);
+                ClipHull(ca, bc, c, normal, inward, part, depth + 1);
+                ClipHull(ab, bc, ca, normal, inward, part, depth + 1);
+            }
             foreach (var p in model.Plates)
             {
-                if (cutters.Count > 0 && p.Name != DesignModel3D.DoorPlateName)
-                {
-                    Vec3d a = model.Vertices[p.A], b = model.Vertices[p.B], c = model.Vertices[p.C];
-                    var middle = new Vector3((float)((a.X + b.X + c.X) / 3), (float)((a.Y + b.Y + c.Y) / 3), (float)((a.Z + b.Z + c.Z) / 3));
-                    var inward = -new Vector3((float)p.Normal.X, (float)p.Normal.Y, (float)p.Normal.Z);
-                    bool over = false;
-                    foreach (var (room, depth) in cutters)
-                        for (int k = 0; k <= 6 && !over; k++)
-                            over = room.Inside(middle + inward * (depth * k / 6));
-                    if (over)
-                        continue;
-                }
-                mesh.Triangles.Add(p.A);
-                mesh.Triangles.Add(p.B);
-                mesh.Triangles.Add(p.C);
-                mesh.Normals.Add((float)p.Normal.X);
-                mesh.Normals.Add((float)p.Normal.Y);
-                mesh.Normals.Add((float)p.Normal.Z);
-                mesh.Parts.Add(p.Name == DesignModel3D.DoorPlateName ? ShipMapModel.DoorClosed : ShipMapModel.Hull);
+                Vec3d va = model.Vertices[p.A], vb = model.Vertices[p.B], vc = model.Vertices[p.C];
+                var a = new Vector3((float)va.X, (float)va.Y, (float)va.Z);
+                var b = new Vector3((float)vb.X, (float)vb.Y, (float)vb.Z);
+                var c = new Vector3((float)vc.X, (float)vc.Y, (float)vc.Z);
+                var normal = new Vector3((float)p.Normal.X, (float)p.Normal.Y, (float)p.Normal.Z);
+                byte part = p.Name == DesignModel3D.DoorPlateName ? ShipMapModel.DoorClosed : ShipMapModel.Hull;
+                if (cutters.Count > 0 && p.Name != DesignModel3D.DoorPlateName && !BelowExposedRooms((a.Z + b.Z + c.Z) / 3))
+                    ClipHull(a, b, c, normal, -normal, part, 0);
+                else
+                    KeepHull(a, b, c, normal, part);
             }
+            if (cutRooms.Count > 0)
+                AddBridgeCollar(mesh, scene.Hull, model.Modules.Where(m => shown.Contains(m.SlotId)).ToList(), segments);
             // Shuttlebay rework 1219: the doors open too, drawn instead of the closed ones while the ship's shuttles fly.
             if (scene.Hull is { Stations.Count: >= 2 } body)
                 foreach (var (a, b, c) in DesignModel3D.DoorTriangles(body, open: true))
@@ -455,6 +501,78 @@ namespace Pulsar4X.Damage
                 float r = (float)(0.5 * Math.Sqrt(s.LengthM * s.LengthM + s.WidthM * s.WidthM + s.HeightM * s.HeightM)) + 0.1f;
                 return c.X + r >= min.X && c.X - r <= max.X && c.Y + r >= min.Y && c.Y - r <= max.Y && c.Z + r >= min.Z && c.Z - r <= max.Z;
             }).Select(s => new Hider(s)).ToList();
+        }
+
+        /// <summary>
+        /// Item 47 R3: the hull is cut round an exposed Command Room rather than having whole plates dropped, and a fairing of hull
+        /// joins the hull behind the room to the room's aft face, so the armour meets the bridge with no open gap. Map only.
+        /// A dorsal room sits on the hull, so it needs no fairing behind it.
+        /// </summary>
+        static void AddBridgeCollar(Builder mesh, HullBody3D? hull, List<ReplayModule3D> rooms, int segments)
+        {
+            if (hull is not { Stations.Count: >= 2 })
+                return;
+            foreach (var room in rooms)
+            {
+                double aft = room.Min.X, fore = room.Max.X;
+                double cy = (room.Min.Y + room.Max.Y) / 2, cz = (room.Min.Z + room.Max.Z) / 2;
+                double hy = (room.Max.Y - room.Min.Y) / 2, hz = (room.Max.Z - room.Min.Z) / 2;
+                // Dorsal: the room stands above the hull's centre.
+                if (cz > 0.6 * hz + 0.5)
+                    continue;
+                if (!(fore > aft) || hy < 1e-3 || hz < 1e-3)
+                    continue;
+                // The neck just aft of the room: the narrowest hull station within a few metres aft of its aft face.
+                double neckX = aft;
+                double neckR = double.MaxValue;
+                foreach (var st in hull.Stations)
+                {
+                    if (st.XM < aft - 4 || st.XM > aft + 0.05)
+                        continue;
+                    double r = Math.Max(st.HalfWidthM, 0) + Math.Max(st.HalfHeightM, 0);
+                    if (r < neckR)
+                    {
+                        neckR = r;
+                        neckX = st.XM;
+                    }
+                }
+                if (neckX >= aft - 0.02)
+                    neckX = aft - 0.4;
+                var ring = HullSection.Ring(hull, neckX, segments);
+                int n = ring.Length;
+                Vector3 OnAft(double y, double z)
+                {
+                    // Point on the aft rectangle in the same direction from the room's centre.
+                    double dy = y - cy, dz = z - cz;
+                    double sy = Math.Abs(dy) > 1e-9 ? hy / Math.Abs(dy) : double.MaxValue;
+                    double sz = Math.Abs(dz) > 1e-9 ? hz / Math.Abs(dz) : double.MaxValue;
+                    double s = Math.Min(sy, sz);
+                    if (double.IsInfinity(s) || s > 1e6)
+                        s = 0;
+                    // Sink a little into the room so the fairing overlaps the drawn bridge.
+                    double px = aft + 0.25;
+                    return new Vector3((float)px, (float)(cy + dy * s), (float)(cz + dz * s));
+                }
+                for (int k = 0; k < n; k++)
+                {
+                    var (y0, z0) = ring[k];
+                    var (y1, z1) = ring[(k + 1) % n];
+                    var a = new Vector3((float)neckX, (float)y0, (float)z0);
+                    var b = new Vector3((float)neckX, (float)y1, (float)z1);
+                    var ca = OnAft(y0, z0);
+                    var cb = OnAft(y1, z1);
+                    var normal = Vector3.Cross(b - a, ca - a);
+                    if (normal.LengthSquared() < 1e-10f)
+                        normal = Vector3.Cross(b - a, cb - a);
+                    if (normal.LengthSquared() < 1e-10f)
+                        continue;
+                    normal = Vector3.Normalize(normal);
+                    mesh.Add(a, b, cb, normal, ShipMapModel.Hull);
+                    mesh.Add(a, cb, ca, normal, ShipMapModel.Hull);
+                    mesh.Add(a, cb, b, -normal, ShipMapModel.Hull);
+                    mesh.Add(a, ca, cb, -normal, ShipMapModel.Hull);
+                }
+            }
         }
 
         /// <summary>A box or cylinder that hides what is inside it, its frame worked out once. Also what a truss is routed round (<see cref="SpineTruss"/>).</summary>

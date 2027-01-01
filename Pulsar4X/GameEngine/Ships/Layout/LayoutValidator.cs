@@ -152,7 +152,7 @@ public sealed class LayoutValidator
                     Report(LayoutIssueCode.ForbiddenFace, slot.SlotId, "Only a solar panel, a sensor or scanner outside the armour, or a part made to sit dorsally may mount dorsally or ventrally.");
                 else if (slot.Spine == SpineMount.Ventral && !LayoutRules.CanMountVentral(slotInput))
                     Report(LayoutIssueCode.ForbiddenFace, slot.SlotId, "This part may mount dorsally, not ventrally.");
-                else if (SpineMounts.IntoHull(layout, slot, style.ArmorClearanceM))
+                else if (SpineMounts.IntoHull(layout, slot, style.ArmorClearanceM) && !(slotInput.DorsalMount && !slotInput.Scanner && slot.Spine == SpineMount.Dorsal))
                     Report(slotInput.Category switch
                     {
                         CoreCategory.Solar => LayoutIssueCode.BuriedSolar,

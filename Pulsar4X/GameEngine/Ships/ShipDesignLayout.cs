@@ -702,7 +702,8 @@ namespace Pulsar4X.Ships
                 SpacedArmorOutlineM = skin,
                 Slots = layout.Slots.Select(s => s.OnSpine ? s : s with { Side = LayoutRules.SideOf(s.RectM, outline, settings.AreaToleranceM2) }).ToList(),
             };
-            return SpineMounts.Settle(wrapped, hull, style);
+            var sunk = inputs.Where(i => i.DorsalMount && !i.Scanner).Select(i => i.SlotId).ToHashSet(StringComparer.Ordinal);
+            return SpineMounts.Settle(wrapped, hull, style, sunk);
         }
 
         /// <summary>How many times a drop snaps and lays out again, at most, before it settles.</summary>

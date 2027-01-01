@@ -37,7 +37,7 @@ namespace Pulsar4X.Damage
             // With no armour there is no hull to draw, nor to mount a part on: the parts stand bare on the ship's truss (ADA-410).
             // A ground vehicle always has its faces.
             bool unarmoured = scene.Hull?.Faces == null && scene.Geometry3D is { Plates.Count: 0 };
-            var drawn = unarmoured ? null : scene.Hull;
+            var drawn = unarmoured ? null : SmoothNose(scene.Hull);
             if (scene.Hull?.Faces is { } faces)
             {
                 // A ground vehicle: its own flat faces.
@@ -301,6 +301,69 @@ namespace Pulsar4X.Damage
         /// a bay door through the armour, job bay-doors-1218), so the skin is left out cleanly over the door, between those edges and
         /// over its span, round the oval section.
         /// </summary>
+        /// <summary>
+        /// Item 47 R3: the drawn hull only. Where the hull falls in between a hardened Command Room and the nose and out again,
+        /// each station's section is raised to the smaller of the fullest sections before and after it, so the nose runs smooth.
+        /// The pointed tip stays. The damage scene's hull is not changed.
+        /// </summary>
+        internal static HullBody3D? SmoothNose(HullBody3D? hull)
+        {
+            if (hull is not { Stations.Count: >= 3 } || hull.Faces != null)
+                return hull;
+            var stations = hull.Stations.ToArray();
+            int n = stations.Length;
+            double Size(int i) => Math.Max(stations[i].HalfWidthM, stations[i].HalfHeightM);
+            // Only the fore part of the ship, where the nose narrows.
+            double foreFrom = stations[0].XM + 0.7 * (stations[^1].XM - stations[0].XM);
+            var changed = false;
+            for (int i = 1; i < n - 1; i++)
+            {
+                if (stations[i].XM < foreFrom || Size(i) <= 1e-6)
+                    continue;
+                double before = 0, after = 0;
+                for (int j = 0; j < i; j++) before = Math.Max(before, Size(j));
+                for (int j = i + 1; j < n; j++) after = Math.Max(after, Size(j));
+                double want = Math.Min(before, after);
+                if (Size(i) + 1e-6 < want)
+                {
+                    double scale = want / Size(i);
+                    stations[i] = stations[i] with { HalfWidthM = stations[i].HalfWidthM * scale, HalfHeightM = stations[i].HalfHeightM * scale };
+                    changed = true;
+                }
+            }
+            IReadOnlyList<IReadOnlyList<double>>? mould = hull.Mould;
+            if (hull.Mould is { Count: > 0 } m && m.Count == n)
+            {
+                var copy = m.Select(row => row.ToArray()).ToArray();
+                int angles = copy[0].Length;
+                for (int k = 0; k < angles; k++)
+                {
+                    for (int i = 1; i < n - 1; i++)
+                    {
+                        if (stations[i].XM < foreFrom)
+                            continue;
+                        double before = 0, after = 0;
+                        for (int j = 0; j < i; j++) before = Math.Max(before, Radius(j, k));
+                        for (int j = i + 1; j < n; j++) after = Math.Max(after, Radius(j, k));
+                        double want = Math.Min(before, after);
+                        double have = Radius(i, k);
+                        if (have > 1e-6 && have + 1e-6 < want)
+                        {
+                            // Raise this angle's factor so the drawn radius reaches the smaller neighbour envelope.
+                            double baseR = Math.Max(stations[i].HalfWidthM, 1e-9);
+                            copy[i][k] = Math.Min(1, copy[i][k] * want / have);
+                            changed = true;
+                        }
+                    }
+                }
+                mould = copy;
+                double Radius(int i, int k) => Math.Max(stations[i].HalfWidthM, stations[i].HalfHeightM) * (k < m[i].Count ? m[i][k] : 1);
+            }
+            if (!changed)
+                return hull;
+            return hull with { Stations = stations, Mould = mould };
+        }
+
         static void Loft(HullBody3D hull, int segments, double thicknessM, string armourKey, List<Vec3d> vertices, List<ReplayPlate3D> plates)
         {
             var stations = hull.Stations;
