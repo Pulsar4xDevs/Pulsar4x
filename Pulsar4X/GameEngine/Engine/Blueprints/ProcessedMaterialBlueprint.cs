@@ -42,15 +42,16 @@ namespace Pulsar4X.Blueprints
         public double? SiftReturnFraction { get; set; }
         public string CargoTypeID { get; set; }
         public long MassPerUnit { get; set; }
+        /// <summary>m^3 of a unit. Not given for a fuel (fuel-storage): the loader works it out from its PartMat or Composition (<see cref="Pulsar4X.Storage.FuelVolumes"/>).</summary>
         public double VolumePerUnit { get; set; }
         
         public string PartMatUniqueID { get; set; }
 
         /// <summary>
         /// Optional. A resource the game keeps as one good but that is really a mix: PartMat id -> mass fraction (they add up to 1).
-        /// Set on the bipropellants (methalox, hydrolox, rp-1: a fuel and LOX at their mix ratio). Only damage scenes use it: a
-        /// tank of such a good is two blocks there, the fuel and the oxidiser (ShipSceneBuilder.StoredGoods). Null for
-        /// everything else.
+        /// Set on the bipropellants (methalox, hydrolox, rp-1: a fuel and LOX at their mix ratio). Their volume comes from it
+        /// (<see cref="Pulsar4X.Storage.FuelVolumes"/>), and a tank of such a good is two blocks in a damage scene, the fuel and the
+        /// oxidiser (ShipSceneBuilder.StoredGoods). Null for everything else.
         /// </summary>
         public Dictionary<string, double> Composition { get; set; }
 
