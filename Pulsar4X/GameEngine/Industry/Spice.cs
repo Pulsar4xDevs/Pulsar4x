@@ -18,7 +18,6 @@ public static class Spice
 {
     public const string MineralId = CoreIds.Spice;
     public const string TechId = CoreIds.SpiceHarvestingTech;
-    public const string HarvesterTemplateId = CoreIds.SpiceHarvester;
 
     /// <summary>
     /// Called when a faction gets full crust readings of a body (<see cref="GeoSurveys.GeoSurveyLevels.GrantCrustAccess"/>

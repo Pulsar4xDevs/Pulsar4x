@@ -294,6 +294,23 @@ public static class GoodSources
                 UnlockedBy = rate > 0 ? "" : tech,
             };
         }
+        if (goodId == Spice.MineralId && game.StartingGameData.GroundComponents != null)
+        {
+            var rigs = game.StartingGameData.GroundComponents.Values.Where(p => p.HarvestKgPerDay > 0).ToList();
+            if (rigs.Count > 0)
+            {
+                var tech = info.Data.Techs.TryGetValue(Spice.TechId, out var known) ? known
+                    : info.Data.LockedTechs.TryGetValue(Spice.TechId, out var lockedTech) ? lockedTech : null;
+                bool researched = tech != null && tech.Level > 0;
+                yield return new GoodSourceView(GoodSourceKind.Mining, "Ground harvesting")
+                {
+                    Facilities = string.Join(", ", rigs.Select(p => p.Name).Distinct().OrderBy(n => n, StringComparer.CurrentCulture)),
+                    Where = "A ground army with a harvester gathers it from the deposit, out of battle.",
+                    Locked = !researched,
+                    UnlockedBy = researched ? "" : tech?.Name ?? "",
+                };
+            }
+        }
         var (miners, minersClosed, minersTech) = Facilities(info, t => Attribute(t, typeof(AsteroidMinerAtb)) != null);
         if (miners.Length > 0 && goodId != Spice.MineralId)
             yield return new GoodSourceView(GoodSourceKind.Mining, "Asteroid mining")

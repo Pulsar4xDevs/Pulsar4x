@@ -1457,14 +1457,13 @@
     "Payload": {
       "UniqueID": "tech-spice-harvesting",
       "Name": "Spice Harvesting",
-      "Description": "How to gather spice from the sands of Arrakis. No other tech leads here: it appears only once your own Crust survey finds spice on Arrakis. Unlocks the Spice Harvester and spice as cargo.",
+      "Description": "How to gather spice from the sands of Arrakis. No other tech leads here: it appears only once your own Crust survey finds spice on Arrakis. Unlocks the Spice Harvester Rig for ground vehicles and spice as cargo.",
       "Category": "tech-category-construction-production",
       "MaxLevel": 1,
       "DataFormula": "1",
       "CostFormula": "(1 + [Level]) * 1500",
       "Unlocks": {
         "1": [
-          "spice-harvester",
           "spice"
         ]
       },
