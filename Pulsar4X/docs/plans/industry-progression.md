@@ -325,7 +325,7 @@ Recipes for 100 kg, in kg:
 What uses them:
 
 - Site-built mines, factories, refineries, warehouses, farms, smelters, chemical plants and burning power plants take no Control Units, and no site-built facility takes raw iron. `BootstrapOrderList.IsLocalBulk` leaves Structural Steel out of the haul.
-- The Mantle Mine, Seabed Mine, Spice Harvester and the surveyors each have a recipe of their own.
+- The Mantle Mine, Seabed Mine and the surveyors each have a recipe of their own.
 - Magnet Coils: ion and plasma engines, warp, jump and FTL drives, railgun, fusion reactor, gravitational surveyor.
 - Advanced Control Units: lasers, beam fire control, active sensors, surveyors, plasma engine, warp, jump and FTL drives, fusion reactor.
 - Heat-Resistant Alloy: nuclear thermal and plasma engines, liquid missile engines, both kinds of reactor.

@@ -137,10 +137,10 @@ public class GoodInspectorTests
     }
 
     [Test]
-    public void OnlyItsOwnMine_DigsSpice()
+    public void OnlyItsOwnRigs_HarvestSpice()
     {
         var mines = Page("spice", atEarth: false).Sources.Where(s => s.Kind == GoodSourceKind.Mining).ToList();
-        Assert.That(mines.Select(s => s.Facilities), Is.EqualTo(new[] { _game.StartingGameData.ComponentTemplates["spice-harvester"].Name }));
+        Assert.That(mines.Select(s => s.Facilities), Is.EqualTo(new[] { _game.StartingGameData.GroundComponents["spice-harvester-rig"].Name }));
     }
 
     [Test]

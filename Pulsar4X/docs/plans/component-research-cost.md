@@ -433,7 +433,7 @@ design is now a prototype).
 1. **Jump drive.** A `jump-drive` template now exists (engines.json; the proposal said there was none). It keeps
    today's `[Mass] * 1 * Pow(PropertyValue('Mass') / 1000, 0.3)`, so a default 1,000 kg drive is 1,000 RP and a
    50,000 kg one about 162,000. Should it get the shape too, and from which unlock tech?
-2. **Spice harvester.** `spice-harvester` (installations.json, an Arrakis mine) is not in the proposal and stays `0`.
+2. **Spice harvester.** `spice-harvester` (installations.json, an Arrakis mine) is not in the proposal and stays `0`. This facility was removed on 2027-01-01.
    Mines are complicated, so should it cost like `dedicated-mine` (`Min(500, 50 * Pow(PropertyValue('Area') /
    1000000, 0.5))`)? Left alone because it is Arrakis content.
 3. **Asteroid miner REF.** REF is the proposal's 100, the warp-start design's rate, but the template default is 1, so

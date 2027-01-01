@@ -98,7 +98,6 @@ public static class CoreIds
     public const string AcademyCandidateSearchTech = "tech-academy-candidate-search";
 
     // Component and installation templates
-    public const string SpiceHarvester = "spice-harvester";
     public const string JumpDrive = "jump-drive";
     public const string CrustSurveyor = "crust-surveyor";
     public const string GeoSurveyor = "geo-surveyor";
@@ -185,7 +184,6 @@ public static class CoreIds
         (CoreIdKind.Tech, nameof(AcademyInstructionTech), AcademyInstructionTech),
         (CoreIdKind.Tech, nameof(AcademyCandidateSearchTech), AcademyCandidateSearchTech),
 
-        (CoreIdKind.ComponentTemplate, nameof(SpiceHarvester), SpiceHarvester),
         (CoreIdKind.ComponentTemplate, nameof(JumpDrive), JumpDrive),
         (CoreIdKind.ComponentTemplate, nameof(CrustSurveyor), CrustSurveyor),
         (CoreIdKind.ComponentTemplate, nameof(CrustSurveyStation), CrustSurveyStation),

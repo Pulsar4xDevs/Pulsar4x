@@ -101,25 +101,19 @@ public class CanopusSpiceUiTests
     }
 
     [Test]
-    public void SpiceHarvester_IsInTheDesigner_OnlyAfterTheResearch_AsAColonyFacility()
+    public void SpiceHarvester_IsNotAColonyFacility_EvenAfterTheResearch()
     {
         var created = CanopusSpiceTests.NewGame(12345678);
         if (!created.Faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
 
-        bool Listed() => Projector(created).ProjectComponentDesigns(created.Faction.Id)!.Templates.Any(t => t.Id == Spice.HarvesterTemplateId);
-        Assert.That(Listed(), Is.False, "locked until Spice Harvesting");
+        bool Listed() => Projector(created).ProjectComponentDesigns(created.Faction.Id)!.Templates
+            .Any(t => t.Id == Pulsar4X.GroundCombat.SpiceHarvesting.HarvesterDesignId || t.Name == "Spice Harvester");
+        Assert.That(Listed(), Is.False);
 
         info.Data.Unlock(Spice.TechId);
         info.Data.IncrementTechLevel(Spice.TechId);
-        var template = Projector(created).ProjectComponentDesigns(created.Faction.Id)!.Templates.Single(t => t.Id == Spice.HarvesterTemplateId);
-        Assert.That(template.Name, Is.EqualTo("Spice Harvester"));
-        Assert.That(template.Description, Does.Contain("spice"));
-
-        var entry = DesignFilterWidget.DescribeTemplate(template);
-        Assert.That(entry.Categories, Is.EqualTo(new[] { "Colony" }));
-        Assert.That(entry.Type, Is.EqualTo("Facility"));
-        var filter = new DesignFilterWidget { SearchText = "spice" };
-        Assert.That(filter.Filter(new[] { template }, DesignFilterWidget.DescribeTemplate), Has.Count.EqualTo(1));
+        Assert.That(Listed(), Is.False, "spice is gathered only by ground vehicles with the Spice Harvester Rig");
+        Assert.That(info.Data.CargoGoods.Contains(Spice.MineralId), Is.True);
     }
 
     [Test]
