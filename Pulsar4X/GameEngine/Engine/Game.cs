@@ -585,6 +585,7 @@ namespace Pulsar4X.Engine
             {
                 // The game being read makes itself current as soon as it exists (ScopeIdsWhileLoading).
                 t_loading = true;
+                LoadGameSteps.Report(LoadGameSteps.ReadingSave);
                 loadedGame = read();
                 t_loading = previousLoading;
                 t_scope = loadedGame;
@@ -592,16 +593,19 @@ namespace Pulsar4X.Engine
                 // Manager is null until SetEntities. The host reads FactionInfoDB
                 // through Entity.TryGetDataBlob, so entities are attached before
                 // accept. Processor setup stays in Rehydrate, after accept succeeds.
+                LoadGameSteps.Report(LoadGameSteps.RestoringEntities);
                 RepairTransferredGhosts(loadedGame);
 
                 foreach (var mgr in loadedGame.GlobalManagerDictionary)
                     mgr.Value.SetEntities();
 
                 // Refuses a galaxy made by another generator version, and recomputes the unexplored galaxy from the seed.
+                LoadGameSteps.Report(LoadGameSteps.RebuildingGalaxy);
                 loadedGame.Galaxy?.AfterLoad(loadedGame);
 
                 accept?.Invoke(loadedGame);
 
+                LoadGameSteps.Report(LoadGameSteps.FinishingLoad);
                 Rehydrate(loadedGame);
             }
             finally

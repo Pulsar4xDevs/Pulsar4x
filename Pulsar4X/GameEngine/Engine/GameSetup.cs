@@ -259,6 +259,7 @@ public static class GameSetup
         if (!string.IsNullOrEmpty(request.ThemeId))
             gameSettings.CurrentTheme = request.ThemeId;
 
+        NewGameSteps.Report(NewGameSteps.CreatingGame);
         Game game = GameFactory.CreateGame(modDataStore, gameSettings);
         // Every id the setup below takes comes from this game, whichever game was made last on this thread.
         using var scope = game.EnterScope();
@@ -285,6 +286,7 @@ public static class GameSetup
             })
             .ToList();
         galaxySettings.StarCount = Math.Max(1, gameSettings.MaxSystems - enabledSystems.Count);
+        NewGameSteps.Report(NewGameSteps.LayingOutGalaxy);
         var anchors = Anchors();
         try
         {
@@ -300,6 +302,7 @@ public static class GameSetup
         }
 
         // Load in the pre-made systems and attach each to the galaxy.
+        NewGameSteps.Report(NewGameSteps.GeneratingSystems);
         foreach (var id in enabledSystems)
         {
             var system = StarSystemFactory.LoadFromBlueprint(game, modDataStore.Systems[id]);
@@ -354,6 +357,7 @@ public static class GameSetup
         if (startingSystem == null || startingBody == null) return null;
 
         // Create the player's faction
+        NewGameSteps.Report(NewGameSteps.CreatingFactions);
         var playerFaction = FactionFactory.CreateBasicFaction(
             game,
             request.FactionName,
@@ -376,10 +380,12 @@ public static class GameSetup
         SpeciesCargo.Register(factionInfoDB.Data, factionInfoDB.Species);
 
         // Setup the starting colony
+        NewGameSteps.Report(NewGameSteps.FoundingColonies);
         ColonyFactory.CreateFromBlueprint(game, playerFaction, playerSpecies, startingSystem, startingBody, modDataStore.Colonies[request.ColonyId]);
         ColonyFactory.PlacePlayerColonies(game, modDataStore, playerFaction, playerSpecies, request.ColonyId);
         if (modDataStore.Species.TryGetValue(request.SpeciesId, out var speciesBlueprint))
             ColonyFactory.PlaceOwnedColonies(game, modDataStore, playerFaction, speciesBlueprint);
+        NewGameSteps.Report(NewGameSteps.PlacingOtherFactions);
         FactionFactory.PlaceFactions(game, modDataStore);
         // The Sol Flashpoint combat test builds its other two sides, fleets and opening engagement round the player's start.
         if (ExpanseFlashpointStart.IsFlashpointStart(request.ColonyId))
@@ -447,6 +453,7 @@ public static class GameSetup
         if (thrumbroodJumps > 0)
             ThrumbroodStart.Apply(game, startingSystem, thrumbroodJumps, modDataStore.ScenarioDefaultStart!.ThrumbroodLarvae ?? 0);
 
+        NewGameSteps.Report(NewGameSteps.FinishingSetup);
         game.PostNewGameInitialization();
 
         return new NewGameResult(game, playerFaction, startingSystem, startingBody);
