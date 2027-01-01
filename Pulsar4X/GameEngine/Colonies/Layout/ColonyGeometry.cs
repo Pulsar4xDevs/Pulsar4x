@@ -169,13 +169,15 @@ namespace Pulsar4X.Colonies.Layout
                     continue;
                 var axis = new Vec2(-edge.Y, edge.X) * (1 / edge.Length);
                 double minA = double.PositiveInfinity, maxA = double.NegativeInfinity, minB = double.PositiveInfinity, maxB = double.NegativeInfinity;
-                foreach (var p in a)
+                for (int k = 0; k < a.Count; k++)
                 {
+                    var p = a[k];
                     double d = p.X * axis.X + p.Y * axis.Y;
                     (minA, maxA) = (Math.Min(minA, d), Math.Max(maxA, d));
                 }
-                foreach (var p in b)
+                for (int k = 0; k < b.Count; k++)
                 {
+                    var p = b[k];
                     double d = p.X * axis.X + p.Y * axis.Y;
                     (minB, maxB) = (Math.Min(minB, d), Math.Max(maxB, d));
                 }
@@ -195,6 +197,39 @@ namespace Pulsar4X.Colonies.Layout
             square[2] = new Vec2(minX + size, minY + size);
             square[3] = new Vec2(minX, minY + size);
             return PolygonsOverlap(square, polygon);
+        }
+
+        /// <summary>
+        /// <see cref="SquareHitsPolygon(double, double, double, IReadOnlyList{Vec2})"/> for a caller that has already found the polygon's bounding box and
+        /// whether it is convex: the same answer, without finding them again for every cell.
+        /// </summary>
+        public static bool SquareHitsPolygon(double minX, double minY, double size, IReadOnlyList<Vec2> polygon,
+            (double MinX, double MinY, double MaxX, double MaxY) polygonBox, bool polygonConvex)
+        {
+            // Bounding boxes apart (or only touching): no shared area.
+            if (minX + size <= polygonBox.MinX + Eps || polygonBox.MaxX <= minX + Eps || minY + size <= polygonBox.MinY + Eps || polygonBox.MaxY <= minY + Eps)
+                return false;
+            var square = SquareCorners;
+            square[0] = new Vec2(minX, minY);
+            square[1] = new Vec2(minX + size, minY);
+            square[2] = new Vec2(minX + size, minY + size);
+            square[3] = new Vec2(minX, minY + size);
+            if (polygonConvex)
+                return !Separated(square, polygon) && !Separated(polygon, square);
+            for (int i = 0, j = square.Length - 1; i < square.Length; j = i++)
+                for (int k = 0, l = polygon.Count - 1; k < polygon.Count; l = k++)
+                    if (SegmentsCross(square[j], square[i], polygon[l], polygon[k]))
+                        return true;
+            return AnyStrictlyInside(square, polygon) || AnyStrictlyInside(polygon, square);
+        }
+
+        /// <summary>The axis-aligned box round a polygon.</summary>
+        public static (double MinX, double MinY, double MaxX, double MaxY) BoxOf(IReadOnlyList<Vec2> polygon)
+        {
+            double minX = double.PositiveInfinity, minY = double.PositiveInfinity, maxX = double.NegativeInfinity, maxY = double.NegativeInfinity;
+            for (int i = 0; i < polygon.Count; i++)
+                (minX, minY, maxX, maxY) = (Math.Min(minX, polygon[i].X), Math.Min(minY, polygon[i].Y), Math.Max(maxX, polygon[i].X), Math.Max(maxY, polygon[i].Y));
+            return (minX, minY, maxX, maxY);
         }
 
         [ThreadStatic] static Vec2[]? _squareCorners;
@@ -220,8 +255,8 @@ namespace Pulsar4X.Colonies.Layout
         static Vec2 Centroid(IReadOnlyList<Vec2> polygon)
         {
             var sum = new Vec2(0, 0);
-            foreach (var p in polygon)
-                sum += p;
+            for (int i = 0; i < polygon.Count; i++)
+                sum += polygon[i];
             return sum * (1.0 / polygon.Count);
         }
     }

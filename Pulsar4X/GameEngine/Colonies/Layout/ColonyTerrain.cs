@@ -274,21 +274,23 @@ namespace Pulsar4X.Colonies.Layout
         public List<int> CellsUnder(IReadOnlyList<Vec2> polygon)
         {
             double minX = double.PositiveInfinity, minY = double.PositiveInfinity, maxX = double.NegativeInfinity, maxY = double.NegativeInfinity;
-            foreach (var p in polygon)
+            for (int i = 0; i < polygon.Count; i++)
             {
-                var t = ToTerrain(p);
+                var t = ToTerrain(polygon[i]);
                 (minX, minY, maxX, maxY) = (Math.Min(minX, t.X), Math.Min(minY, t.Y), Math.Max(maxX, t.X), Math.Max(maxY, t.Y));
             }
             var cells = _cellsUnder ??= new List<int>();
             cells.Clear();
             int c0 = Math.Max(0, (int)Math.Floor(minX / CellM)), c1 = Math.Min(Columns - 1, (int)Math.Floor(maxX / CellM));
             int r0 = Math.Max(0, (int)Math.Floor(minY / CellM)), r1 = Math.Min(Rows - 1, (int)Math.Floor(maxY / CellM));
+            var polygonBox = ColonyGeometry.BoxOf(polygon);
+            bool convex = ColonyGeometry.IsConvex(polygon);
             for (int r = r0; r <= r1; r++)
                 for (int c = c0; c <= c1; c++)
                 {
                     var corner = ToColony(new Vec2(c * CellM, r * CellM));
                     // Most have their middle inside: no need to test their edges.
-                    if (ColonyGeometry.Contains(polygon, new Vec2(corner.X + CellM / 2, corner.Y + CellM / 2)) || ColonyGeometry.SquareHitsPolygon(corner.X, corner.Y, CellM, polygon))
+                    if (ColonyGeometry.Contains(polygon, new Vec2(corner.X + CellM / 2, corner.Y + CellM / 2)) || ColonyGeometry.SquareHitsPolygon(corner.X, corner.Y, CellM, polygon, polygonBox, convex))
                         cells.Add(r * Columns + c);
                 }
             return cells;
@@ -300,7 +302,25 @@ namespace Pulsar4X.Colonies.Layout
         /// between sample points); and neither the steepest cell under it nor the fall across it over its longer side above
         /// <paramref name="slopeLimit"/> (<see cref="BuildingSlopeLimit"/>, or <see cref="RunwaySlopeLimit"/> for a runway). Base terrain only.
         /// </summary>
+        /// <summary>Answers of <see cref="Check"/> since the ground was last graded, which is all that changes them.</summary>
+        Dictionary<(RotatedRect Footprint, double SlopeLimit), FootprintCheck>? _checks;
+        int _checksGraded = -1;
+
         public FootprintCheck Check(RotatedRect footprint, double slopeLimit)
+        {
+            if (_checks == null || _checksGraded != Graded.Count)
+            {
+                _checks = new();
+                _checksGraded = Graded.Count;
+            }
+            if (_checks.TryGetValue((footprint, slopeLimit), out var known))
+                return known;
+            var result = CheckUncached(footprint, slopeLimit);
+            _checks[(footprint, slopeLimit)] = result;
+            return result;
+        }
+
+        FootprintCheck CheckUncached(RotatedRect footprint, double slopeLimit)
         {
             var area = BuildableArea;
             if (footprint.Corners().Any(p => p.X < area.MinX - 1e-9 || p.X > area.MaxX + 1e-9 || p.Y < area.MinY - 1e-9 || p.Y > area.MaxY + 1e-9))

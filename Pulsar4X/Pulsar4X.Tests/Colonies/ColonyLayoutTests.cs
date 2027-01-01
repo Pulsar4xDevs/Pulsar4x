@@ -286,11 +286,11 @@ public class ColonyLayoutTests
         .Single(c => c.TryGetDataBlob<NameDB>(out var name) && name.DefaultName == "Earth HQ");
 
     /// <summary>
-    /// Item 64 round 3, follow-up 3 (Decision 2), and round 4 fix 2: every surface colony of the start gets its saved layout at game start.
-    /// They are made by the end of game start, on their own ground, by the same rules for every faction.
+    /// A player's surface colony gets its saved layout at game start. Another faction's gets none until something first uses it, and then
+    /// the same rules make it.
     /// </summary>
     [Test]
-    public void GameStart_MakesEveryColonysLayout_ByTheSameRules()
+    public void GameStart_MakesThePlayersColonyLayouts_AndTheOthersOnFirstUse()
     {
         var colonies = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).Where(c => !Pulsar4X.Ships.Stations.IsStation(c)).ToList();
         Assert.That(colonies, Is.Not.Empty);
@@ -298,8 +298,10 @@ public class ColonyLayoutTests
         Assert.That(colonies.Any(c => !_game.IsHumanFaction(c.FactionOwnerID)), "another faction's too");
         foreach (var colony in colonies)
         {
-            var made = ColonyLayouts.Saved(colony);
-            Assert.That(made, Is.Not.Null, $"{colony.GetDataBlob<NameDB>().DefaultName} is made at game start");
+            bool player = _game.IsHumanFaction(colony.FactionOwnerID);
+            Assert.That(colony.HasDataBlob<ColonyLayoutDB>(), Is.EqualTo(player), $"{colony.GetDataBlob<NameDB>().DefaultName}: only a player's colony is laid out at game start");
+            var made = ColonyLayouts.Ensure(colony);
+            Assert.That(made, Is.Not.Null, $"{colony.GetDataBlob<NameDB>().DefaultName} is made on first use");
             Assert.That(made!.Plots.Any(p => p.Status == PlotStatus.Built), Is.True, "with its installations placed");
         }
         Assert.That(ColonyLayouts.Saved(EarthHq)!.Terrain.IsFlat, Is.False, "on its own ground");
@@ -508,5 +510,41 @@ public class ColonyLayoutTests
         foreach (var road in earthLayout.Roads)
             Assert.That(ColonyPlacement.CrossesNonRiverWater(earthLayout, road), Is.False,
                 $"Earth HQ road {road.Id} ({road.Kind}) crosses non-river water");
+    }
+
+    /// <summary>
+    /// The same seed lays out the same colonies: every colony's saved layout, made at start or on first use, is the same from one game to the next.
+    /// Installation ids are new GUIDs each game, so they are left out of the comparison.
+    /// </summary>
+    [Test]
+    public void LayoutsOfASeed_AreTheSameEveryTime()
+    {
+        static string Dump(Game game)
+        {
+            var sb = new System.Text.StringBuilder();
+            foreach (var sys in game.Systems)
+                foreach (var c in sys.GetAllEntitiesWithDataBlob<ColonyInfoDB>().Where(c => !Pulsar4X.Ships.Stations.IsStation(c)).OrderBy(c => c.GetDataBlob<NameDB>().DefaultName, StringComparer.Ordinal))
+                {
+                    var l = ColonyLayouts.Ensure(c)!;
+                    sb.Append(c.GetDataBlob<NameDB>().DefaultName).Append(Newtonsoft.Json.JsonConvert.SerializeObject(new { l.LayoutRevision, l.AllocationCounter, l.Complexes, l.Plots, l.ClearanceZones, l.Roads, l.Terrain }));
+                }
+            return System.Text.RegularExpressions.Regex.Replace(sb.ToString(), "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", "guid");
+        }
+
+        static Game Start()
+        {
+            ModsState.RefreshModsList("Data");
+            var mods = ModsState.AvailableMods;
+            var paths = new[] { mods.Single(m => m.Mod.ModName == "Pulsar4x").Path }.ToList();
+            var store = GameLifecycle.LoadModStore(paths, mods.Select(m => m.Path), "Pulsar4x.Scenario.WarpTechStart");
+            return GameLifecycle.CreateGameCore(store, GameLifecycle.BuildQuickstartRequest(paths, GameLifecycle.BuildCatalog(store), 12345))!.Value.game;
+        }
+
+        string first = Dump(Start());
+        string second = Dump(Start());
+        // The extra games become the last made on this thread; put the fixture's game back so later tests still find it.
+        _game.AdoptOnThisThread();
+        Assert.That(second, Is.EqualTo(first), "the same seed lays out the same colonies");
+        Assert.That(first, Does.Contain("Americas Compact"));
     }
 }

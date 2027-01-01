@@ -61,6 +61,12 @@ namespace Pulsar4X.Colonies.Layout
         internal sealed record Stretch(ColonyLayoutRoad Road, Vec2 A, Vec2 Along, double Length, double Before, bool Last)
         {
             public Vec2 Left { get; } = new(-Along.Y, Along.X);
+            /// <summary>Whether the ground at its middle is steep enough for turned side streets; worked out once.</summary>
+            public bool? Steep;
+            /// <summary>Goes up whenever a place beside it stops being open.</summary>
+            public int Version;
+            /// <summary>For each plot size, the places on it and their cost, with the <see cref="Version"/> they were found at.</summary>
+            public readonly Dictionary<FacilityPlot, (int Version, List<(Place Place, double Cost)> Places)> Candidates = new();
             /// <summary>Every <see cref="FrontStepM"/> along it, whether the ground beside it is still open, on the left and on the right.</summary>
             public bool[] OpenLeft = Array.Empty<bool>(), OpenRight = Array.Empty<bool>();
         }
@@ -153,8 +159,11 @@ namespace Pulsar4X.Colonies.Layout
                         continue;
                     for (int k = Math.Max(0, (int)((at - reach) / FrontStepM)); k < s.OpenLeft.Length && k * FrontStepM <= at + reach; k++)
                     {
+                        bool left = s.OpenLeft[k], right = s.OpenRight[k];
                         s.OpenLeft[k] &= !taken.Contains(Door(s, k, 1));
                         s.OpenRight[k] &= !taken.Contains(Door(s, k, -1));
+                        if (left != s.OpenLeft[k] || right != s.OpenRight[k])
+                            s.Version++;
                     }
                 }
             }
@@ -162,6 +171,10 @@ namespace Pulsar4X.Colonies.Layout
             /// <summary>A street was laid, or made longer from one of its points on.</summary>
             public void Add(ColonyLayoutRoad street, int first)
             {
+                // A new road can close a street's open end, which decides its Longer places.
+                foreach (var s in Stretches)
+                    if (s.Last)
+                        s.Version++;
                 Occupancy.Add(street, first);
                 Refused.Clear();
                 for (int i = first; i < street.Points.Count; i++)
@@ -171,8 +184,11 @@ namespace Pulsar4X.Colonies.Layout
                     foreach (var s in Stretches)
                         for (int k = 0; k < s.OpenLeft.Length; k++)
                         {
+                            bool left = s.OpenLeft[k], right = s.OpenRight[k];
                             s.OpenLeft[k] &= !band.Contains(Door(s, k, 1));
                             s.OpenRight[k] &= !band.Contains(Door(s, k, -1));
+                            if (left != s.OpenLeft[k] || right != s.OpenRight[k])
+                                s.Version++;
                         }
                     Openings.RemoveAll(o => band.Contains(o.Centre));
                 }
@@ -255,8 +271,26 @@ namespace Pulsar4X.Colonies.Layout
                 }
                 return plot;
             }
+            int roadsBefore = layout.Roads.Count;
+            var lengthsBefore = layout.Roads.Select(r => r.Points.Count).ToList();
             if (LayNewStreet(layout, frontage.Occupancy, size))
+            {
+                // The frontage takes in the new street and its road itself, as a rebuild would, instead of being made again.
+                if (frontage.Revision == layout.LayoutRevision - 1)
+                {
+                    for (int i = 0; i < layout.Roads.Count; i++)
+                    {
+                        var road = layout.Roads[i];
+                        if (i >= roadsBefore)
+                            frontage.Add(road, 1);
+                        else if (road.Points.Count > lengthsBefore[i])
+                            frontage.Add(road, lengthsBefore[i]);
+                    }
+                    frontage.Unfit.Clear();
+                    frontage.Revision = layout.LayoutRevision;
+                }
                 return PlaceOnStreet(layout, kind, size, out reason);
+            }
             frontage.Refused.Add(size);
             reason = NoRoom;
             return null;
@@ -318,13 +352,37 @@ namespace Pulsar4X.Colonies.Layout
         /// <summary>Every place to try on one stretch of road, by its score with the street it needs.</summary>
         static PriorityQueue<Place, double> Places(ColonyLayoutDB layout, Frontage frontage, int i, HashSet<Place> unfit, Town town)
         {
-            var places = new List<(Place, double)>();
             var size = town.Size;
+            var s = frontage.Stretches[i];
+            if (!s.Candidates.TryGetValue(size, out var cached) || cached.Version != s.Version)
+            {
+                cached = (s.Version, Candidates(layout, s, i, size));
+                s.Candidates[size] = cached;
+            }
+            var places = new List<(Place, double)>(cached.Places.Count);
+            foreach (var (place, cost) in cached.Places)
+                Add(place, cost);
+            return new PriorityQueue<Place, double>(places);
+
+            void Add(Place place, double cost)
+            {
+                if (unfit.Contains(place))
+                    return;
+                var (rect, _, _, length) = PlotAt(s, place, size);
+                if (town.Score(rect) is { } score)
+                    places.Add((place, score + cost + (place.Manner == Manner.Beside ? 0 : StreetMetreCost * length)));
+            }
+        }
+
+        /// <summary>Every place on one stretch that the ground beside it leaves open, with what its street costs, before scoring.</summary>
+        static List<(Place Place, double Cost)> Candidates(ColonyLayoutDB layout, Stretch s, int i, FacilityPlot size)
+        {
+            var places = new List<(Place, double)>();
             // How many steps either way of its entrance a plot's front takes.
             int half = (int)((size.LengthM / 2 - 1) / FrontStepM);
-            var s = frontage.Stretches[i];
-            foreach (sbyte side in new sbyte[] { 1, -1 })
+            for (int sideIndex = 0; sideIndex < 2; sideIndex++)
             {
+                sbyte side = sideIndex == 0 ? (sbyte)1 : (sbyte)-1;
                 var open = side > 0 ? s.OpenLeft : s.OpenRight;
                 // The last place along it that is taken, and the next one.
                 int taken = -1000, next = Array.IndexOf(open, false);
@@ -339,9 +397,12 @@ namespace Pulsar4X.Colonies.Layout
                         Add(new Place(i, k * FrontStepM, side, Manner.Beside, side, 0, 0), 0);
                 }
                 if (s.Last && s.Road.Kind != LayoutRoadKind.Regional && OpenEnd(layout, s.Road))
-                    foreach (double on in new[] { 0, size.LengthM / 4, size.LengthM / 2 + 1 })
+                    for (int onIndex = 0; onIndex < 3; onIndex++)
+                    {
+                        double on = onIndex == 0 ? 0 : onIndex == 1 ? size.LengthM / 4 : size.LengthM / 2 + 1;
                         Add(new Place(i, s.Length, side, Manner.Longer, side, 0, on), StreetCost / 2);
-                bool steep = layout.Terrain.GradientAt(s.A + s.Along * (s.Length / 2)).Length > 0.04;
+                    }
+                bool steep = s.Steep ??= layout.Terrain.GradientAt(s.A + s.Along * (s.Length / 2)).Length > 0.04;
                 // The places step from an opening to the next, so a side street is at one where it can be. One at an opening may also reach in
                 // behind the plots along this road.
                 double opening = NextOpening(s);
@@ -350,22 +411,24 @@ namespace Pulsar4X.Colonies.Layout
                     if (!open[Math.Clamp((int)Math.Round(t / FrontStepM), 0, open.Length - 1)])
                         continue;
                     bool at = Math.Abs(Math.IEEERemainder(t - opening, BlockM)) < 1;
-                    foreach (sbyte flank in new sbyte[] { 1, -1 })
-                        foreach (double turn in steep ? new[] { 0, 0.45, -0.45 } : new[] { 0.0 })
-                            foreach (double on in at && turn == 0 ? Reaches : Reaches[..1])
+                    for (int flankIndex = 0; flankIndex < 2; flankIndex++)
+                    {
+                        sbyte flank = flankIndex == 0 ? (sbyte)1 : (sbyte)-1;
+                        for (int turnIndex = 0; turnIndex < (steep ? 3 : 1); turnIndex++)
+                        {
+                            double turn = turnIndex == 0 ? 0 : turnIndex == 1 ? 0.45 : -0.45;
+                            for (int onIndex = 0; onIndex < (at && turn == 0 ? Reaches.Length : 1); onIndex++)
+                            {
+                                double on = Reaches[onIndex];
                                 Add(new Place(i, t, side, Manner.Branch, flank, turn, on), StreetCost + (turn != 0 ? 20 : 0) + (at ? 0 : OffBlockCost));
+                            }
+                        }
+                    }
                 }
             }
 
-            void Add(Place place, double cost)
-            {
-                if (unfit.Contains(place))
-                    return;
-                var (rect, _, _, length) = PlotAt(s, place, size);
-                if (town.Score(rect) is { } score)
-                    places.Add((place, score + cost + (place.Manner == Manner.Beside ? 0 : StreetMetreCost * length)));
-            }
-            return new PriorityQueue<Place, double>(places);
+            void Add(Place place, double cost) => places.Add((place, cost));
+            return places;
         }
 
         /// <summary>Whether a street's end meets no other road, so it may be made longer.</summary>
@@ -529,6 +592,7 @@ namespace Pulsar4X.Colonies.Layout
             double length = Math.Min(size.LengthM + 20, 200);
             bool network = layout.Roads.Any(Fronted);
             var tried = new List<Vec2>();
+            var search = new ColonyPlacement.RoadSearch(layout);
             foreach (var rect in ColonyPlacement.Candidates(layout, new FacilityFootprint(length, size.WidthM, 1)))
             {
                 if (tried.Any(p => (p - rect.Centre).Length < NewStreetApartM))
@@ -546,7 +610,7 @@ namespace Pulsar4X.Colonies.Layout
                     if (tried.Count == NewStreetTries)
                         return false;
                     tried.Add(rect.Centre);
-                    on = ColonyPlacement.RoadOn(layout, from, rect.Along * -1);
+                    on = search.RoadOn(from, rect.Along * -1);
                     if (on == null || on.Points.Zip(on.Points.Skip(1)).Any(s => ColonyGeometry.SegmentHitsPolygon(s.First, s.Second, plot.Corners())))
                         continue;
                 }

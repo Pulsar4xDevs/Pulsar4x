@@ -280,10 +280,13 @@ namespace Pulsar4X.Colonies.Layout
                     }
             }
 
-            /// <summary>Each index bucketed near a box, once.</summary>
-            IEnumerable<int> Near(Dictionary<(int, int), List<int>> buckets, (double MinX, double MinY, double MaxX, double MaxY) box)
+            readonly List<int> _near = new();
+
+            /// <summary>Each index bucketed near a box, once, in <see cref="_near"/>.</summary>
+            List<int> Near(Dictionary<(int, int), List<int>> buckets, (double MinX, double MinY, double MaxX, double MaxY) box)
             {
                 _stamp++;
+                _near.Clear();
                 for (int i = (int)Math.Floor(box.MinX / BucketM); i <= (int)Math.Floor(box.MaxX / BucketM); i++)
                     for (int j = (int)Math.Floor(box.MinY / BucketM); j <= (int)Math.Floor(box.MaxY / BucketM); j++)
                         if (buckets.TryGetValue((i, j), out var list))
@@ -291,8 +294,9 @@ namespace Pulsar4X.Colonies.Layout
                                 if (_seen[index] != _stamp)
                                 {
                                     _seen[index] = _stamp;
-                                    yield return index;
+                                    _near.Add(index);
                                 }
+                return _near;
             }
 
             /// <summary>Whether a shape shares no ground with any plot, reserved boundary, growth corridor or clearance zone (as <see cref="ColonyComplexes.IsFree"/>).</summary>
@@ -483,6 +487,24 @@ namespace Pulsar4X.Colonies.Layout
 
         /// <summary>A road on from a street's end to the nearest road of the network; null when none is found.</summary>
         internal static ColonyLayoutRoad? RoadOn(ColonyLayoutDB layout, Vec2 end, Vec2 way) => RoadFrom(layout, end, way, null);
+
+        /// <summary>
+        /// Road searches of one layout as it is, on one search grid made at the first search: the same roads as <see cref="RoadOn"/>, without
+        /// making the grid again for each try.
+        /// </summary>
+        internal sealed class RoadSearch
+        {
+            readonly ColonyLayoutDB _layout;
+            Grid? _grid;
+
+            public RoadSearch(ColonyLayoutDB layout) => _layout = layout;
+
+            public ColonyLayoutRoad? RoadOn(Vec2 end, Vec2 way)
+            {
+                _grid ??= new Grid(_layout, LocalRoadWidthM, null, null);
+                return RoadFrom(_layout, end, way, null, grid: _grid);
+            }
+        }
 
         /// <summary>Whether a footprint has a road at its side: one that is not a taxiway, no further than <see cref="LotGapM"/> and a metre and a half from it.</summary>
         public static bool Reached(ColonyLayoutDB layout, RotatedRect footprint)

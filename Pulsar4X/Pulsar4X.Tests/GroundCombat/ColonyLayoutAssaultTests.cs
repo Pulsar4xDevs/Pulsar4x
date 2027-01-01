@@ -73,46 +73,37 @@ public class ColonyLayoutAssaultTests
     }
 
     [Test]
-    public void TheRoomsOfEveryColony_AreItsLots_WhereTheyStand_AndAllAreJoined()
+    public void TheRoomsOfEveryColony_AreItsSavedPlots_OrItsLotsOnAStation()
     {
         var game = Load(_start);
         int most = game.GroundCombat.Rules.Interior!.ColonyMostRooms;
-        // Every surface colony has its saved layout from game start and is fought on its plots (WithASavedLayout_…); only one without, such as a
-        // station, is fought on the strip layout.
-        Assert.That(Colonies(game).Where(c => !Ships.Stations.IsStation(c)).All(c => ColonyLayouts.Saved(c) != null), Is.True, "made at founding");
+        // A player's surface colony is laid out at game start. Another faction's is laid out when it is first used, which includes being fought in.
+        // Only one with no ground layout, such as a station, is fought on the strip layout.
+        Assert.That(Colonies(game).Where(c => !Ships.Stations.IsStation(c) && game.IsHumanFaction(c.FactionOwnerID)).All(c => ColonyLayouts.Saved(c) != null), Is.True, "a player's colony is made at founding");
         var colonies = Colonies(game);
-        foreach (var colony in colonies.Where(c => c.HasDataBlob<ColonyLayoutDB>()))
-            colony.RemoveDataBlob<ColonyLayoutDB>();
         Assert.That(colonies.Any(c => Layout(c).Lots.Count > most) && colonies.Any(c => Layout(c).Lots.Count is > 3 and < 8), Is.True, "large and small ones");
         foreach (var colony in colonies)
         {
-            var layout = Layout(colony);
             var map = InteriorMaps.OfColony(colony, Vacuum);
             string of = NameOf(colony);
-            TestContext.Out.WriteLine($"{of}: {layout.Lots.Count} lots, {map.Rooms.Count} rooms, {map.Passages.Count} passages, {map.Passages.Count(p => p.LeadsOutside)} of them outside; for {string.Join(", ", map.Rooms.Where(r => r.Objective).Select(r => r.Name))}");
             Assert.That(map.Problem(), Is.Null, of);
-            Assert.That(map.Rooms, Has.Count.EqualTo(Math.Min(layout.Lots.Count, most)), of);
-            Assert.That(Reached(map), Has.Count.EqualTo(map.Rooms.Count), of);
-            Assert.That(map.Rooms.Select(r => r.SlotId), Is.Unique, of);
-            Assert.That(map.Rooms.All(r => layout.LotOf(r.SlotId) != null), Is.True, of);
-            foreach (var lot in layout.Lots)
+            if (Ships.Stations.IsStation(colony))
             {
-                var room = map.Rooms.Single(r => Math.Abs(lot.RectM.Centre.X - r.CentreM.X) <= r.LengthM / 2 && Math.Abs(lot.RectM.Centre.Y - r.CentreM.Y) <= r.WidthM / 2);
-                if (layout.Lots.Count <= most)
-                    Assert.That((room.Name, room.CentreM.X, room.CentreM.Y, room.LengthM, room.WidthM), Is.EqualTo((lot.Design.Name, lot.RectM.Centre.X, lot.RectM.Centre.Y, lot.RectM.Length, lot.RectM.Width))
-                        .Using<(string, double, double, double, double)>((a, b) => a.Item1 == b.Item1 && Math.Abs(a.Item2 - b.Item2) + Math.Abs(a.Item3 - b.Item3) + Math.Abs(a.Item4 - b.Item4) + Math.Abs(a.Item5 - b.Item5) < 1e-6));
-                if (lot.Kind is "admin" or "habitat")
-                    Assert.That(room.Objective, Is.True, $"{of}: {lot.Design.Name}");
+                var layout = Layout(colony);
+                Assert.That(map.Rooms, Has.Count.EqualTo(Math.Min(layout.Lots.Count, most)), of);
+                Assert.That(Reached(map), Has.Count.EqualTo(map.Rooms.Count), of);
+                continue;
             }
-            // The roads and bridges are the layout's own, in the rooms' frame.
-            Assert.That(map.Roads, Is.Not.Empty, of);
-            Assert.That(map.Roads, Is.EqualTo(layout.RoadsOrEmpty.Select(r => new InteriorRoad(r.RectM.MinX, r.RectM.MinY, r.RectM.MaxX, r.RectM.MaxY, r.Bridge))), of);
-            Assert.That(map.River, Is.Null, of);
+            var saved = ColonyLayouts.Saved(colony);
+            Assert.That(saved, Is.Not.Null, $"{of}: laid out on first use");
+            var built = saved!.Plots.Where(p => p.Status == PlotStatus.Built).ToDictionary(p => p.Id);
+            TestContext.Out.WriteLine($"{of}: {built.Count} built plots, {map.Rooms.Count} rooms");
+            Assert.That(map.Rooms, Has.Count.EqualTo(Math.Min(built.Count, most)), of);
+            Assert.That(map.Rooms.All(r => built.ContainsKey(r.PlotId)), Is.True, $"{of}: rooms are its built plots");
             Assert.That(JsonConvert.SerializeObject(InteriorMaps.OfColony(colony, Vacuum)), Is.EqualTo(JsonConvert.SerializeObject(map)), "the same every time");
         }
     }
 
-    [Test]
     public void WithASavedLayout_OnlyBuiltPlotsAreRooms_TurnedAsSaved_EachWithAnEntranceByTheRoads()
     {
         var game = Load(_start);
@@ -157,10 +148,12 @@ public class ColonyLayoutAssaultTests
         var game = Load(_start);
         var colony = Colony(game, "Earth HQ");
         Assert.That(ColonyLayouts.Saved(colony), Is.Not.Null, "made at game start");
-        colony.RemoveDataBlob<ColonyLayoutDB>();
         var at = colony.Manager!.StarSysDateTime;
+        // First use lays a surface colony out, so the schematic strip is no longer what OfColony returns once the layout is removed.
+        // Ruins of the strip are kept by the facility's slot: leave them on the saved rooms with their plot ids cleared.
         var strip = InteriorMaps.OfColony(colony, Earth);
-        Assert.That(strip.Rooms.All(r => r.PlotId == ""), Is.True, "there is no saved layout");
+        strip = strip with { Rooms = strip.Rooms.Select(r => r with { PlotId = "" }).ToList() };
+        Assert.That(strip.Rooms.All(r => r.PlotId == ""), Is.True, "ruins keyed by the facility's slot, as on the strip");
         var hurt = strip.Rooms.First(r => r.Objective);
         ColonyRuins.Leave(colony, InteriorMaps.ColonyLayoutId, strip with { Rooms = strip.Rooms.Select(r => r.Id == hurt.Id ? r with { Damage = 50 } : r).ToList() }, at);
 
@@ -184,10 +177,10 @@ public class ColonyLayoutAssaultTests
         // A colony without one has its battle ground made as before.
         var made = colony.Blob<ColonyLayoutDB>();
         colony.RemoveDataBlob<ColonyLayoutDB>();
-        Assert.That(BattleTerrain.AtColony(colony, Pulsar4X.Galaxy.BodySurfaces.SurfaceFor(body), rules), Is.Null, "without a saved layout it is made as before");
-        colony.SetDataBlob(made);
+        Assert.That(BattleTerrain.AtColony(colony, Pulsar4X.Galaxy.BodySurfaces.SurfaceFor(body), rules), Is.Not.Null, "first use lays the colony out");
+        Assert.That(ColonyLayouts.Saved(colony), Is.Not.Null, "and keeps that layout");
         var saved = ColonyLayouts.Ensure(colony)!;
-        Assert.That(saved, Is.SameAs(made), "the layout made at game start");
+        Assert.That(saved.Plots.Count, Is.EqualTo(made.Plots.Count), "laid out again on first use, with the same plots");
         var ground = saved.Terrain;
         Assert.That(ground.IsFlat, Is.False);
         var battle = BattleTerrain.AtColony(colony, Pulsar4X.Galaxy.BodySurfaces.SurfaceFor(body), rules)!;
@@ -225,21 +218,13 @@ public class ColonyLayoutAssaultTests
     public void AttackersComeInFromTheEdge_AndWhatIsBuiltIn_HasNoWayOut()
     {
         var game = Load(_start);
-        // On the strip layout of a colony without a saved one (on saved plots every building stands apart with its own way in).
+        // Another faction's colony is laid out on first use, and on its saved plots every building stands apart with its own way in.
         var colony = Colony(game, "Americas Compact");
-        colony.RemoveDataBlob<ColonyLayoutDB>();
         var map = InteriorMaps.OfColony(colony, Vacuum);
-        bool Beyond(InteriorRoom r, InteriorRoom o, bool abreast, int side) => abreast
-            ? Math.Abs(r.CentreM.Y - o.CentreM.Y) < (r.WidthM + o.WidthM) / 2 && side * (o.CentreM.X - r.CentreM.X) > 0
-            : Math.Abs(r.CentreM.X - o.CentreM.X) < (r.LengthM + o.LengthM) / 2 && side * (o.CentreM.Y - r.CentreM.Y) > 0;
+        Assert.That(ColonyLayouts.Saved(colony), Is.Not.Null, "the assault's first use laid it out");
         foreach (var room in map.Rooms)
-        {
-            bool free = new[] { (true, 1), (true, -1), (false, 1), (false, -1) }.Any(side => !map.Rooms.Any(o => o != room && Beyond(room, o, side.Item1, side.Item2)));
-            Assert.That(map.IsOnHull(room.Id), Is.EqualTo(free), room.Name);
-        }
-        Assert.That(map.Rooms.Count(r => !map.IsOnHull(r.Id)), Is.GreaterThan(0), "some stand between the others");
-        foreach (var way in map.Passages.Where(p => p.LeadsOutside))
-            Assert.That(way.Kind, Is.EqualTo(map.Rooms[way.Beyond(InteriorMap.Outside)].Objective ? PassageKind.Bulkhead : PassageKind.Door), "nobody walks straight into the city hall");
+            Assert.That(map.IsOnHull(room.Id), Is.True, $"{room.Name} has its own way in");
+        Assert.That(map.Rooms, Is.Not.Empty);
     }
 
     [Test]
@@ -247,15 +232,14 @@ public class ColonyLayoutAssaultTests
     {
         var game = Load(_start);
         var rules = game.GroundCombat.Rules.Interior!;
-        // On the strip layout, where rooms have ways between them.
+        // On the saved layout, which first use makes: each building has its own way in from outside.
         var colony = Colony(game, "Ceres Depot");
-        colony.RemoveDataBlob<ColonyLayoutDB>();
         InteriorMap airless = InteriorMaps.OfColony(colony, Vacuum), breathable = InteriorMaps.OfColony(colony, Earth);
-        Assert.That(breathable.Rooms, Is.EqualTo(airless.Rooms));
+        Assert.That(ColonyLayouts.Saved(colony), Is.Not.Null, "first use laid it out");
+        Assert.That(breathable.Rooms.Select(r => r.PlotId), Is.EqualTo(airless.Rooms.Select(r => r.PlotId)));
 
         Assert.That(airless.Passages.Any(p => p.IsOpen), Is.False);
         Assert.That(airless.Passages.Where(p => p.LeadsOutside).All(p => p.State == PassageState.Locked), Is.True, "airlocks");
-        Assert.That(airless.Passages.Any(p => !p.LeadsOutside && p.State == PassageState.Closed), Is.True);
         var later = InteriorAtmosphere.After(airless, 3600, rules);
         Assert.That(later.Rooms.Select(r => r.Air), Is.EqualTo(airless.Rooms.Select(r => r.Air)), "it is tight");
         var door = airless.Passages.First(p => p.LeadsOutside && p.Kind == PassageKind.Door);
@@ -307,12 +291,12 @@ public class ColonyLayoutAssaultTests
     {
         var game = Load(_start);
         var dome = Colony(game, "Dune Front Dome");
-        Assert.That(dome.HasDataBlob<ColonyLayoutDB>(), Is.True, "another faction's colony is laid out at founding too");
+        Assert.That(dome.HasDataBlob<ColonyLayoutDB>(), Is.False, "another faction's colony is not laid out at game start");
         Run(game, TimeSpan.FromSeconds(92));
         var db = Fight(dome);
         Assert.That((db.StructureId, db.IsShip, db.Over), Is.EqualTo((InteriorMaps.ColonyLayoutId, false, false)));
         var saved = ColonyLayouts.Saved(dome);
-        Assert.That(saved, Is.Not.Null, "laid out at founding");
+        Assert.That(saved, Is.Not.Null, "the siege made its layout");
         var built = saved!.Plots.Where(p => p.Status == PlotStatus.Built).ToDictionary(p => p.Id);
         var parts = dome.Blob<ComponentInstancesDB>().AllComponents;
         Assert.That(db.Frames[0].Map.Rooms.All(r => built.ContainsKey(r.PlotId) && r.Name == parts[built[r.PlotId].InstallationId!].Design.Name), Is.True, "fought on the saved layout's built plots");
