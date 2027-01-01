@@ -70,15 +70,15 @@ public static class MarketSeat
 
     /// <summary>
     /// True when the colony's market may set prices by itself: a market head is seated, or the colony belongs to an NPC
-    /// faction (not the local human player), whose markets are always run for it. Gates auto-priced rows and the
-    /// warehouse Max sale.
+    /// faction (not a human player's, <see cref="Game.IsHumanFaction"/>), whose markets are always run for it. Gates
+    /// auto-priced rows and the warehouse Max sale.
     /// </summary>
     public static bool ManagesMarket(Entity colony)
     {
         if (HasHead(colony))
             return true;
         var game = colony.Manager?.Game;
-        return game == null || game.LocalHumanFactionId < 0 || colony.FactionOwnerID != game.LocalHumanFactionId;
+        return game == null || !game.IsHumanFaction(colony.FactionOwnerID);
     }
 
     /// <summary>True when the person is the seated market head of the colony they are assigned to.</summary>

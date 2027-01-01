@@ -90,7 +90,7 @@ public static class ColonyAutomation
            * Sectors.PointFactor(line, design) * RepeatEfficiency.Factor(line, design);
 
     static bool IsNpc(Entity? colony)
-        => colony?.Manager?.Game is { LocalHumanFactionId: >= 0 } && !Pulsar4X.Logistics.StockRules.IsPlayerColony(colony);
+        => colony?.Manager?.Game is { HasHumanFaction: true } &&!Pulsar4X.Logistics.StockRules.IsPlayerColony(colony);
 
     static FactionInfoDB? Info(Entity? colony)
         => colony is { IsValid: true, Manager: not null } && colony.Manager.Game.Factions.TryGetValue(colony.FactionOwnerID, out var faction)

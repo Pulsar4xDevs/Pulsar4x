@@ -22,7 +22,7 @@ public static class StanceReaction
     {
         if (game == null || callerId == targetId)
             return;
-        if (targetId == game.LocalHumanFactionId || targetId == game.GameMasterFaction?.Id || targetId == Game.NeutralFactionId)
+        if (game.IsHumanFaction(targetId) ||targetId == game.GameMasterFaction?.Id || targetId == Game.NeutralFactionId)
             return;
         if (!game.Factions.TryGetValue(targetId, out var target) || !target.IsValid || !target.TryGetDataBlob<FactionInfoDB>(out var targetInfo))
             return;

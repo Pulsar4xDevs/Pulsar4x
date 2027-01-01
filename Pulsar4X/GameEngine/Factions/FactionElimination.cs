@@ -12,6 +12,7 @@ using Pulsar4X.Names;
 using Pulsar4X.People;
 using Pulsar4X.Ships;
 using Pulsar4X.Storage;
+using Pulsar4X.Technology;
 using Pulsar4X.Thrumbrood;
 
 namespace Pulsar4X.Factions;
@@ -28,9 +29,9 @@ public static class FactionElimination
     {
         if (faction.Id == game.GameMasterFaction.Id || faction.Id == Game.NeutralFactionId)
             return true;
-        if (faction.Id == game.LocalHumanFactionId)
+        if (game.IsHumanFaction(faction.Id))
             return true;
-        // Player factions (including multiplayer human factions) do not auto-hire.
+        // Player factions do not auto-hire either.
         if (!info.AutoHires)
             return true;
         if (faction.HasDataBlob<ThrumbroodFactionDB>())
@@ -154,12 +155,15 @@ public static class FactionElimination
             null,
             recipients));
 
-        // Remove leftover ships, fleets, armies and commanders owned by this faction.
+        // Remove leftover ships, fleets, armies, labs and commanders owned by this faction.
         // Shared species are deliberately kept so other factions' colonies using them keep working.
         foreach (var system in game.Systems)
         {
             foreach (var ship in system.GetAllEntitiesWithDataBlob<ShipInfoDB>().Where(e => e.IsValid && e.FactionOwnerID == factionId).ToList())
                 ship.Destroy();
+            // A lab is its own entity beside the colony; left behind, the research processor looks up a faction that is gone.
+            foreach (var lab in system.GetAllEntitiesWithDataBlob<ResearcherDB>().Where(e => e.IsValid && e.FactionOwnerID == factionId).ToList())
+                lab.Destroy();
             foreach (var fleet in system.GetAllEntitiesWithDataBlob<FleetDB>().Where(e => e.IsValid && e.FactionOwnerID == factionId).ToList())
                 fleet.Destroy();
             foreach (var army in system.GetAllEntitiesWithDataBlob<ArmyDB>().Where(e => e.IsValid && e.FactionOwnerID == factionId).ToList())

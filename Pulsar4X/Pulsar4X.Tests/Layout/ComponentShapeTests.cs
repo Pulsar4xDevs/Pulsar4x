@@ -57,6 +57,25 @@ public class ComponentShapeTests
         Assert.That(_designs.Count(d => d.Scenario == "expanse"), Is.GreaterThan(0));
     }
 
+    /// <summary>
+    /// A zone of a ring panel rolled back by its angle (<see cref="ShipSceneBuilder"/> Roll): its extents along its span and across
+    /// its thickness, from its turned section. Null when the zone has no section.
+    /// </summary>
+    static (double Span, double Thickness)? Unrolled(ZoneSolid3D solid, double deg)
+    {
+        if (solid.Section is not { Count: > 0 } section)
+            return null;
+        double c = Math.Cos(deg * Math.PI / 180), sn = Math.Sin(deg * Math.PI / 180);
+        double flip = solid.AxisM.X < 0 ? -1 : 1;
+        // Roll turns (across to port, up) by deg; turn back by -deg.
+        var back = section.Select(q =>
+        {
+            double y = flip * q.X, z = q.Y;
+            return (Y: y * c + z * sn, Z: -y * sn + z * c);
+        }).ToList();
+        return (back.Max(p => p.Y) - back.Min(p => p.Y), back.Max(p => p.Z) - back.Min(p => p.Z));
+    }
+
     static ComponentDesign PartOf(ShipDesign design, SlotPlacement slot)
         => design.Components.First(c => c.design.UniqueID == slot.ComponentDesignId).design;
 
@@ -84,13 +103,34 @@ public class ComponentShapeTests
                 if (slot.OnSpine)
                     (w, h) = (h, w);
                 string name = $"{scenario} {design.Name} {part.Name} ({slot.SlotId})";
-                if (!Near(placedL, l) || !Near(placedW, w) || !Near(slot.HeightM, h))
+                // A ring panel at an angle is checked against its turned box below.
+                if (slot.RadialDeg == null && (!Near(placedL, l) || !Near(placedW, w) || !Near(slot.HeightM, h)))
                     failures.Add($"{name}: placed {placedL:0.00} x {placedW:0.00} x {slot.HeightM:0.00}, own {l:0.00} x {w:0.00} x {h:0.00}");
                 var solids = scene.Geometry3D!.Modules.Where(m => m.SlotId == slot.SlotId && m.Solid != null && m.ZoneId is not ("warp-ring" or "warp-spoke"))
                     .GroupBy(m => m.ZoneId).Select(g => g.First().Solid!).ToList();
                 // A warp drive's ring zone is drawn as the ring round the hull (its beads), so its own solids may stand lower.
                 bool ring = part.HasAttribute<Pulsar4X.Movement.WarpDriveAtb>();
                 double tallest = solids.Count > 0 ? solids.Max(s => s.HeightM) : h;
+                if (slot.OnSpine && slot.RadialDeg is double deg)
+                {
+                    // Three or more panels of one design stand in a ring (job mount-roll-thirds-1220): a panel at an angle keeps its
+                    // own span (SpanM), and its plan box and its height are that span and its thickness seen from above and from the
+                    // side, so compare those boxes with the turned panel's own.
+                    double span = h, thickness = w;
+                    double c = Math.Abs(Math.Cos(deg * Math.PI / 180)), sn = Math.Abs(Math.Sin(deg * Math.PI / 180));
+                    double across = c * span + sn * thickness, up = sn * span + c * thickness;
+                    if (!Near(placedL, l) || !Near(slot.SpanM, span) || !Near(slot.RectM.Width, across) || !Near(slot.HeightM, up))
+                        failures.Add($"{name}: at {deg:0}° in its ring, placed {placedL:0.00} x {slot.RectM.Width:0.00} x {slot.HeightM:0.00}, span {slot.SpanM:0.00}; own {l:0.00} long, span {span:0.00}, thickness {thickness:0.00}, turned box {across:0.00} x {up:0.00}");
+                    // Each zone's turned section, rolled back by its angle: along its span and across its thickness, as built upright.
+                    var own = scene.Geometry3D!.Modules.Where(m => m.SlotId == slot.SlotId && m.Solid != null && m.ZoneId is not ("warp-ring" or "warp-spoke"))
+                        .GroupBy(m => m.ZoneId).Select(g => Unrolled(g.First().Solid!, deg)).ToList();
+                    if (own.Any(o => o == null))
+                        failures.Add($"{name}: at {deg:0}° in its ring, a zone has no turned section to measure");
+                    else if (!Near(own.Sum(o => o!.Value.Span), span) || !Near(own.Max(o => o!.Value.Thickness), thickness))
+                        failures.Add($"{name}: at {deg:0}° in its ring, its solids span {own.Sum(o => o!.Value.Span):0.00} m by {own.Max(o => o!.Value.Thickness):0.00} m, own span {span:0.00} m, thickness {thickness:0.00} m");
+                    checkedParts++;
+                    continue;
+                }
                 if (slot.OnSpine)
                 {
                     // Its zones one above another along its span: together as tall as it, each as thick as it.

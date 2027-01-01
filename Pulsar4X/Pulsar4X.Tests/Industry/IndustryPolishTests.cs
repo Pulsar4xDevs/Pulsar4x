@@ -451,6 +451,10 @@ public class IndustryPolishTests
         var company = FactionSpawner.TrySpawn(_game, (StarSystem)sponsor.Manager!, "iron", sponsor, _game.TimePulse.GameGlobalDateTime);
         Assert.That(company, Is.Not.Null);
         Supplied(company!, 0);
+        // Founding posts the first market listings before the kit's reserve rules exist; they must not offer the starter stores.
+        foreach (var id in new[] { ColonyNeeds.FoodId, ColonyNeeds.WaterId })
+            if (Pulsar4X.Logistics.MarketBook.TryGet(company!, id, out var listing))
+                Assert.That(listing.SellQuantity, Is.EqualTo(0), $"{id} offered for sale at founding");
         Step(_game, 30, company!);
     }
 

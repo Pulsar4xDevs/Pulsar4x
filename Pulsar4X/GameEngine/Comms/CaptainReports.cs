@@ -20,9 +20,10 @@ internal sealed class CaptainReports
 
     readonly List<Report> _waiting = new();
 
-    /// <summary>Only the player's ships report. A computer faction's reasons stay in the dev panel and the SpaceMaster log.</summary>
+    /// <summary>Only human players' ships report (<see cref="Game.IsHumanFaction"/>). A computer faction's reasons stay in the dev
+    /// panel and the SpaceMaster log.</summary>
     public static bool Reports(Entity ship)
-        => ship.Manager?.Game is { } game && ship.FactionOwnerID == game.LocalHumanFactionId;
+        => ship.Manager?.Game is { } game && game.IsHumanFaction(ship.FactionOwnerID);
 
     /// <summary>
     /// A report with a <paramref name="key"/> is posted once for that key, however lately the ship reported. A fleet reports

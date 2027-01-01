@@ -34,20 +34,19 @@ public static class FactionSpending
         "Academy courses",
     };
 
-    /// <summary>True for the local human player's faction and for NPCs with their own economy (multi-faction phase 6):
-    /// they pay crew and staff wages. Always false in a game with no local human.</summary>
+    /// <summary>True for a human player's faction (<see cref="Game.IsHumanFaction"/>) and for NPCs with their own economy
+    /// (multi-faction phase 6): they pay crew and staff wages. Always false in a game with no human faction.</summary>
     public static bool PaysWages(Game? game, int factionId)
-        => game != null && game.LocalHumanFactionId >= 0
-            && (factionId == game.LocalHumanFactionId || IsNpcEconomy(game, factionId));
+        => game != null && (game.IsHumanFaction(factionId) || (game.HasHumanFaction && IsNpcEconomy(game, factionId)));
 
     /// <summary>An NPC faction that runs its own economy (pays wages, collects tax).</summary>
     public static bool IsNpcEconomy(Game game, int factionId)
         => game.Factions.TryGetValue(factionId, out var f) && f.TryGetDataBlob<FactionInfoDB>(out var info) && info.NpcEconomy;
 
-    /// <summary>True while the faction's balance is below zero and it is the player (NPCs are never blocked).</summary>
+    /// <summary>True while the faction's balance is below zero and it is a human player's (NPCs are never blocked).</summary>
     public static bool IsBlocked(Game? game, int factionId)
     {
-        if (game == null || game.LocalHumanFactionId < 0 || factionId != game.LocalHumanFactionId)
+        if (game == null || !game.IsHumanFaction(factionId))
             return false;
         if (!game!.Factions.TryGetValue(factionId, out var faction) || !faction.TryGetDataBlob<FactionInfoDB>(out var info))
             return false;
@@ -324,10 +323,10 @@ public static class FactionSpending
     /// </summary>
     public static decimal PayDay(Game game, DateTime at)
     {
-        // Multi-faction phase 6: the player and every NPC with its own economy (in faction id order).
-        if (game.LocalHumanFactionId < 0)
+        // Multi-faction phase 6: every human faction and every NPC with its own economy (in faction id order).
+        if (!game.HasHumanFaction)
             return 0;
-        // Returns the player's crew wages accrued by this run, as before (NPC and staff accruals are on their ledgers).
+        // Returns the local player's crew wages accrued by this run, as before (the others' and staff accruals are on their ledgers).
         decimal player = 0;
         foreach (var id in game.Factions.Keys.OrderBy(k => k).ToList())
         {
