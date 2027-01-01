@@ -78,9 +78,6 @@ public static class PlaythroughRunner
     public static void Prepare(Game game, Entity faction, PlaythroughReport report)
     {
         game.Settings.EnforceSingleThread = true;
-        // The client focuses the system on screen (EngineGameServer.SetSystemFocus): foreground scheduling. Without a
-        // focus the home system runs in background mode, where daily processors (research, industry, mining) run
-        // every 10 days with no catch-up, so everything is about 10x slower than in play.
         if (report.FocusHome && report.FocusedSystem == null)
         {
             GameSetup.HumanFaction(game, out var systemId);
