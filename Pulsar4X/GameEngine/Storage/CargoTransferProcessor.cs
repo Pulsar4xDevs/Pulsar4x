@@ -563,8 +563,15 @@ namespace Pulsar4X.Storage
             massdb.UpdateMassTotal();
             var cargoLib = entity.GetFactionCargoDefinitions();
             var fuelTypeID = newtdb.FuelType;
-            var fuelType = cargoLib.GetAny(fuelTypeID);
-            var fuelMass = storedb.GetMassStored(fuelType!, false);
+            var fuelType = cargoLib?.GetAny(fuelTypeID);
+            // An owner that does not know the fuel (a ship handed to another faction, or the game master)
+            // cannot weigh it from the store; keep the fuel we last counted.
+            if (fuelType == null)
+            {
+                newtdb.SetFuel(newtdb.TotalFuel_kg, massdb.MassTotal);
+                return;
+            }
+            var fuelMass = storedb.GetMassStored(fuelType, false);
             newtdb.SetFuel(fuelMass, massdb.MassTotal);
         }
 
