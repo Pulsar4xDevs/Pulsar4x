@@ -1862,11 +1862,59 @@ namespace Pulsar4X.Engine.Api
         private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Pulsar4X.Ships.Layout.Polygon2, double[]> HullOutlineCache = new();
 
         /// <summary>The design's saved plan-view hull outline as flat x,y metres (ship frame), or null when it has no layout. Never builds a layout.</summary>
+        private sealed class ProjectedHullOutline
+        {
+            public Pulsar4X.Ships.ShipDesign? Design;
+            public int DesignVersion;
+            public bool Armoured;
+            public double[]? Outline;
+        }
+
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Pulsar4X.Ships.Layout.ShipLayout, ProjectedHullOutline> BridgeOutlineCache = new();
+
         private static double[]? HullOutlineOf(ShipInfoDB shipInfo)
         {
-            var outline = shipInfo.Design?.Layout?.ArmorOutlineM;
-            if (outline == null)
+            var design = shipInfo.Design;
+            var layout = design?.Layout;
+            var outline = layout?.ArmorOutlineM;
+            if (design == null || layout == null || outline == null)
                 return null;
+            var data = shipInfo.OwningEntity?.Manager?.Game?.StartingGameData;
+            if (data != null && !design.IsUnarmoured && !design.Station && design.Hull == null
+                && design.Components.Any(c => c.design.TemplateID == "ship-command"))
+            {
+                var cached = BridgeOutlineCache.GetOrCreateValue(layout);
+                lock (cached)
+                {
+                    if (ReferenceEquals(cached.Design, design) && cached.DesignVersion == design.DesignVersion && cached.Armoured && cached.Outline != null)
+                        return cached.Outline;
+                    var scene = Pulsar4X.Damage.ShipSceneBuilder.BuildForDesign(design, data);
+                    if (scene?.Hull is { Stations.Count: >= 2, Faces: null } hull
+                        && scene.Geometry3D?.Modules.Any(m => m.ZoneId == "observation-deck" && m.Solid != null) == true)
+                    {
+                        // Item 47 R5: the map's outline is the plan of the shared hull that wraps the bridge.
+                        var result = new List<double>();
+                        var starboard = new List<(double X, double Y)>();
+                        for (int i = 0; i < hull.Stations.Count; i++)
+                        {
+                            double x = hull.Stations[i].XM;
+                            var ring = Pulsar4X.Damage.HullSection.Ring(hull, x);
+                            result.Add(x);
+                            result.Add(ring.Max(p => p.Y));
+                            starboard.Add((x, ring.Min(p => p.Y)));
+                        }
+                        for (int i = starboard.Count - 1; i >= 0; i--)
+                        {
+                            result.Add(starboard[i].X);
+                            result.Add(starboard[i].Y);
+                        }
+                        cached.Design = design;
+                        cached.DesignVersion = design.DesignVersion;
+                        cached.Armoured = true;
+                        return cached.Outline = result.ToArray();
+                    }
+                }
+            }
             return HullOutlineCache.GetValue(outline, o =>
             {
                 var v = o.Vertices;

@@ -777,7 +777,7 @@ namespace Pulsar4X.Damage
             }
 
             /// <summary>How much of a Command Room's height its room and deck take, below the control tower on its roof.</summary>
-            const float RoomShare = 0.58f;
+            const float RoomShare = (float)ShipSceneBuilder.BridgeRoomShare;
 
             /// <summary>A zone of a Command Room as low in its box as the room stands under the tower (<see cref="RoomShare"/>).</summary>
             static Zone Lowered(Zone z)

@@ -41,7 +41,7 @@ namespace Pulsar4X.Damage;
 /// what the tanks and holds hold right now (their contents blocks, mass and blended material) are left out, so burning fuel
 /// or moving cargo does not invalidate a saved engine blob; the scene itself still carries the live contents.</para>
 /// </summary>
-public static class ShipSceneBuilder
+public static partial class ShipSceneBuilder
 {
     public const string PlanSliceId = "plan";
 
@@ -248,6 +248,9 @@ public static class ShipSceneBuilder
         hull = hull with { Openings = Openings(doors, lozenges, margin) };
         var sunk = live.Where(l => ShipDesignLayout.SlotInput(l.SlotId, l.Design, data) is { DorsalMount: true, Scanner: false }).Select(l => l.SlotId).ToHashSet(StringComparer.Ordinal);
         HangSpinePanels(volumes, layout, hull, style.ApplyTo(LayoutSettings.Default).ExternalStandoffM, sunk);
+        // Item 47 R5: after a dorsal Command Room is lifted onto the hull, wrap its internal block.
+        if (!posed)
+            hull = WrapBridgeInternals(hull, layout, volumes, margin);
         if (!posed)
             AddWarpRings(volumes, storedVolumes, hull, liveParts, layout.Slots.Where(s => s.Side == SlotSide.Outside).Select(s => s.SlotId).ToHashSet(StringComparer.Ordinal));
         if (support != null)

@@ -166,8 +166,8 @@ public class ShipPartFigureTests
     /// <summary>
     /// Item 47 R2: the Command Room, the Hardened Command Room and the crew quarters, on a stock ship with no armour, where every part shows:
     /// the map's near model draws each as the designer's figure, corner for corner and in the designer's colours. Their skin is sorted
-    /// behind the windows on it (<see cref="MeshColour.Backed"/>), and the windows are not. With armour the Command Room still
-    /// shows whole (item 47 R3: no hull drawn over it), and the hardened room, inside, does not.
+    /// behind the windows on it (<see cref="MeshColour.Backed"/>), and the windows are not. With armour only the Command Room's
+    /// raised cab shows (item 47 R5), and the hardened room, inside, does not.
     /// </summary>
     [TestCase("ship-command")]
     [TestCase("ship-command-hardened")]
@@ -223,8 +223,11 @@ public class ShipPartFigureTests
                 Assert.That(Enumerable.Range(0, mesh.TriangleCount).Where(t => (mesh.Colours![t] & 0xFFFFFF) == litRgb).All(t => !MeshColour.IsBacked(mesh.Colours![t])), templateId + ": its windows are not");
             }
             else if (templateId == "ship-command")
-                // Item 47 R3: the room is out in the open, so the map leaves out the hull over it and draws it whole, as the designer does.
-                Assert.That(found, Is.GreaterThan(0.8 * paints.Length), "the Command Room shows whole over the hull moulded round it");
+            {
+                // Item 47 R5: the shared hull wraps the lower block; only the raised cab shows.
+                Assert.That(found, Is.GreaterThan(0), "the Command Room's raised cab shows above the hull");
+                Assert.That(found, Is.LessThan(0.8 * paints.Length), "the Command Room's lower block is hidden under the hull");
+            }
             else if (templateId == "ship-command-hardened")
                 Assert.That(found, Is.EqualTo(0), "the Hardened Command Room is inside the hull");
         }
@@ -232,7 +235,7 @@ public class ShipPartFigureTests
 
     /// <summary>
     /// Item 47 R3: the Command Room may sit on top of the hull (dorsal) but not under it. Dorsal, on the armoured stock Freighter, it lies
-    /// flat clear above the hull, its tower up, with no layout error, and the map draws it whole as the designer does.
+    /// flat clear above the hull, its tower up, with no layout error; the hull wraps its lower block and the map draws its raised cab.
     /// </summary>
     [Test]
     public void TheCommandRoom_MountsDorsal_NotVentral()
@@ -282,7 +285,8 @@ public class ShipPartFigureTests
             if (drawn.Contains((points[a], rgb)) && drawn.Contains((points[b], rgb)) && drawn.Contains((points[d], rgb)))
                 found++;
         }
-        Assert.That(found, Is.GreaterThan(0.8 * paints.Length), "the map draws the dorsal Command Room whole");
+        Assert.That(found, Is.GreaterThan(0), "the map draws the dorsal Command Room's raised cab");
+        Assert.That(found, Is.LessThan(0.8 * paints.Length), "the map hides the dorsal Command Room's lower block under the hull");
     }
 
     // Whether an outside part of an armoured ship reaches clear of the hull's box.

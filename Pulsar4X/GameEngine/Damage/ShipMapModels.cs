@@ -99,53 +99,8 @@ namespace Pulsar4X.Damage
                 mesh.Points.Add((float)v.Y);
                 mesh.Points.Add((float)v.Z);
             }
-            // Item 47 R4: an exposed Command Room is drawn whole on the map, and the hull is clipped cleanly around it by exact
-            // plane clipping (never jagged midpoint subdivision), then stitched to the room's own walls with a watertight collar/bezel.
-            var shown = new HashSet<string>(StringComparer.Ordinal);
-            var exposedRooms = new List<ReplayModule3D>();
-            foreach (var module in model.Modules)
-                if (kinds.ContainsKey(module.SlotId) && !internalSlots.Contains(module.SlotId) && module.Solids != null && module.Solids.Any(s => ShipPartFigures.IsOutInTheOpen(s.Solid)))
-                {
-                    shown.Add(module.SlotId);
-                    exposedRooms.Add(module);
-                }
-            var foreCuts = new List<(ReplayModule3D Room, float CutX)>();
-            var boxCuts = new List<(Vector3 CutMin, Vector3 CutMax, Vector3 RoomMin, Vector3 RoomMax)>();
-            double hullForeX = scene.Hull is { Stations.Count: >= 2 } hb ? hb.Stations[^1].XM : double.NegativeInfinity;
-            foreach (var room in exposedRooms)
-            {
-                double cy = (room.Min.Y + room.Max.Y) / 2, cz = (room.Min.Z + room.Max.Z) / 2;
-                double hy = (room.Max.Y - room.Min.Y) / 2, hz = (room.Max.Z - room.Min.Z) / 2;
-                bool isDorsal = cz > 0.6 * hz + 0.5;
-                bool isNoseTip = !isDorsal && room.Max.X >= hullForeX - 1.5 && Math.Abs(cy) < 0.5 * hy + 0.5 && Math.Abs(cz) < 0.6 * hz + 0.5;
-                if (isNoseTip)
-                {
-                    foreCuts.Add((room, (float)room.Min.X));
-                }
-                else
-                {
-                    var rMin = new Vector3((float)room.Min.X, (float)room.Min.Y, (float)room.Min.Z);
-                    var rMax = new Vector3((float)room.Max.X, (float)room.Max.Y, (float)room.Max.Z);
-                    // Dorsal sits half-sunk on top of the hull: clip strictly to its own footprint so the roof meets its walls flush.
-                    // Side/embedded rooms may sit behind a thin armour standoff: expand only toward the room's exposed outward side.
-                    float stand = isDorsal ? 0f : (float)Math.Max(1.5, 0.75 * Math.Min(hy, hz));
-                    var cMin = rMin;
-                    var cMax = rMax;
-                    if (isDorsal)
-                    {
-                        cMax.Z += 10f;
-                    }
-                    else
-                    {
-                        if (cy > 0.25) cMax.Y += stand;
-                        else if (cy < -0.25) cMin.Y -= stand;
-                        if (room.Max.X >= hullForeX - 4.0) cMax.X += stand;
-                        cMax.Z += stand;
-                    }
-                    boxCuts.Add((cMin, cMax, rMin, rMax));
-                }
-            }
-            var bezelEdges = new List<(Vector3 P0, Vector3 P1, Vector3 RoomMin, Vector3 RoomMax)>();
+            // Item 47 R5: the shared hull wraps the Command Room's lower block. Draw the same closed hull as the designer;
+            // only the raised cab stands above it.
             foreach (var p in model.Plates)
             {
                 Vec3d va = model.Vertices[p.A], vb = model.Vertices[p.B], vc = model.Vertices[p.C];
@@ -154,35 +109,7 @@ namespace Pulsar4X.Damage
                 var c = new Vector3((float)vc.X, (float)vc.Y, (float)vc.Z);
                 var normal = new Vector3((float)p.Normal.X, (float)p.Normal.Y, (float)p.Normal.Z);
                 byte part = p.Name == DesignModel3D.DoorPlateName ? ShipMapModel.DoorClosed : ShipMapModel.Hull;
-                if (exposedRooms.Count == 0 || p.Name == DesignModel3D.DoorPlateName)
-                {
-                    mesh.Add(a, b, c, normal, part);
-                    continue;
-                }
-                var tris = new List<(Vector3 A, Vector3 B, Vector3 C)> { (a, b, c) };
-                foreach (var (_, cutX) in foreCuts)
-                    tris = ClipTrisBelowX(tris, cutX);
-                foreach (var (cMin, cMax, rMin, rMax) in boxCuts)
-                    tris = SubtractBoxFromTris(tris, cMin, cMax, rMin, rMax, bezelEdges);
-                foreach (var t in tris)
-                    mesh.Add(t.A, t.B, t.C, normal, part);
-            }
-            if (foreCuts.Count > 0)
-                AddBridgeCollar(mesh, scene.Hull, foreCuts, segments);
-            foreach (var (p0, p1, rMin, rMax) in bezelEdges)
-            {
-                var q0 = Vector3.Clamp(p0, rMin, rMax);
-                var q1 = Vector3.Clamp(p1, rMin, rMax);
-                if ((p0 - q0).LengthSquared() + (p1 - q1).LengthSquared() < 1e-4f)
-                    continue;
-                var n = Vector3.Cross(p1 - p0, q0 - p0);
-                if (n.LengthSquared() < 1e-10f) n = Vector3.Cross(p1 - p0, q1 - p0);
-                if (n.LengthSquared() < 1e-10f) continue;
-                n = Vector3.Normalize(n);
-                mesh.Add(p0, p1, q1, n, ShipMapModel.Hull);
-                mesh.Add(p0, q1, q0, n, ShipMapModel.Hull);
-                mesh.Add(p0, q1, p1, -n, ShipMapModel.Hull);
-                mesh.Add(p0, q0, q1, -n, ShipMapModel.Hull);
+                mesh.Add(a, b, c, normal, part);
             }
             // Shuttlebay rework 1219: the doors open too, drawn instead of the closed ones while the ship's shuttles fly.
             if (scene.Hull is { Stations.Count: >= 2 } body)
@@ -210,9 +137,7 @@ namespace Pulsar4X.Damage
                 if (internalSlots.Contains(module.SlotId) && !module.Solids.Any(s => s.Solid.Form == SolidForm.Torus))
                     continue;
                 // The part of a straddling component inside the hull is hidden by it: only what reaches outside is kept.
-                // Not so a room out in the open, whose hull plates are left out instead.
-                bool open = shown.Contains(module.SlotId);
-                bool Hidden(SolidMeshes.SolidTri t) => !open && hull.Inside(t.A) && hull.Inside(t.B) && hull.Inside(t.C);
+                bool Hidden(SolidMeshes.SolidTri t) => hull.Inside(t.A) && hull.Inside(t.B) && hull.Inside(t.C);
                 if (!coarse)
                 {
                     Faces(module.Solids, module.Category, faces, fine);
@@ -506,141 +431,6 @@ namespace Pulsar4X.Damage
                 float r = (float)(0.5 * Math.Sqrt(s.LengthM * s.LengthM + s.WidthM * s.WidthM + s.HeightM * s.HeightM)) + 0.1f;
                 return c.X + r >= min.X && c.X - r <= max.X && c.Y + r >= min.Y && c.Y - r <= max.Y && c.Z + r >= min.Z && c.Z - r <= max.Z;
             }).Select(s => new Hider(s)).ToList();
-        }
-
-        /// <summary>
-        /// Item 47 R3: the hull is cut round an exposed Command Room rather than having whole plates dropped, and a fairing of hull
-        /// joins the hull behind the room to the room's aft face, so the armour meets the bridge with no open gap. Map only.
-        /// A dorsal room sits on the hull, so it needs no fairing behind it.
-        /// </summary>
-        static void AddBridgeCollar(Builder mesh, HullBody3D? hull, List<(ReplayModule3D Room, float CutX)> foreCuts, int segments)
-        {
-            if (hull is not { Stations.Count: >= 2 })
-                return;
-            int sides = HullSection.Sides(hull, segments);
-            foreach (var (room, cutX) in foreCuts)
-            {
-                double cy = (room.Min.Y + room.Max.Y) / 2, cz = (room.Min.Z + room.Max.Z) / 2;
-                double hy = (room.Max.Y - room.Min.Y) / 2, hz = (room.Max.Z - room.Min.Z) / 2;
-                if (hy < 1e-3 || hz < 1e-3)
-                    continue;
-                var ring = HullSection.Ring(hull, cutX, sides);
-                int n = ring.Length;
-                Vector3 OnAft(double y, double z)
-                {
-                    double dy = y - cy, dz = z - cz;
-                    double sy = Math.Abs(dy) > 1e-9 ? hy / Math.Abs(dy) : double.MaxValue;
-                    double sz = Math.Abs(dz) > 1e-9 ? hz / Math.Abs(dz) : double.MaxValue;
-                    double s = Math.Min(1.0, Math.Min(sy, sz));
-                    if (double.IsInfinity(s) || s > 1e6) s = 0;
-                    // Tuck slightly into the room's aft face so the seam is watertight with zero gap.
-                    return new Vector3(cutX + 0.08f, (float)(cy + dy * s), (float)(cz + dz * s));
-                }
-                for (int k = 0; k < n; k++)
-                {
-                    var (y0, z0) = ring[k];
-                    var (y1, z1) = ring[(k + 1) % n];
-                    var a = new Vector3(cutX, (float)y0, (float)z0);
-                    var b = new Vector3(cutX, (float)y1, (float)z1);
-                    var ca = OnAft(y0, z0);
-                    var cb = OnAft(y1, z1);
-                    var normal = Vector3.Cross(b - a, ca - a);
-                    if (normal.LengthSquared() < 1e-10f)
-                        normal = Vector3.Cross(b - a, cb - a);
-                    if (normal.LengthSquared() < 1e-10f)
-                        continue;
-                    normal = Vector3.Normalize(normal);
-                    // Ensure outward-facing normal (pointing away from the ship's centreline or forward).
-                    var mid = (a + b + ca + cb) * 0.25f;
-                    if (Vector3.Dot(normal, new Vector3(0.5f, mid.Y - (float)cy, mid.Z - (float)cz)) < 0)
-                        normal = -normal;
-                    mesh.Add(a, b, cb, normal, ShipMapModel.Hull);
-                    mesh.Add(a, cb, ca, normal, ShipMapModel.Hull);
-                }
-            }
-        }
-
-        /// <summary>Exact analytic clip of triangles to the half-space X &lt;= cutX (no sawtooth subdivision).</summary>
-        static List<(Vector3 A, Vector3 B, Vector3 C)> ClipTrisBelowX(List<(Vector3 A, Vector3 B, Vector3 C)> tris, float cutX)
-        {
-            var result = new List<(Vector3, Vector3, Vector3)>(tris.Count);
-            foreach (var (a, b, c) in tris)
-            {
-                if (a.X <= cutX && b.X <= cutX && c.X <= cutX) { result.Add((a, b, c)); continue; }
-                if (a.X >= cutX && b.X >= cutX && c.X >= cutX) continue;
-                var poly = ClipPolyHalfSpace(new[] { a, b, c }, p => cutX - p.X);
-                for (int i = 1; i + 1 < poly.Count; i++)
-                    result.Add((poly[0], poly[i], poly[i + 1]));
-            }
-            return result;
-        }
-
-        /// <summary>
-        /// Exact analytic subtraction of an axis-aligned box [cMin, cMax] from a list of triangles: keeps only the exact
-        /// outside pieces (straight plane-clipped edges) and records every boundary rim segment for watertight bezelling.
-        /// </summary>
-        static List<(Vector3 A, Vector3 B, Vector3 C)> SubtractBoxFromTris(
-            List<(Vector3 A, Vector3 B, Vector3 C)> tris, Vector3 cMin, Vector3 cMax, Vector3 rMin, Vector3 rMax,
-            List<(Vector3 P0, Vector3 P1, Vector3 RoomMin, Vector3 RoomMax)> bezelEdges)
-        {
-            var kept = new List<(Vector3, Vector3, Vector3)>(tris.Count);
-            Func<Vector3, float>[] outPlanes =
-            {
-                p => cMin.X - p.X, p => p.X - cMax.X,
-                p => cMin.Y - p.Y, p => p.Y - cMax.Y,
-                p => cMin.Z - p.Z, p => p.Z - cMax.Z,
-            };
-            foreach (var (a, b, c) in tris)
-            {
-                // Fast reject when triangle AABB does not overlap the cut box.
-                var tMin = Vector3.Min(a, Vector3.Min(b, c));
-                var tMax = Vector3.Max(a, Vector3.Max(b, c));
-                if (tMax.X <= cMin.X || tMin.X >= cMax.X || tMax.Y <= cMin.Y || tMin.Y >= cMax.Y || tMax.Z <= cMin.Z || tMin.Z >= cMax.Z)
-                {
-                    kept.Add((a, b, c));
-                    continue;
-                }
-                var inside = new List<Vector3> { a, b, c };
-                for (int plane = 0; plane < 6 && inside.Count >= 3; plane++)
-                {
-                    var fn = outPlanes[plane];
-                    var outside = ClipPolyHalfSpace(inside, fn);
-                    for (int i = 1; i + 1 < outside.Count; i++)
-                        kept.Add((outside[0], outside[i], outside[i + 1]));
-                    // Record any edge lying on the clipping plane (fn(p) == 0) as a rim edge of the opening.
-                    var rem = ClipPolyHalfSpace(inside, p => -fn(p));
-                    if (outside.Count >= 3 && rem.Count >= 3)
-                    {
-                        var onPlane = new List<Vector3>(2);
-                        for (int i = 0; i < rem.Count; i++)
-                            if (MathF.Abs(fn(rem[i])) < 1e-4f)
-                                onPlane.Add(rem[i]);
-                        if (onPlane.Count >= 2)
-                            bezelEdges.Add((onPlane[0], onPlane[1], rMin, rMax));
-                    }
-                    inside = rem;
-                }
-            }
-            return kept;
-        }
-
-        static List<Vector3> ClipPolyHalfSpace(IReadOnlyList<Vector3> poly, Func<Vector3, float> signedDist)
-        {
-            var outPoly = new List<Vector3>(poly.Count + 1);
-            int n = poly.Count;
-            for (int i = 0; i < n; i++)
-            {
-                var p0 = poly[i];
-                var p1 = poly[(i + 1) % n];
-                float d0 = signedDist(p0), d1 = signedDist(p1);
-                if (d0 >= 0) outPoly.Add(p0);
-                if ((d0 >= 0) != (d1 >= 0))
-                {
-                    float t = d0 / (d0 - d1);
-                    outPoly.Add(p0 + (p1 - p0) * t);
-                }
-            }
-            return outPoly;
         }
 
         /// <summary>A box or cylinder that hides what is inside it, its frame worked out once. Also what a truss is routed round (<see cref="SpineTruss"/>).</summary>

@@ -50,7 +50,20 @@ public class HullWrapTests
             Assert.That(pokes.Select(p => $"{p.SlotId} {p.DepthM:0.00} m"), Is.Empty, design.Name);
             var outline = design.Layout.ArmorOutlineM.Vertices;
             Assert.That(scene.Hull.Stations[0].XM, Is.EqualTo(outline.Min(v => v.X)).Within(1e-9), design.Name + ": the stern stays where it was");
-            Assert.That(scene.Hull.Stations[^1].XM, Is.EqualTo(outline.Max(v => v.X)).Within(1e-9), design.Name + ": the nose stays where it was");
+            double nose = outline.Max(v => v.X);
+            double actualNose = scene.Hull.Stations[^1].XM;
+            if (Math.Abs(actualNose - nose) > 1e-9)
+            {
+                // Item 47 R5: the hull closes in front of a bridge's lower block, which can reach the old plan's nose.
+                var modules = scene.Geometry3D!.Modules;
+                var decks = modules.Where(m => m.ZoneId == "observation-deck" && m.Solid != null).Select(m => m.SlotId).Distinct().ToList();
+                Assert.That(decks, Is.Not.Empty, design.Name + ": only a bridge may extend the nose");
+                Assert.That(actualNose, Is.GreaterThan(nose), design.Name + ": the nose must not move aft");
+                double farthest = modules.Where(m => decks.Contains(m.SlotId) && m.Solid != null)
+                    .SelectMany(m => HullPokeThrough.Points(m.Solid!)).Max(p => p.X);
+                Assert.That(actualNose, Is.GreaterThan(farthest), design.Name + ": the nose closes in front of the bridge");
+                Assert.That(actualNose - farthest, Is.LessThanOrEqualTo(3.5), design.Name + ": the nose extends only by the bridge's cover");
+            }
         }
     }
 
