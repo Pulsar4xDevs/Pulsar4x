@@ -211,6 +211,9 @@ public class CloseUpShipPreviews
         
         RenderR4("r4-Freighter", "Freighter", freighter, warpData);
         RenderR4("r4-Expanse-" + tachi.Name.Replace(' ', '-'), "Expanse " + tachi.Name, tachi, expData);
+        var xerxes = expInfo.ShipDesigns.Values.FirstOrDefault(d => d.Name == "Xerxes-class Destroyer");
+        if (xerxes != null)
+            RenderR4("r5-Expanse-Xerxes-class-Destroyer", "Expanse " + xerxes.Name, xerxes, expData);
     }
 
     static double DeltaVOf(ShipDesign d, FactionInfoDB info)
