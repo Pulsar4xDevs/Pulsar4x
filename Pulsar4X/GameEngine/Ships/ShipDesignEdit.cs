@@ -19,18 +19,20 @@ namespace Pulsar4X.Ships
         public static bool IsPrototype(ShipDesign design) => design.DesignVersion == 0;
 
         /// <summary>
-        /// True when the edit changes the design itself: name, the ordered component list, armor type or thickness, or
+        /// True when the edit changes the design itself: name, the ordered component list, armor type or either thickness (sides, or top and bottom), or
         /// the tanker or station role, or how it is put together from hull sections. The obsolete flag is not a design change, and neither is a row with a count of 0 (ADA-340: the
         /// designer drops such rows, which hold no part).
         /// </summary>
         public static bool IsDesignChange(ShipDesign stored, string name, IReadOnlyList<(ComponentDesign design, int count)> components,
-            ArmorBlueprint armor, float armorThickness, bool tanker, bool station = false, Pulsar4X.Api.ShipHullSpec? hull = null)
+            ArmorBlueprint armor, float armorThickness, bool tanker, bool station = false, Pulsar4X.Api.ShipHullSpec? hull = null,
+            float? armorTopBottom = null)
         {
             if (!SameHull(stored.Hull, hull))
                 return true;
             if (stored.Name != name || stored.Tanker != tanker || stored.Station != station)
                 return true;
-            if (stored.Armor.type.UniqueID != armor.UniqueID || stored.Armor.thickness != armorThickness)
+            if (stored.Armor.type.UniqueID != armor.UniqueID || stored.Armor.thickness != armorThickness
+                || stored.ArmorTopBottomMm != (armorTopBottom ?? armorThickness))
                 return true;
             var before = stored.Components.Where(c => c.count > 0).ToList();
             var after = components.Where(c => c.count > 0).ToList();
@@ -48,8 +50,8 @@ namespace Pulsar4X.Ships
         /// <summary>True when saving this edit over <paramref name="stored"/> must make a new design and keep the original.</summary>
         public static bool SavesAsCopy(ShipDesign stored, string name,
             IReadOnlyList<(ComponentDesign design, int count)> components, ArmorBlueprint armor, float armorThickness, bool tanker,
-            bool station = false, Pulsar4X.Api.ShipHullSpec? hull = null)
-            => !IsPrototype(stored) && IsDesignChange(stored, name, components, armor, armorThickness, tanker, station, hull);
+            bool station = false, Pulsar4X.Api.ShipHullSpec? hull = null, float? armorTopBottom = null)
+            => !IsPrototype(stored) && IsDesignChange(stored, name, components, armor, armorThickness, tanker, station, hull, armorTopBottom);
 
         /// <summary>True when two hulls put the same parts together the same way (both null: neither ship is built from hull sections).</summary>
         public static bool SameHull(Pulsar4X.Api.ShipHullSpec? a, Pulsar4X.Api.ShipHullSpec? b)

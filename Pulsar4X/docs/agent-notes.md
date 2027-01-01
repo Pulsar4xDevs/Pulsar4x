@@ -859,6 +859,17 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 
 ## Open
 
+### Belt armour and closed bay doors: what is left (item 75)
+
+2027-01-01, branch `item75`. Built: a ship's sides (bow and stern too) and its top and bottom have their own armour thickness (`ShipDesign.Armor`, `ArmorTopBottom`, the rule in `ArmorFaces`), in mass, cost, both damage engines, aerobraking, the designer and scenario data (`TopBottomThickness`); a closed bay door is an armour plate of its own. Checked by `BeltArmourTests`. Left:
+
+1. `StorageSpaceProcessor.CalculatedMaxStorage(ShipDesign)` adds each row of parts once and leaves out its count, so the designer shows half the fuel of a ship with a row of two tanks (Truman, Donnager, Tynan: 2,459 t, spawned 4,917 t) and a Δv that is too low (Donnager 6,905 m/s, spawned 9,100). The stock armour and its tests were balanced on the designer's number. The same total feeds the move cost and passenger previews.
+2. DamageSim3D has one thickness for the whole bow (fore 20 %) and one for the stern (aft 8 %): the sides'. The mass counts the top and bottom panels there at the top and bottom's thickness.
+3. Top and bottom plates have no health of their own: the plan has no block for them, so both engines charge a hole there to the nearest side plate. In the game no hit comes from above or below yet, since `ShipFacing` drops Z.
+4. The map opens the bay doors while shuttles fly (`ShipIcon`), but nothing in the engine says a door is open, so in a fight it always counts as closed.
+5. Stock thicknesses are whole millimetres (`ShipArmorBlueprint` is `uint`), a big step on a ship this light: the Starship's belt at 3 mm of steel instead of 2 costs it 520 m/s.
+6. These ten failed before this branch too, and in the same way: `DesignerSymmetryWeaponsTests` (`ArrowNudge_OnTheOddOneOut_...`, `TheOddOneOut_Dragged...`), `ShipRefitTests.ColonyShipDiff_...`, `EmbodiedEnergyTests.Freight_ForAStockShip_...`, `SimpleDamageEngineCalibrationTests` (`MedinaNose_...`, `XerxesNose_...`), `NpcCombatGasTests.NpcOnlyFight_...` (three cases) and `DamageGameTests.Replays_AreCaptured...`. The last four throw in `ReCalcProcessor` under `DamageResultApplier.Apply`.
+
 ### Close-up ships R3 leftovers: the nose sensor in front of the deck, the nose pinch, supports through parts
 
 2027-01-01, branch `ada/item47r3-20270101` (`plans/close-up-ships-r3.md`). Not built in round 3 (the dorsal Command Room was built):
@@ -1322,7 +1333,7 @@ itself (docs/design/ui-production-window.md). Delete them and their tests, or re
 
 ### Armour standoff does not reach the design's armour mass or cost
 
-Fixed 2027-01-01, overlap audit M3. The design's armour mass and material cost now come from the layout skin: the area of the damage scene's hull body (ShipScene.Hull, with the standoff and the hull moulding) times the thickness and the armour density (ShipDesign.LayoutArmorMass). The legacy GetArmorMass is gone. The designer's armour Mass row reads the same. Stock masses change a lot where the armour is thick.
+Fixed 2027-01-01, overlap audit M3. The design's armour mass and material cost now come from the layout skin: the area of the damage scene's hull body (ShipScene.Hull, with the standoff and the hull moulding) times the thickness and the armour density (ShipDesign.LayoutArmorMass). The legacy GetArmorMass is gone. The designer's armour Mass row reads the same. Stock masses change a lot where the armour is thick. The thick stock armour was thinned the same day (item 75): the Warp Tech Starship and the nine Expanse warships are within 15 % of their Δv of before.
 
 2026-12-19, job armour-standoff-1219. The new `ArmorStandoffM` layout rule moves the armour skin out in the plan, the 3D loft and the damage scene, so the scene's armour blocks and skin area grow. The design's own armour mass and cost come from `ShipDesign.GetArmorMass`, which reads the legacy `EntityDamageProfileDB.ArmorVertex` outline and ignores the layout, so neither changes with the standoff (nor with hull moulding). Making the design mass follow the layout skin would change every stock ship's mass, so ask Jon before doing it. Also: the lateral moulding pass (`ShipSceneBuilder.Mould`) adds about 10–20 ms to each scene build; the designer only rebuilds on a layout or armour change, but `DamageService` and wrecks build too. Cheaper ray marching would help if that shows up.
 

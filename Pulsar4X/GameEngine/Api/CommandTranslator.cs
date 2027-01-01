@@ -3449,7 +3449,7 @@ namespace Pulsar4X.Engine.Api
             if (!factionInfo.Data.Armor.TryGetValue(save.ArmorId, out var armor))
                 return CommandResult.Reject($"Armor {save.ArmorId} not found.");
 
-            if (save.ArmorThickness < 0)
+            if (save.ArmorThickness < 0 || save.ArmorTopBottom < 0)
                 return CommandResult.Reject("Armor thickness cannot be negative.");
 
             if (save.SupportMaterialId != null && !factionInfo.Data.Armor.ContainsKey(save.SupportMaterialId))
@@ -3576,10 +3576,10 @@ namespace Pulsar4X.Engine.Api
                     // been built is kept as it is and the edit becomes a new design, which starts at version 0.
                     // An obsolete-only change, or no change, stays in place.
                     if (Pulsar4X.Ships.ShipDesignEdit.SavesAsCopy(stored, save.Name, components,
-                            armor, save.ArmorThickness, save.Tanker, save.Station, hull))
+                            armor, save.ArmorThickness, save.Tanker, save.Station, hull, save.ArmorTopBottom))
                     {
                         string copyName = Pulsar4X.Ships.ShipDesignEdit.CopyName(factionInfo.ShipDesigns.Values, stored, save.Name);
-                        design = new Pulsar4X.Ships.ShipDesign(factionInfo, copyName, components, (armor, save.ArmorThickness));
+                        design = new Pulsar4X.Ships.ShipDesign(factionInfo, copyName, components, (armor, save.ArmorThickness), armorTopBottom: save.ArmorTopBottom);
                         design.DesignVersion = 0;
                     }
                     else
@@ -3588,11 +3588,12 @@ namespace Pulsar4X.Engine.Api
                         design.Name = save.Name;
                         design.Components = components;
                         design.Armor = (armor, save.ArmorThickness);
+                        design.ArmorTopBottom = save.ArmorTopBottom;
                     }
                 }
                 else
                 {
-                    design = new Pulsar4X.Ships.ShipDesign(factionInfo, save.Name, components, (armor, save.ArmorThickness));
+                    design = new Pulsar4X.Ships.ShipDesign(factionInfo, save.Name, components, (armor, save.ArmorThickness), armorTopBottom: save.ArmorTopBottom);
                 }
 
                 design.IsObsolete = save.IsObsolete;

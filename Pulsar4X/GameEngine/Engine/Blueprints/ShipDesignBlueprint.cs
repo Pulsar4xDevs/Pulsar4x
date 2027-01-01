@@ -8,7 +8,10 @@ public class ShipDesignBlueprint : Blueprint
     public struct ShipArmorBlueprint
     {
         public string Id { get; set; }
+        /// <summary>The sides' (belt's) thickness, mm: bow and stern too.</summary>
         public uint Thickness { get; set; }
+        /// <summary>The top and bottom's thickness, mm. Left out: as thick as the sides.</summary>
+        public uint? TopBottomThickness { get; set; }
     }
 
     public struct ShipComponentBlueprint

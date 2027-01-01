@@ -518,7 +518,7 @@ namespace Pulsar4X.Client
             if (dry > 0) hull.Add(("Dry mass", Stringify.Mass(dry), "Without fuel or cargo."));
             if (mass != null && mass.MassKg > dry && dry > 0) hull.Add(("Loaded", Stringify.Mass(mass.MassKg), "With the fuel and cargo aboard now."));
             if (shipView is { HullLengthM: > 0 }) hull.Add(("Size", $"{shipView.HullLengthM:0.#} × {shipView.HullWidthM:0.#} m", "Hull length and width."));
-            if (shipView != null) hull.Add(("Armor", shipView.ArmorThicknessMm > 0 ? $"{shipView.ArmorThicknessMm:0.#} mm" : "none", "Armor plate thickness."));
+            if (shipView != null) hull.Add(("Armor", ArmorLabel.Of(shipView.ArmorThicknessMm, shipView.ArmorTopBottomMm), "Armor plate thickness. The sides include the bow and stern."));
             if (shipView is { TotalComponents: > 0 }) hull.Add(("Components", $"{shipView.TotalComponents}", ""));
             groups.Add(("Hull", hull));
 

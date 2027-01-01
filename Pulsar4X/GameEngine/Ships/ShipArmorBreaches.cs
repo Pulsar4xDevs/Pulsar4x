@@ -7,10 +7,9 @@ using Pulsar4X.Ships.Layout;
 namespace Pulsar4X.Ships
 {
     /// <summary>
-    /// Maps a ship's armour plate health to the outline segments the map draws as holes. The plates are the ones
-    /// <see cref="ShipSceneBuilder"/> lays along the armour outline: slot id "armor.&lt;edge&gt;" for an edge, or
-    /// "armor.&lt;edge&gt;.&lt;piece&gt;" for a slanted edge cut into pieces. This reproduces that numbering exactly, so a plate id
-    /// reported by a damage engine (or persisted on the ship) lands on the stretch of outline it lines.
+    /// The armour plates along a ship's outline, which <see cref="ShipSceneBuilder"/> builds its plan plates from, and the ship's armour
+    /// plate health as the outline segments the map draws as holes. Slot id "armor.&lt;edge&gt;" for an edge, or
+    /// "armor.&lt;edge&gt;.&lt;piece&gt;" for an edge in pieces: a slanted one, or one with a bay door in it.
     /// </summary>
     public static class ShipArmorBreaches
     {
@@ -18,8 +17,8 @@ namespace Pulsar4X.Ships
         public readonly record struct Plate(string Id, double X0, double Y0, double X1, double Y1);
 
         /// <summary>
-        /// Every plate of an outline, in the order and with the ids <see cref="ShipSceneBuilder"/> gives them. An edge beside an open bay
-        /// door (<paramref name="doors"/>) has plates only on the stretches either side of it (<see cref="BayDoorSpans.Stretches"/>).
+        /// Every plate of an outline, in outline order. A closed bay door (<paramref name="doors"/>) is a plate of its own, between the
+        /// stretches of hull either side of it (<see cref="BayDoorSpans.Pieces"/>).
         /// </summary>
         public static List<Plate> Plates(Polygon2 outline, IReadOnlyList<BayDoorSpan> doors)
         {
@@ -35,7 +34,7 @@ namespace Pulsar4X.Ships
                     continue;
                 bool slanted = ex != 0 && !ShipSceneBuilder.Straight(p.Y, q.Y);
                 var pieces = new List<(double From, double To)>();
-                foreach (var (from, to) in BayDoorSpans.Stretches(p, q, doors))
+                foreach (var (from, to, _) in BayDoorSpans.Pieces(p, q, doors))
                 {
                     int n = slanted ? Math.Clamp((int)Math.Ceiling((to - from) * length / ShipSceneBuilder.SlantPieceM), 1, ShipSceneBuilder.MaxSlantPieces) : 1;
                     for (int k = 0; k < n; k++)

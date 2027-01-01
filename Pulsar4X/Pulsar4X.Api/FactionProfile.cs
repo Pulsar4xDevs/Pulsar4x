@@ -58,7 +58,10 @@ public sealed class SavedShipDesign
     public string Name { get; set; } = "";
     public List<SavedNamedComponentCount> Components { get; set; } = new();
     public string ArmorId { get; set; } = "";
+    /// <summary>The sides' (belt's) thickness, mm.</summary>
     public float ArmorThickness { get; set; }
+    /// <summary>The top and bottom's thickness, mm; null: as thick as the sides.</summary>
+    public float? ArmorTopBottom { get; set; }
     public bool Tanker { get; set; }
     public bool Station { get; set; }
     public string? LayoutStyleId { get; set; }

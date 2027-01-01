@@ -82,10 +82,9 @@ namespace Pulsar4X.Ships
         {
             double diameter = design.HullDiameterM is > 0 ? design.HullDiameterM.Value
                 : DiameterForVolume(design.Components.Sum(c => Math.Max(c.design.VolumePerUnit, 0) * c.count), style.TargetAspect);
-            double armorM = design.Armor.type != null ? Math.Max(0, design.Armor.thickness) / 1000.0 : 0;
             // A diameter worked out from the volume grows to hold the tallest part; one the design sets is kept, and a part too
             // big for it is reported (job component-shapes).
-            return new LayoutHullInput(diameter, null, armorM, FixedDiameter: design.HullDiameterM is > 0);
+            return new LayoutHullInput(diameter, null, design.ArmorRoomM, FixedDiameter: design.HullDiameterM is > 0);
         }
 
         // The resolved shape of a design is kept until its template's Shape block is replaced (the Shape Editor does that).

@@ -44,6 +44,7 @@ public class ScenarioDesignEditorTests
                 Name = "Courier",
                 ArmorId = "plastic-armor",
                 ArmorThickness = 2,
+                ArmorTopBottomThickness = 1,
                 Components = { new DesignAmountDraft { Id = "default-design-sensor", Amount = 1 } },
             },
         },
@@ -109,7 +110,7 @@ public class ScenarioDesignEditorTests
         tweak.Components[0].Amount = 4;
 
         Assert.That(tweak.Id, Is.EqualTo("default-ship-design-courier"));
-        Assert.That(tweak.ArmorThickness, Is.EqualTo(2));
+        Assert.That((tweak.ArmorThickness, tweak.ArmorTopBottomThickness), Is.EqualTo((2, 1)));
         Assert.That(copy.Id, Is.EqualTo("default-ship-design-courier-1"));
         Assert.That(copy.Components.Single().Amount, Is.EqualTo(1));
         Assert.That(catalog.BaseShipDesigns["default-ship-design-courier"].Components.Single().Amount, Is.EqualTo(1));

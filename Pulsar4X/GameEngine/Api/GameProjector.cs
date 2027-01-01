@@ -2073,6 +2073,7 @@ namespace Pulsar4X.Engine.Api
                 totalCount,
                 armorThickness)
             {
+                ArmorTopBottomMm = shipInfo.Design?.ArmorTopBottomMm ?? armorThickness,
                 DesignId = shipInfo.Design?.UniqueID ?? "",
                 IsStation = Stations.IsStation(ship),
                 CrewByComponent = crewRows,

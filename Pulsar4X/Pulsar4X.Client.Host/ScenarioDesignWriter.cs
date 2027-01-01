@@ -46,6 +46,7 @@ public static class ScenarioDesignWriter
                     Name = s.Value.Name ?? "",
                     ArmorId = s.Value.Armor.Id ?? "",
                     ArmorThickness = (int)s.Value.Armor.Thickness,
+                    ArmorTopBottomThickness = (int?)s.Value.Armor.TopBottomThickness,
                     Tanker = s.Value.Tanker,
                     Components = (s.Value.Components ?? new List<ShipDesignBlueprint.ShipComponentBlueprint>())
                         .Select(c => new DesignAmountDraft { Id = c.Id, Amount = (int)c.Amount })
@@ -124,6 +125,8 @@ public static class ScenarioDesignWriter
                 ["Armor"] = new JObject { ["Id"] = ship.ArmorId, ["Thickness"] = ship.ArmorThickness },
                 ["Components"] = components,
             };
+            if (ship.ArmorTopBottomThickness is int topBottom)
+                payload["Armor"]!["TopBottomThickness"] = topBottom;
             if (ship.Tanker)
                 payload["Tanker"] = true;
             shipDesigns.Add(Instruction(ModInstruction.DataType.ShipDesign, payload));
