@@ -120,7 +120,13 @@ namespace Pulsar4X.Damage
                 bool isNoseTip = !isDorsal && room.Max.X >= hullForeX - 1.5 && Math.Abs(cy) < 0.5 * hy + 0.5 && Math.Abs(cz) < 0.6 * hz + 0.5;
                 if (isNoseTip)
                 {
-                    foreCuts.Add((room, (float)room.Min.X));
+                    // Item 47 R5: keep the hull over the bridge's internal block. Cut only from the observation deck forward,
+                    // so the skin wraps the internal block and only the deck (and the raised cab, if it stands above) is open.
+                    float cutX = (float)room.Min.X;
+                    var deck = room.Solids?.Select(z => z.Solid).Where(ShipPartFigures.IsOutInTheOpen).ToList();
+                    if (deck is { Count: > 0 })
+                        cutX = (float)deck.Min(z => z.CenterM.X - z.LengthM / 2);
+                    foreCuts.Add((room, cutX));
                 }
                 else
                 {
@@ -133,7 +139,8 @@ namespace Pulsar4X.Damage
                     var cMax = rMax;
                     if (isDorsal)
                     {
-                        cMax.Z += 10f;
+                        // Item 47 R5: the shared hull now rises round the dorsal internal block. Do not cut that blister away.
+                        continue;
                     }
                     else
                     {
