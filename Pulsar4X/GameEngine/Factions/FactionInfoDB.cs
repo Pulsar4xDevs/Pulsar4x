@@ -75,8 +75,6 @@ namespace Pulsar4X.Factions
         }
 
 
-        public List<Entity> KnownFactions { get; internal set; } = new ();
-
         /// <summary>
         /// This faction's stance toward another faction, keyed by that faction's entity id.
         /// A missing key means <see cref="FactionStance.Hostile"/>.
@@ -296,7 +294,6 @@ namespace Pulsar4X.Factions
             Colonies = colonies;
             InternalComponentDesigns = componentDesigns;
             ShipDesigns = shipClasses;
-            KnownFactions = new List<Entity>();
             SetIndustryDesigns(componentDesigns, shipClasses);
             HaltsOnEvent.Add(EventType.OrdersHalt, true);
         }
@@ -308,7 +305,6 @@ namespace Pulsar4X.Factions
             Species = new List<Entity>(factionDB.Species);
             KnownSystems = new List<string>(factionDB.KnownSystems);
             SystemsToName = new List<string>(factionDB.SystemsToName);
-            KnownFactions = new List<Entity>(factionDB.KnownFactions);
             Stances = new Dictionary<int, FactionStance>(factionDB.Stances ?? new Dictionary<int, FactionStance>());
             Grants = new Dictionary<int, FactionGrants>(factionDB.Grants ?? new Dictionary<int, FactionGrants>());
             Colonies = new List<Entity>(factionDB.Colonies);

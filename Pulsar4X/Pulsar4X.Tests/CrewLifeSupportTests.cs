@@ -82,7 +82,11 @@ public class CrewLifeSupportTests
                 TestContext.Out.WriteLine($"{scenario} {nameDB.DefaultName} {design.Name}: reactors {reactors:0.#} kW,"
                     + $" sustain {sustain:0.#} + life support {lifeSupport:0.#} = {sustain + lifeSupport:0.#} kW, headroom {reactors / (sustain + lifeSupport) - 1:P0}");
                 Assert.That(reactors, Is.GreaterThanOrEqualTo(1.1 * (sustain + lifeSupport)), design.Name + ": 10 % over warp plus life support, solar not counted");
-                Assert.That(WarpMath.DesignWarpWarnings(parts), Is.Empty, design.Name);
+                if (design.UniqueID == "default-ship-design-freighter")
+                    // Overlap audit M2: with its 100 passenger berths full the Freighter cannot power warp plus life support.
+                    Assert.That(WarpMath.DesignWarpWarnings(parts).Any(w => w.StartsWith("Can't warp")), Is.True, design.Name + ": warns with passengers counted");
+                else
+                    Assert.That(WarpMath.DesignWarpWarnings(parts), Is.Empty, design.Name);
                 checkedDesigns++;
             }
         }
