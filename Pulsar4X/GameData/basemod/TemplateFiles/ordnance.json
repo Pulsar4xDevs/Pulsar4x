@@ -2026,7 +2026,7 @@
         {
           "Name": "Cargo Transfer Rate",
           "Units": "kg/h",
-          "DescriptionFormula": "'How much cargo the rack hoists can move in an hour, kg. The ship moves it as Transfer Rate, kg/s (this / 3600).'",
+          "DescriptionFormula": "'How much ordnance the rack hoists can move in an hour, kg. The ship moves it as Ordnance Transfer Rate, kg/s (this / 3600).'",
           "GuiHint": "GuiSelectionMaxMin",
           "DataDict": {},
           "MaxFormula": "1000000",
@@ -2036,16 +2036,16 @@
           "PropertyFormula": "50000"
         },
         {
-          "Name": "Transfer Rate",
+          "Name": "Ordnance Transfer Rate",
           "Better": "Higher",
           "Units": "kg/s",
-          "DescriptionFormula": "'Cargo this rack adds to the ship transfer rate a second: Cargo Transfer Rate (kg/h) / 3600.'",
+          "DescriptionFormula": "'Ordnance the hoists move a second between ships, on top of the ship transfer rate: Cargo Transfer Rate (kg/h) / 3600. They move no other cargo.'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "PropertyValue('Cargo Transfer Rate') / 3600"
         },
         {
           "Name": "Transfer Range",
-          "DescriptionFormula": "'How much Dv can be expended to transfer cargo'",
+          "DescriptionFormula": "'How far apart two ships can be, in Dv, for the hoists to pass ordnance across. They do not reach the ground.'",
           "GuiHint": "GuiSelectionMaxMin",
           "DataDict": {},
           "MaxFormula": "1000000",
@@ -2097,8 +2097,8 @@
         {
           "Name": "DBArgsXfer",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Transfer Rate'), PropertyValue('Transfer Range'))",
-          "AttributeType": "Pulsar4X.Storage.CargoTransferAtb"
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Ordnance Transfer Rate'), PropertyValue('Transfer Range'))",
+          "AttributeType": "Pulsar4X.Storage.OrdnanceHoistAtb"
         }
       ]
     }

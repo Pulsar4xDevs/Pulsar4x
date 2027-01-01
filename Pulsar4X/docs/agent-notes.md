@@ -1294,9 +1294,9 @@ puts the old value back before it ends; the others do not. Not changed.
 
 2026-12-18, job thrumbrood-build-1218. `ShipDesignWindow.Select` sets `_armorIndex = _armorSelection.IndexOf(_armor)`, which is −1 when the design's armour is not in the faction's armour list; `DisplayComponents` then indexes `_armorSelection[-1]` (ShipDesignWindow.cs, the Density line) and the client dies. Seen by opening a Thrumbrood body design (chitin armour) in the player's designer from an autotest; no game path does that today (bodies are on no design list), but a captured or salvaged design would.
 
-### Ordnance racks count as shuttlebays, and now pull a ship below the no-bay 1 kg/s
+### Ordnance racks count as shuttlebays, and now pull a ship below the no-bay 1 kg/s (fixed)
 
-2026-12-19, job ordnance-rack-rate-1219. The rack (`ordnance-cargo-hold`) carries a `CargoTransferAtb`, so everything that reads "a part with a CargoTransferAtb" as a shuttlebay counts it: `StorageSpaceProcessor.CalcRateAndRange` (its rate is added and its range can be the ship's longest), `SalvageOps.ShuttleRangeOf` (a rack-only ship gets a shuttle range), `CargoShuttles.BaysOf` (the map draws a plain bay for it), and `ShipCrew` (its crew is work crew). Since the rack rate is now kg/s (kg/h / 3600), a warship whose only transfer parts are two stock 2.5 t racks moves 0.056 kg/s at 100 m/s, where the same ship with no rack would get the bayless fallback of 1 kg/s. Options: drop the rack's `CargoTransferAtb`, or keep the fallback as a floor. Not changed: it changes behaviour, so ask Jon first.
+2027-01-01, overlap audit M5. The rack carries `OrdnanceHoistAtb` instead of `CargoTransferAtb`, so it is no shuttlebay anywhere: with no real bay a ship moves cargo at 1 kg/s and has no shuttle range, bays on the map or work crew for it. Its hoists move only ordnance between two ends in space within their range, on top of the ship's ordinary rate. Launchers never used the rack's rate: they take missiles straight from the store in their own reload time.
 
 ### Removing a component recalculates before the part is gone
 
