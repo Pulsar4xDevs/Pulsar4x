@@ -59,6 +59,12 @@ public class CloseUpShipPreviews
             (Part("battery-bank", ("Mass", 2000)), 1), (Part("general-cargo-hold", ("Storage Volume", 5000)), 1),
         };
         ships.Add(("station core", new ShipDesign(info, "station core", core, (data.Armor["stainless-steel-armor"], 1), station: true)));
+        // Item 47 R3: the Command Room on top of the hull (there is no "before" of this: the mount is new).
+        var dorsal = new ShipDesign(info, "Freighter dorsal", stock.Components, stock.Armor);
+        dorsal.GetOrCreateLayout(data);
+        string bridgeSlot = dorsal.Layout!.Slots.First(s => dorsal.Components.Any(c => c.design.UniqueID == s.ComponentDesignId && c.design.TemplateID == "ship-command")).SlotId;
+        if (ShipDesignLayout.SetSpineMount(dorsal, bridgeSlot, Ships.Layout.SpineMount.Dorsal, data))
+            ships.Add(("Freighter, dorsal bridge", dorsal));
 
         const int w = 900, h = 560;
         ShipTextureAtlas.Shared.Pixels(0);

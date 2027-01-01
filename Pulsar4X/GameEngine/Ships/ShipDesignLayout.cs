@@ -263,6 +263,7 @@ namespace Pulsar4X.Ships
                 ClearArc = arc > 0 ? new ClearArcRequirement(LayoutFace.None, arc / 2, 0) : null,
                 SpansBeam = own?.Placement.SpansBeam ?? false,
                 Scanner = IsScanner(design, category),
+                DorsalMount = own != null && own.Placement.Faces.HasFlag(ShapeFaces.Dorsal),
                 BayDoors = own != null ? (own.Placement.SpansBeam ? Pulsar4X.Storage.ShuttlebayPack.Of(design)?.Doors() : null) ?? BayDoorsOf(own, length) : null,
             };
         }
@@ -878,8 +879,11 @@ namespace Pulsar4X.Ships
             var input = SlotInput(slotId, component, data);
             if (!LayoutRules.CanMountOnSpine(input) || LayoutRules.SpineByDefault(input))
                 return false;
+            // Item 47 R3: a Command Room may sit on top of the hull, never under it; it has no twin to balance.
+            if (mount == SpineMount.Ventral && !LayoutRules.CanMountVentral(input))
+                return false;
             var mounts = design.Layout!.Slots.Where(s => s.OnSpine).ToDictionary(s => s.SlotId, s => s.Spine, StringComparer.Ordinal);
-            string? twin = mirror ? MirrorTwinOf(design.Layout, slotId) : null;
+            string? twin = mirror && input.Scanner ? MirrorTwinOf(design.Layout, slotId) : null;
             void Set(string id, SpineMount m)
             {
                 if (m == SpineMount.None)

@@ -768,6 +768,8 @@ namespace Pulsar4X.Client
                 if (ImGui.Button("Mount: " + ScannerMountName(slot.Spine) + "##spine"))
                 {
                     var next = ShipDesignLayout.NextScannerMount(slot.Spine);
+                    if (next == SpineMount.Ventral && !CanMountVentral(design, data, slot))
+                        next = SpineMount.None;
                     bool done = ShipDesignLayout.SetSpineMount(design, slot.SlotId, next, data, mirror);
                     moved |= done;
                     SetStatus(next switch
@@ -783,7 +785,8 @@ namespace Pulsar4X.Client
                                      "on the centreline looking straight up (Dorsal) or under it looking straight down (Ventral), its sensing\n" +
                                      "face turned away from the hull. On the plan a dorsal one is a solid box with a D badge\n" +
                                      "just above the centreline, a ventral one a dashed box with a V badge just below it.\n" +
-                                     "Click to step Face, Dorsal, Ventral; its mirror twin takes the other side of the hull (Shift: alone).");
+                                     "Click to step Face, Dorsal, Ventral; its mirror twin takes the other side of the hull (Shift: alone).\n" +
+                                     "A Command Room steps Face and Dorsal only: on top of the hull it lies flat, its tower up.");
             }
 
             // Ship designer 1224: copies of an inside part at one station stand in decks on the centreline or side by side.
@@ -930,6 +933,13 @@ namespace Pulsar4X.Client
                 return false;
             var input = ShipDesignLayout.SlotInput(slot.SlotId, component, data);
             return LayoutRules.CanMountOnSpine(input) && !LayoutRules.SpineByDefault(input);
+        }
+
+        // Item 47 R3: a Command Room may sit on top of the hull but not under it.
+        static bool CanMountVentral(ShipDesign design, ModDataStore? data, SlotPlacement slot)
+        {
+            var component = ComponentOf(design, slot);
+            return component != null && LayoutRules.CanMountVentral(ShipDesignLayout.SlotInput(slot.SlotId, component, data));
         }
 
         /// <summary>Job dorsal-ventral-sensors-1219: a scanner's mount as the mount button names it.</summary>
@@ -1517,7 +1527,8 @@ namespace Pulsar4X.Client
             }
             if (CanMountScannerOnSpine(design, data, slot))
             {
-                foreach (var mount in new[] { SpineMount.None, SpineMount.Dorsal, SpineMount.Ventral }.Where(m => m != slot.Spine))
+                bool ventral = CanMountVentral(design, data, slot);
+                foreach (var mount in new[] { SpineMount.None, SpineMount.Dorsal, SpineMount.Ventral }.Where(m => m != slot.Spine && (ventral || m != SpineMount.Ventral)))
                 {
                     string label = mount switch
                     {

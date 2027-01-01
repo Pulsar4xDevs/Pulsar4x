@@ -46,7 +46,8 @@ public static class LayoutRules
     /// panel outside the armour, not mounted on another part. Such a panel does so unless the player mounted it on a side
     /// (<see cref="LayoutSlotInput.SideMount"/>). Job dorsal-ventral-sensors-1219: also a sensor or survey scanner
     /// (<see cref="LayoutSlotInput.Scanner"/>) that is not inside the armour and not mounted on another part, when the player
-    /// mounts it there (<see cref="LayoutSlotInput.Spine"/>).
+    /// mounts it there (<see cref="LayoutSlotInput.Spine"/>). Item 47 R3: and a part that may sit on top of the hull
+    /// (<see cref="LayoutSlotInput.DorsalMount"/>, a Command Room), dorsal only (<see cref="CanMountVentral"/>).
     /// </summary>
     public static bool CanMountOnSpine(LayoutSlotInput slot)
     {
@@ -55,8 +56,11 @@ public static class LayoutRules
         var kind = ClassifyKind(slot);
         if (slot.Category == CoreCategory.Solar)
             return kind is LayoutMountKind.External or LayoutMountKind.Surface;
-        return slot.Scanner && kind != LayoutMountKind.Internal;
+        return (slot.Scanner || slot.DorsalMount) && kind != LayoutMountKind.Internal;
     }
+
+    /// <summary>Item 47 R3: whether a slot that may stand on the spine may hang under the hull too; a Command Room may not.</summary>
+    public static bool CanMountVentral(LayoutSlotInput slot) => CanMountOnSpine(slot) && (slot.Scanner || slot.Category == CoreCategory.Solar);
 
     /// <summary>
     /// Job dorsal-ventral-sensors-1219: whether the slot stands on the spine unless the player mounted it elsewhere (a solar panel,

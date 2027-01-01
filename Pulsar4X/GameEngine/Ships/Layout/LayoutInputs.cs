@@ -142,6 +142,12 @@ public sealed record LayoutSlotInput
     /// </summary>
     public SpineMount Spine { get; init; }
     /// <summary>
+    /// Item 47 R3: a part whose template may sit on top of the hull (its Faces include Dorsal: a Command Room). Outside the armour
+    /// it may stand on the hull's spine when the player mounts it dorsal (<see cref="Spine"/>), lying as it is, not pitched as a
+    /// scanner is (<see cref="SpineMounts.SizeOf"/>); never ventral. By default it keeps its usual mount.
+    /// </summary>
+    public bool DorsalMount { get; init; }
+    /// <summary>
     /// The slot's row in the design's component list (designer overhaul phase 4, Q2). Ship designer 1224: every part, inside or
     /// outside the armour, stands by its centre along the ship no further aft than the parts of an earlier row and no further
     /// fore than those of a later one (level is fine), wherever a spot allows. Equal (zero) on every slot when the list order is

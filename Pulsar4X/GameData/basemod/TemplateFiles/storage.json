@@ -1557,7 +1557,7 @@
       "UniqueID": "ship-command",
       "Name": "Command Room",
       "Formulas": {
-        "Description": "Command Room: the officer seats of a ship or station. A Captain seat makes it the bridge that runs the ship; with no captain the ship is at Helm (plotted actions only). A room with no Captain seat is an operations room: it keeps the ship at Helm if the bridge is lost. A rated Flag Deck adds the Flag Officer seat, for fleet command from a flagship or a station headquarters. It sits through the hull with its observation deck out in the open, where the officers can see, and where a hit can find it; the Hardened Command Room is the one built inside.",
+        "Description": "Command Room: the officer seats of a ship or station. A Captain seat makes it the bridge that runs the ship; with no captain the ship is at Helm (plotted actions only). A room with no Captain seat is an operations room: it keeps the ship at Helm if the bridge is lost. A rated Flag Deck adds the Flag Officer seat, for fleet command from a flagship or a station headquarters. It sits through the hull with its observation deck out in the open, where the officers can see, and where a hit can find it, or wholly on top of the hull (Mount: Dorsal) with its control tower up; the Hardened Command Room is the one built inside.",
         "Mass": "500 * PropertyValue('Seat Factor') * PropertyValue('Flag Deck Factor')",
         "Volume": "[Mass] * 0.1",
         "HTK": "0.5",
@@ -1580,7 +1580,7 @@
         },
         "Placement": {
           "Exposure": "External",
-          "Faces": "Fore, Port, Starboard",
+          "Faces": "Fore, Port, Starboard, Dorsal",
           "ClearArcDeg": 0
         },
         "Form": "Cuboid",

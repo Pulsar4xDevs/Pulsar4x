@@ -57,6 +57,9 @@ public static class SpineMounts
     public static (double Length, double Thickness, double Span) SizeOf(LayoutSlotInput input)
     {
         var (length, width, height) = LayoutRules.OwnSize(input);
+        // Item 47 R3: a Command Room on the spine lies as it is, its deck forward and its tower up.
+        if (input.DorsalMount && !input.Scanner)
+            return (length, width, height);
         return IsFin(input.Category) ? (length, height, width) : (height, width, length);
     }
 

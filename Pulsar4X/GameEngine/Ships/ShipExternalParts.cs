@@ -64,7 +64,8 @@ namespace Pulsar4X.Ships
                             parts.Add(new ExternalPartShape(kind, false, outside, aft.X, aft.Y, slot.SlotId));
                     }
                 }
-                else if (slot.OnSpine && !SpineMounts.IsFin(input.Category))
+                // Item 47 R3: a dorsal Command Room lies flat on top, so it shows by its own plan (the last branch).
+                else if (slot.OnSpine && !SpineMounts.IsFin(input.Category) && !input.DorsalMount)
                 {
                     // Job mount-roll-thirds-1220: a dorsal sensor or scanner looks straight up, so from above it shows end on: each
                     // zone's section (its share of the part's width across, the part's own height along the ship), its sensing face last.
