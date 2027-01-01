@@ -117,9 +117,9 @@ public class ThrumbroodSettings
     public double SolarArea_m2PerKg = 1;
     public double SolarPeakWavelength_nm = 550;
     public double SolarBandwidth_nm = 300;
-    /// <summary>Absorption efficiency at the peak and at the band edges, percent (the solarArray template at tech level 0: 12 and 6).</summary>
-    public double SolarBestEfficiency_pct = 12;
-    public double SolarWorstEfficiency_pct = 6;
+    /// <summary>Absorption efficiency at the peak and at the band edges, percent. With the flat top of a starting panel (0.5) that makes power of 12 % of the Sun's light.</summary>
+    public double SolarBestEfficiency_pct = 24.4;
+    public double SolarWorstEfficiency_pct = 12.2;
 
     /// <summary>Energy store organ: capacity per kg (kJ/kg; the battery-bank template is 500), C-rate (per hour) and round-trip efficiency.</summary>
     public double StoreKJPerKg = 500;

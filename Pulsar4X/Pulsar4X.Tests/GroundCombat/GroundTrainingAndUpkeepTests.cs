@@ -7,6 +7,7 @@ using Pulsar4X.Client;
 using Pulsar4X.Client.Host;
 using Pulsar4X.Colonies;
 using Pulsar4X.Components;
+using Pulsar4X.Energy;
 using Pulsar4X.Engine;
 using Pulsar4X.Engine.Api;
 using Pulsar4X.Extensions;
@@ -99,6 +100,64 @@ public class GroundTrainingAndUpkeepTests
         Assert.That(GroundTraining.TrainedSoldiers(earth), Is.EqualTo(200));
         Assert.That(GroundTraining.InTraining(earth), Is.EqualTo(0));
         Assert.That(Workforce.PopulationOf(earth), Is.EqualTo(popBefore - 200), "must cap at base capacity and not drain workforce");
+    }
+
+    /// <summary>Soldiers the colony's base trains in 12 days from a full course, its usual 80 when nothing holds it back.</summary>
+    static int TrainedIn12Days(Entity colony)
+    {
+        var db = colony.Need<GroundTrainingDB>();
+        (db.TrainedSoldiers, db.InTraining, db.TrainingProgress) = (0, 200, 0);
+        GroundTraining.RunDays(colony, 12);
+        return db.TrainedSoldiers;
+    }
+
+    /// <summary>A colony whose base has all the power and staff it asks for, and whose people are neither glad nor sorry.</summary>
+    static Entity ContentEarth()
+    {
+        var (_, _, earth) = CreateScenario("Pulsar4x.Scenario.WarpTechStart");
+        Workforce.Ensure(earth);
+        ColonyPowerProcessor.Recalc(earth);
+        earth.Need<ColonyNeedsDB>().Satisfaction = 50;
+        Assert.That(ColonyPowerProcessor.Satisfaction(earth, PowerTier.Control), Is.EqualTo(1));
+        Assert.That(Workforce.Share(earth, StaffTier.Control), Is.EqualTo(1));
+        Assert.That(TrainedIn12Days(earth), Is.EqualTo(80), "200 places a 30-day month");
+        return earth;
+    }
+
+    [Test]
+    public void TrainingSlows_InABlackout()
+    {
+        var earth = ContentEarth();
+        var power = earth.Need<ColonyPowerDB>();
+        Assert.That(power.DemandByTier[PowerTier.Control], Is.GreaterThan(0), "the base draws from the Control tier");
+
+        power.TierSatisfaction[PowerTier.Industry] = 0;
+        Assert.That(TrainedIn12Days(earth), Is.EqualTo(80), "industry's power is not the base's");
+        power.TierSatisfaction[PowerTier.Control] = 0.5;
+        Assert.That(TrainedIn12Days(earth), Is.EqualTo(40));
+        power.TierSatisfaction[PowerTier.Control] = 0;
+        Assert.That(TrainedIn12Days(earth), Is.EqualTo(0));
+    }
+
+    [Test]
+    public void TrainingSlows_WhenTheBaseIsShortOfStaff()
+    {
+        var earth = ContentEarth();
+        var staff = earth.Need<ColonyWorkforceDB>();
+        staff.TierStaffing[StaffTier.Industry] = 0;
+        Assert.That(TrainedIn12Days(earth), Is.EqualTo(80), "industry's workers are not the base's");
+        staff.TierStaffing[StaffTier.Control] = 0.25;
+        Assert.That(TrainedIn12Days(earth), Is.EqualTo(20));
+    }
+
+    [Test]
+    public void TrainingSlows_InAnOccupiedColony()
+    {
+        var earth = ContentEarth();
+        earth.SetDataBlob(new ColonyOccupationDB { Control = 20 });
+        double share = ColonyOccupations.OutputShare(earth);
+        Assert.That(share, Is.EqualTo(0.4).Within(1e-9), "a quarter with no control, and a fifth of the rest");
+        Assert.That(TrainedIn12Days(earth), Is.EqualTo(32), "the occupation counts once");
     }
 
     [Test]

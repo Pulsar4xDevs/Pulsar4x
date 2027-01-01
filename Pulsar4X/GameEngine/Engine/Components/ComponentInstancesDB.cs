@@ -163,19 +163,14 @@ namespace Pulsar4X.Datablobs
                 BySlot.Remove(instance.SlotId);
             ComponentsByDesign[design.UniqueID].Remove(instance);
 
-            foreach (var atbkvp in design.AttributesByType)
-            {
-                _designsByAtbType[atbkvp.Key].Remove(design);
-                // if (_designsByAtbType[atbkvp.Key].Count == 0)
-                // {
-                //     _designsByAtbType.Remove(atbkvp.Key);
-                // }
-            }
             DesignsAndComponentCount[design] -= 1;
             if (DesignsAndComponentCount[design] == 0)
             {
                 DesignsAndComponentCount.Remove(design);
                 AllDesigns.Remove(design.UniqueID);
+                // Only with the last part of the design: the others still count.
+                foreach (var atbkvp in design.AttributesByType)
+                    _designsByAtbType[atbkvp.Key].Remove(design);
             }
                 
 

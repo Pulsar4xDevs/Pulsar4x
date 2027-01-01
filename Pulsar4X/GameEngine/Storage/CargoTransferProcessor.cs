@@ -121,6 +121,8 @@ namespace Pulsar4X.Storage
             double crew = (self is { } owner ? Pulsar4X.Ships.ShipCrew.WorkRate(owner) : 1) * share;
             double toSecondary = SurfaceLaunch.EndRate(self!, store, primary, secondary, leg) * crew;
             double toPrimary = leg.Surface == null ? toSecondary : SurfaceLaunch.EndRate(self!, store, secondary, primary, leg) * crew;
+            // Overlap audit M5: a rack's hoists move only ordnance, out of their own budget, before the ordinary rate takes the rest.
+            MoveByHoists(transferData, line, OrdnanceHoistAtb.RateOf(self, leg) * crew * deltaSeconds);
             // ADA-352: a colony's own Spaceport burns its launch fuel for what it moves, per kg (SpaceportFuel); what the fuel left
             // cannot pay for waits. The way up is paid first.
             string? launchFuel = null;
@@ -176,8 +178,8 @@ namespace Pulsar4X.Storage
                 if (inward > 0)
                     inward -= MoveWay(transferData.EscroHeldInSecondary, transferData.PrimaryStorageDB, transferData.SecondaryStorageDB, inward,
                         toPrimary * deltaSeconds, podsToPrimary > 0, leg, transferData.PackingIds);
-                heaviestPending = Math.Max(outRate > 0 ? HeaviestPendingUnit(transferData.EscroHeldInPrimary, podsOnly: toSecondary <= 0) : 0,
-                    inRate > 0 ? HeaviestPendingUnit(transferData.EscroHeldInSecondary, podsOnly: toPrimary <= 0) : 0);
+                heaviestPending = Math.Max(outRate > 0 ? HeaviestPendingUnit(transferData.EscroHeldInPrimary, toSecondary <= 0 ? DropPods.IsDropPod : null) : 0,
+                    inRate > 0 ? HeaviestPendingUnit(transferData.EscroHeldInSecondary, toPrimary <= 0 ? DropPods.IsDropPod : null) : 0);
                 leftover = outward + inward;
             }
             else if (toSecondary == toPrimary)
@@ -226,6 +228,25 @@ namespace Pulsar4X.Storage
             Pulsar4X.Ships.ShipCrew.RefreshLifeSupport(secondary);
         }
 
+        /// <summary>Overlap audit M5: one end's ordnance hoists (<see cref="OrdnanceHoistAtb"/>) move <paramref name="work_kg"/> of the line's ordnance, either way; what does not pay for a whole missile is kept for the next pass.</summary>
+        private void MoveByHoists(CargoTransferDataDB transferData, CargoTransferLine line, double work_kg)
+        {
+            if (work_kg <= 0)
+                return;
+            double budget = work_kg + line.CarriedHoistWork_kg;
+            double left = budget;
+            left -= MoveFromEscro(transferData.EscroHeldInPrimary, transferData.SecondaryStorageDB, transferData.PrimaryStorageDB, left, transferData.PackingIds, OrdnanceHoistAtb.Moves);
+            left -= MoveFromEscro(transferData.EscroHeldInSecondary, transferData.PrimaryStorageDB, transferData.SecondaryStorageDB, left, transferData.PackingIds, OrdnanceHoistAtb.Moves);
+            double heaviestPending = Math.Max(HeaviestPendingUnit(transferData.EscroHeldInPrimary, OrdnanceHoistAtb.Moves),
+                HeaviestPendingUnit(transferData.EscroHeldInSecondary, OrdnanceHoistAtb.Moves));
+            line.CarriedHoistWork_kg = Math.Clamp(left, 0, heaviestPending);
+            if (left < budget)
+            {
+                UpdateMassFuelAndDeltaV(transferData.PrimaryEntity);
+                UpdateMassFuelAndDeltaV(transferData.SecondaryEntity);
+            }
+        }
+
         /// <summary>ADA-352: the mass (kg) still waiting in <paramref name="escroList"/>.</summary>
         private static double EscrowMass(SafeList<(ICargoable item, long count, double mass)> escroList)
         {
@@ -239,13 +260,13 @@ namespace Pulsar4X.Storage
         /// The most work one pass may have to carry over for <paramref name="escroList"/>: its heaviest unit, or for packed cargo a
         /// whole drop pod of packs (it is dropped in whole pods).
         /// </summary>
-        private static double HeaviestPendingUnit(SafeList<(ICargoable item, long count, double mass)> escroList, bool podsOnly = false)
+        private static double HeaviestPendingUnit(SafeList<(ICargoable item, long count, double mass)> escroList, Func<ICargoable, bool>? only = null)
         {
             double heaviest = 0;
             for (int index = 0; index < escroList.Count; index++)
             {
                 var tuple = escroList[index];
-                if (tuple.item == null || tuple.count <= 0 || (podsOnly && !DropPods.IsDropPod(tuple.item)))
+                if (tuple.item == null || tuple.count <= 0 || (only != null && !only(tuple.item)))
                     continue;
                 double unit = tuple.item is PackedCargo packed ? Math.Min(tuple.count, PacksPerPod(packed)) * packed.MassPerUnit : tuple.item.MassPerUnit;
                 heaviest = Math.Max(heaviest, unit);

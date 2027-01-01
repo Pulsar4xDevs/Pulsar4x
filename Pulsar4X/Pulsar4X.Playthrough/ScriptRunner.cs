@@ -36,7 +36,7 @@ public sealed record SnapshotJob(string Line, string Name, string Status, int Do
 /// </summary>
 public sealed record SnapshotColony(int Id, string Name, long Population, List<SnapshotJob> Jobs, Dictionary<string, long> Stock, DateTime? NextIndustryPass)
 {
-    /// <summary>The colony's own market listings (relocations left out), by cargo id.</summary>
+    /// <summary>The colony's own market listings, by cargo id.</summary>
     public List<string> Listings { get; init; } = new();
 }
 public sealed record SnapshotShip(int Id, string Name, string At, List<string> Orders);
@@ -532,7 +532,7 @@ public sealed class ScriptRunner
             DateTime? nextPass = c.Manager != null
                 && c.Manager.ManagerSubpulses.HotLoopProcessorsNextRun.TryGetValue(typeof(IndustryAbilityDB), out var at) ? at : null;
             var listings = c.TryGetDataBlob<Pulsar4X.Logistics.LogiBaseDB>(out var office)
-                ? office.Listings.Where(p => !p.Value.Relocation).Select(p => p.Key).OrderBy(k => k, StringComparer.Ordinal).ToList()
+                ? office.Listings.Keys.OrderBy(k => k, StringComparer.Ordinal).ToList()
                 : new List<string>();
             return new SnapshotColony(c.Id, NameOf(c, _faction), pop, jobs, stock, nextPass) { Listings = listings };
         }).ToList();

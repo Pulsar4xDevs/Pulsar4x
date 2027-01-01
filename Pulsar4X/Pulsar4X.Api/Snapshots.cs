@@ -901,16 +901,12 @@ public sealed record SpeciesPopulation(string SpeciesName, long Population);
 
 /// <summary>
 /// One listed good at a logistics office. Stock is the office's cargo hold.
-/// A relocation is people, not a trade good: <see cref="Note"/> says who is leaving and where they are accepted.
-/// It does not use an office slot.
 /// </summary>
 public sealed record MarketGoodView(
     string CargoId, string Name,
     long Stock, long Reserve,
     long BuyQuantity, decimal Bid,
     long SellQuantity, decimal Ask,
-    bool Relocation = false,
-    string Note = "",
     bool BuyerCantPay = false) : IComponentView;
 
 /// <summary>The book a faction is allowed to see. The owner, or a viewer granted Trade.</summary>
@@ -2157,7 +2153,7 @@ public sealed record CargoStorageView(
     /// <summary>Goods the colony makes on its own, by cargo id, with who makes them ("Mines", "Farms", ...). Their Make needs no industry head.</summary>
     public IReadOnlyDictionary<string, string> PassiveProducers { get; init; } = new Dictionary<string, string>();
 
-    /// <summary>Market listing slots in use (relocations excluded). 0 without a logistics office.</summary>
+    /// <summary>Market listing slots in use. 0 without a logistics office.</summary>
     public int MarketSlotsUsed { get; init; }
 
     /// <summary>Market listing slots the colony's offices give. 0 without a logistics office.</summary>

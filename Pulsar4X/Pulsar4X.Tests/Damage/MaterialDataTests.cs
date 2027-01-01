@@ -184,14 +184,14 @@ public class MaterialDataTests
     }
 
     [Test]
-    public void ContentsWithoutALink_UseTheirPartMat_AtTheCargosDensity()
+    public void Contents_UseTheirPartMat_OrLooseGoodsAtTheCargosDensity()
     {
         var store = Basemod();
         var table = new MaterialTable(store);
-        var xenon = table.ContentsProfileOf("xenon-propellant", 2000);
+        var xenon = table.ContentsProfileOf("xenon-propellant", 1);
         Assert.That(xenon.Key, Is.EqualTo("xenon-propellant"));
-        Assert.That(xenon.Density, Is.EqualTo(2000), "the cargo's own density");
-        Assert.That(xenon.BoilingPoint, Is.EqualTo(165.05).Within(1e-9), "the xenon PartMat");
+        Assert.That(xenon.Density, Is.EqualTo(2000), "the compressed-xenon PartMat's density");
+        Assert.That(xenon.BoilingPoint, Is.EqualTo(165.05).Within(1e-9), "xenon's");
         Assert.That(xenon.LatentHeatVaporisation, Is.GreaterThan(0));
 
         var crates = table.ContentsProfileOf("no-such-good", 650);

@@ -368,7 +368,7 @@ namespace Pulsar4X.Client
                 yield return 30;
                 Shot("14d-market-foreign");
                 yield return 3;
-                var forSale = foreignOffice.GetView<Pulsar4X.Api.MarketView>()!.Goods.FirstOrDefault(g => g.SellQuantity > 0 && !g.Relocation)
+                var forSale = foreignOffice.GetView<Pulsar4X.Api.MarketView>()!.Goods.FirstOrDefault(g => g.SellQuantity > 0)
                     ?? foreignOffice.GetView<Pulsar4X.Api.MarketView>()!.Goods[0];
                 MarketPanel.GetInstance().Open(foreignOffice.Id, forSale.CargoId);
                 yield return 30;

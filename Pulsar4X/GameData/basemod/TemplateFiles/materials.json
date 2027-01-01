@@ -54,7 +54,6 @@
       "Description": "Highly refined Kerosene and Oxygen at a mix of 0.52:1 by volume",
       "CargoTypeID": "fuel-storage",
       "MassPerUnit": 1,
-      "VolumePerUnit": 0.0009446885,
       "ResourceCosts": {
         "hydrocarbons": 2500,
         "oxygen": 6110
@@ -83,7 +82,6 @@
       "Description": "Highly refined Methane and Oxygen rocket fuel at a mix of 1:3.333 by mass",
       "CargoTypeID": "fuel-storage",
       "MassPerUnit": 1,
-      "VolumePerUnit": 0.001220256,
       "ResourceCosts": {
         "hydrocarbons": 1950,
         "oxygen": 6650
@@ -112,7 +110,6 @@
       "Description": "Hydrogen and Oxygen rocket fuel at a mix of 2.7:1 by volume",
       "CargoTypeID": "fuel-storage",
       "MassPerUnit": 1,
-      "VolumePerUnit": 0.002777778,
       "ResourceCosts": {
         "water": 10926
       },
@@ -140,7 +137,6 @@
       "Description": "Composite fuel for nuclear thrusters, hydrogen with encapsulated fissile package: 892 kg of water split into 99 kg of hydrogen and 792 kg of oxygen (kept), with 1 kg of fissionables. Stored as liquid hydrogen (70.85 kg/m^3, its lh2 PartMat).",
       "CargoTypeID": "fuel-storage",
       "MassPerUnit": 1,
-      "VolumePerUnit": 0.014114326,
       "ResourceCosts": {
         "water": 892,
         "fissionables": 1
@@ -191,7 +187,6 @@
       "Description": "Processed fuel for nuclear reactors, enriched for fission.",
       "CargoTypeID": "fuel-storage",
       "MassPerUnit": 1.0,
-      "VolumePerUnit": 0.0000531915,
       "ResourceCosts": {
         "fissionables": 100,
         "hydrocarbons": 10
@@ -387,11 +382,11 @@
     "Type": "ProcessedMaterial",
     "Payload": {
       "UniqueID": "xenon-propellant",
+      "PartMatUniqueID": "compressed-xenon",
       "Name": "Xenon",
       "Description": "Compressed xenon for electric propulsion. High exhaust velocity and scarce: its only source is an Atmosphere Processor, which keeps the trace of xenon in the air it separates.",
       "CargoTypeID": "fuel-storage",
       "MassPerUnit": 1,
-      "VolumePerUnit": 0.0005,
       "ResourceCosts": {},
       "WealthCost": 20,
       "Formulas": {
@@ -404,11 +399,11 @@
     "Type": "ProcessedMaterial",
     "Payload": {
       "UniqueID": "argon-propellant",
+      "PartMatUniqueID": "argon",
       "Name": "Argon",
       "Description": "Cryogenic argon for electric and magnetoplasma propulsion. More plentiful than xenon: an Atmosphere Processor separates it from the air (about 1 % of Earth air, 2 % of Mars air).",
       "CargoTypeID": "fuel-storage",
       "MassPerUnit": 1,
-      "VolumePerUnit": 0.00072,
       "ResourceCosts": {},
       "WealthCost": 3,
       "Formulas": {

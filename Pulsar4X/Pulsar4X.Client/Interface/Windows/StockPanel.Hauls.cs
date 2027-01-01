@@ -10,7 +10,7 @@ namespace Pulsar4X.Client
 {
     public partial class StockPanel
     {
-        /// <summary>One card per market office with something under way: people relocating, migration, and sealed hauls.</summary>
+        /// <summary>One card per market office with something under way: migration and sealed hauls.</summary>
         private void HaulsPage(List<(string SystemId, EntitySnapshot Office, int Count)> offices, IClientGalaxy galaxy)
         {
             if (offices.Count == 0)
@@ -24,7 +24,6 @@ namespace Pulsar4X.Client
             {
                 bool own = office.Relation == OwnerRelation.Owned;
                 string name = office.GetView<NameView>()?.Name ?? "?";
-                var market = office.GetView<MarketView>();
                 var book = office.GetView<IntelBookView>();
                 var system = galaxy.GetSystem(systemId);
                 ImGui.PushID(office.Id);
@@ -41,13 +40,6 @@ namespace Pulsar4X.Client
                     Kit.Pill($"{count} under way", Kit.Teal);
 
                     // People moving.
-                    var relocations = market?.Goods.Where(g => g.Relocation).ToList() ?? new List<MarketGoodView>();
-                    if (relocations.Count > 0)
-                    {
-                        Kit.Eyebrow($"Relocations · {relocations.Count}");
-                        foreach (var move in relocations)
-                            HaulRow(Kit.Glyph.Person, Kit.Accent, move.Name, move.Note.Length > 0 ? move.Note : "People leaving for another colony", null);
-                    }
                     if (office.GetView<MigrationView>() is { } migration)
                     {
                         Kit.Eyebrow("Migration");

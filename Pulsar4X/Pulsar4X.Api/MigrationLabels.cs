@@ -34,9 +34,6 @@ public static class MigrationLabels
     /// <summary>True for a colonist row in a hold.</summary>
     public static bool IsColonists(CargoItemView item) => item.ItemKind == CargoKind;
 
-    /// <summary>A market good's name, with <see cref="Badge"/> when it is an old relocation listing.</summary>
-    public static string ListingName(MarketGoodView good) => good.Relocation ? good.Name + " " + Badge : good.Name;
-
     /// <summary>"120 Humans [Colonists] waiting for Luna (80 for wages and jobs, 40 crowded out), 1 ship on the route".</summary>
     public static string RouteLine(PassengerRouteView route)
     {

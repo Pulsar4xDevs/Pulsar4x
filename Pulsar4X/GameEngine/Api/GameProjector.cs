@@ -2208,7 +2208,7 @@ namespace Pulsar4X.Engine.Api
                 return StockListingState.Idle;
             if (!MarketSeat.ManagesMarket(colony))
                 return StockListingState.NoHead;
-            if (Pulsar4X.Logistics.MarketBook.TryGet(colony, rule.CargoId, out var listing) && !listing.Relocation)
+            if (Pulsar4X.Logistics.MarketBook.TryGet(colony, rule.CargoId, out _))
                 return StockListingState.Listed;
             return colony.TryGetDataBlob<Pulsar4X.Logistics.ColonyMarketPolicyDB>(out var policy)
                 && policy.Rows.TryGetValue(rule.CargoId, out var row) && row.NoSlot
@@ -2696,10 +2696,8 @@ namespace Pulsar4X.Engine.Api
             var goods = new List<MarketGoodView>(book.Listings.Count);
             foreach (var listing in book.Listings.Values.OrderBy(l => l.CargoId, StringComparer.Ordinal))
             {
-                long stock = listing.Relocation
-                    ? PopulationOf(entity, listing.CargoId)
-                    : StockOf(entity, owner, listing.CargoId);
-                bool buyerCantPay = !listing.Relocation && listing.BuyQuantity > 0 && listing.Bid > 0
+                long stock = StockOf(entity, owner, listing.CargoId);
+                bool buyerCantPay = listing.BuyQuantity > 0 && listing.Bid > 0
                     && (owner == null
                         || owner.Money.GetCurrentFunds() < listing.Bid
                         || (game != null && Pulsar4X.Factions.FactionSpending.IsBlocked(game, entity.FactionOwnerID)));
@@ -2712,8 +2710,6 @@ namespace Pulsar4X.Engine.Api
                     listing.Bid,
                     listing.SellQuantity,
                     listing.Ask,
-                    listing.Relocation,
-                    listing.Relocation ? RelocationNote(entity, listing) : "",
                     buyerCantPay));
             }
 
@@ -2971,49 +2967,6 @@ namespace Pulsar4X.Engine.Api
             return cargoId;
         }
 
-        /// <summary>People of the species this relocation names. The cargo id is the species entity id.</summary>
-        private static long PopulationOf(Entity colony, string cargoId)
-        {
-            if (!int.TryParse(cargoId, out int speciesId))
-                return 0;
-            if (!colony.TryGetDataBlob<ColonyInfoDB>(out var info))
-                return 0;
-            return info.Population.TryGetValue(speciesId, out var people) ? people : 0;
-        }
-
-        /// <summary>
-        /// "1200 leaving for Mars" or "1200 accepted from Earth". The other colony is the matching
-        /// relocation in the same system.
-        /// </summary>
-        private static string RelocationNote(Entity colony, MarketListing listing)
-        {
-            bool leaving = listing.SellQuantity > 0;
-            long count = leaving ? listing.SellQuantity : listing.BuyQuantity;
-            string where = RelocationPartner(colony, listing.CargoId, leaving);
-            if (leaving)
-                return string.IsNullOrEmpty(where) ? $"{count} leaving" : $"{count} leaving for {where}";
-            return string.IsNullOrEmpty(where) ? $"{count} accepted" : $"{count} accepted from {where}";
-        }
-
-        private static string RelocationPartner(Entity colony, string cargoId, bool weAreLeaving)
-        {
-            if (colony.Manager == null)
-                return "";
-            foreach (var other in colony.Manager.GetAllEntitiesWithDataBlob<LogiBaseDB>())
-            {
-                if (other.Id == colony.Id || other.FactionOwnerID != colony.FactionOwnerID)
-                    continue;
-                if (!MarketBook.TryGet(other, cargoId, out var row) || !row.Relocation)
-                    continue;
-                if (weAreLeaving && row.BuyQuantity <= 0)
-                    continue;
-                if (!weAreLeaving && row.SellQuantity <= 0)
-                    continue;
-                return other.GetName(colony.FactionOwnerID);
-            }
-            return "";
-        }
-
         private static long StockOf(Entity entity, FactionInfoDB? owner, string cargoId)
         {
             if (owner == null || !owner.Data.CargoGoods.Contains(cargoId))
@@ -3218,7 +3171,7 @@ namespace Pulsar4X.Engine.Api
                     ? Pulsar4X.Logistics.PassiveStock.Producers(holder).ToDictionary(p => p.Key, p => p.Value.Name, StringComparer.Ordinal)
                     : new Dictionary<string, string>(),
                 MarketSlotsUsed = isColony && holder.TryGetDataBlob<Pulsar4X.Logistics.LogiBaseDB>(out var office)
-                    ? office.Listings.Values.Count(l => !l.Relocation) : 0,
+                    ? office.Listings.Count : 0,
                 MarketSlotsMax = isColony && holder.TryGetDataBlob<Pulsar4X.Logistics.LogiBaseDB>(out var office2) ? office2.Capacity : 0,
                 MarketSeatFilled = isColony && MarketSeat.ManagesMarket(holder),
             };
