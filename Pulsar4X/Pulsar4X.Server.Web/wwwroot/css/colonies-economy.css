@@ -1,0 +1,48 @@
+/* Colonies detail, Production, Research, Markets and Finance (js/modules/colonies-detail.js, production.js, research.js, markets.js). */
+
+[role=tablist] { flex-wrap: wrap; }
+[role=tab] { min-width: 4.5em; padding: 6px 4px; }
+
+.ce-panel { overflow-y: auto; padding: 8px; min-height: 0; flex: 1; }
+.ce-panel h3 { margin: 8px 0 4px; }
+
+.ce-section { border-top: 1px solid var(--line); padding: 4px 0; }
+.ce-section > summary { cursor: pointer; padding: 4px 0; font-weight: 600; }
+.ce-line { margin: 4px 0 4px 8px; }
+.ce-line > summary { cursor: pointer; color: var(--dim); }
+
+.ce-job { margin: 6px 0; }
+.ce-missing { font-size: 0.9em; }
+.ce-buttons { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: 4px 0; }
+.ce-buttons button { padding: 2px 8px; }
+
+.ce-form { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: 6px 0; }
+.ce-form h5 { flex-basis: 100%; margin: 4px 0 0; }
+.ce-field { display: flex; flex-direction: column; font-size: 0.85em; color: var(--dim); }
+.ce-num { width: 6em; }
+
+.ce-queue { margin: 4px 0; padding-left: 1.4em; }
+.ce-tree { list-style: none; margin: 4px 0; padding: 0; max-height: 40vh; overflow-y: auto; }
+.ce-tech { padding: 1px 0; }
+.ce-tech > button { background: none; border: 0; padding: 1px 2px; text-align: left; color: var(--text); }
+.ce-tech.ce-locked > button { color: var(--dim); }
+.ce-tech.ce-done > button { text-decoration: line-through; color: var(--dim); }
+.ce-tech.ce-progress > button, .ce-tech.ce-queued > button { color: var(--accent); }
+.ce-chosen { outline: 1px solid var(--accent); }
+.ce-techcard { border: 1px solid var(--line); border-radius: 4px; padding: 6px; margin: 6px 0; }
+.ce-techcard h4 { margin: 0 0 4px; }
+
+button.link { background: none; border: 0; padding: 0; color: var(--accent); text-decoration: underline; }
+button.danger { color: #ff8080; }
+
+.ce-book { width: 100%; font-size: 0.9em; }
+.ce-chart { display: block; width: 100%; max-width: 320px; background: rgba(0, 0, 0, 0.25); border: 1px solid var(--line); }
+.ce-chartbox { margin: 6px 0; }
+.ce-colony { margin-top: 8px; }
+
+/* The Finance ledger: a date stays on one line, and a narrow panel scrolls the table sideways instead of breaking the columns. */
+details[data-key=fin-ledger] { overflow-x: auto; }
+details[data-key=fin-ledger] table { min-width: 30em; }
+details[data-key=fin-ledger] :is(th, td):first-child { white-space: nowrap; min-width: 9.5em; }
+details[data-key=fin-ledger] :is(th, td):nth-child(2) { min-width: 6em; }
+details[data-key=fin-ledger] :is(th, td):last-child { white-space: nowrap; }

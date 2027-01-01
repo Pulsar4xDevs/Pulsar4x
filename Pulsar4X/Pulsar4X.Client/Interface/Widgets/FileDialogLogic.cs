@@ -14,6 +14,9 @@ public readonly record struct FileDialogOptions
     public IReadOnlyList<FileDialogLocation> Locations { get; init; } = System.Array.Empty<FileDialogLocation>();
     public string? FilterExtension { get; init; }
     public string? Title { get; init; }
+    /// <summary>Extra files to show in the current folder (e.g. autosaves a <c>*.sav</c> filter would hide).
+    /// Called with the folder path each time the listing is built.</summary>
+    public Func<string, IReadOnlyList<FileDialogLogic.ExtraEntry>>? ExtraEntries { get; init; }
 
     public FileDialogOptions() {}
 }
@@ -39,7 +42,23 @@ public static class FileDialogLogic
     /// <summary>ASCII folder marker. The default font has no icon glyphs.</summary>
     public const string DirectoryMarker = "[DIR]";
 
-    public readonly record struct Entry(string Name, bool IsDirectory, DateTime Modified, long? SizeBytes);
+    public readonly record struct Entry(
+        string Name,
+        bool IsDirectory,
+        DateTime Modified,
+        long? SizeBytes,
+        string? DisplayName = null,
+        string? GroupKey = null,
+        int GroupOrder = 0);
+
+    /// <summary>An extra file to merge into a listing (name in the folder, optional group under a base save).</summary>
+    public readonly record struct ExtraEntry(
+        string Name,
+        string DisplayName,
+        DateTime Modified,
+        long? SizeBytes,
+        string? GroupKey,
+        int GroupOrder);
 
     public enum SortColumn
     {
@@ -141,21 +160,118 @@ public static class FileDialogLogic
     {
         int dir = order == SortOrder.Descending ? -1 : 1;
         var list = new List<Entry>(entries);
+        bool grouped = list.Exists(e => !string.IsNullOrEmpty(e.GroupKey));
+        if (!grouped)
+        {
+            list.Sort((a, b) => ComparePlain(a, b, column, dir));
+            return list;
+        }
+
+        string Key(Entry e) => e.IsDirectory ? "\0" + e.Name : (e.GroupKey ?? e.Name);
+        var groupScore = new Dictionary<string, (DateTime Modified, long? Size, string Name)>(StringComparer.OrdinalIgnoreCase);
+        foreach (var e in list)
+        {
+            if (e.IsDirectory) continue;
+            string k = Key(e);
+            if (!groupScore.TryGetValue(k, out var s))
+                groupScore[k] = (e.Modified, e.SizeBytes, k);
+            else
+            {
+                var newest = e.Modified > s.Modified ? e.Modified : s.Modified;
+                long? size = s.Size;
+                if (e.SizeBytes is { } es && (size is null || es > size)) size = es;
+                groupScore[k] = (newest, size, k);
+            }
+        }
+
         list.Sort((a, b) =>
         {
             int byKind = a.IsDirectory.CompareTo(b.IsDirectory);
             if (byKind != 0)
                 return -byKind; // directories first
-            int cmp = column switch
+            string ka = Key(a), kb = Key(b);
+            int cmp;
+            if (!string.Equals(ka, kb, StringComparison.OrdinalIgnoreCase))
             {
-                SortColumn.Modified => a.Modified.CompareTo(b.Modified),
-                SortColumn.Size => Nullable.Compare(a.SizeBytes, b.SizeBytes),
-                _ => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase),
-            };
-            if (cmp == 0)
-                cmp = string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
-            return cmp * dir;
+                groupScore.TryGetValue(ka, out var sa);
+                groupScore.TryGetValue(kb, out var sb);
+                cmp = column switch
+                {
+                    SortColumn.Modified => sa.Modified.CompareTo(sb.Modified),
+                    SortColumn.Size => Nullable.Compare(sa.Size, sb.Size),
+                    _ => string.Compare(ka, kb, StringComparison.OrdinalIgnoreCase),
+                };
+                if (cmp == 0)
+                    cmp = string.Compare(ka, kb, StringComparison.OrdinalIgnoreCase);
+                return cmp * dir;
+            }
+            int byOrder = a.GroupOrder.CompareTo(b.GroupOrder);
+            if (byOrder != 0) return byOrder; // base first, then autosaves newest first
+            return string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
         });
+        return list;
+    }
+
+    static int ComparePlain(Entry a, Entry b, SortColumn column, int dir)
+    {
+        int byKind = a.IsDirectory.CompareTo(b.IsDirectory);
+        if (byKind != 0)
+            return -byKind; // directories first, in either sort direction
+        int cmp = column switch
+        {
+            SortColumn.Modified => a.Modified.CompareTo(b.Modified),
+            SortColumn.Size => Nullable.Compare(a.SizeBytes, b.SizeBytes),
+            _ => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase),
+        };
+        if (cmp == 0)
+            cmp = string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
+        return cmp * dir;
+    }
+
+    /// <summary>Adds or decorates listing rows from <paramref name="extras"/>, and tags matching
+    /// <c>GroupKey.sav</c> (or already-listed) files so sort can keep a group together.</summary>
+    public static List<Entry> MergeExtras(IEnumerable<Entry> entries, IEnumerable<ExtraEntry> extras)
+    {
+        var list = new List<Entry>(entries);
+        var index = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < list.Count; i++)
+            index[list[i].Name] = i;
+
+        var groups = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var x in extras)
+        {
+            if (!string.IsNullOrEmpty(x.GroupKey))
+                groups.Add(x.GroupKey);
+        }
+
+        for (int i = 0; i < list.Count; i++)
+        {
+            var e = list[i];
+            if (e.IsDirectory || !string.IsNullOrEmpty(e.GroupKey)) continue;
+            string stem = Path.GetFileNameWithoutExtension(e.Name);
+            if (groups.Contains(stem))
+                list[i] = e with { GroupKey = stem, GroupOrder = 0 };
+        }
+
+        foreach (var x in extras)
+        {
+            if (string.IsNullOrWhiteSpace(x.Name)) continue;
+            if (index.TryGetValue(x.Name, out int i))
+            {
+                var e = list[i];
+                list[i] = e with
+                {
+                    DisplayName = string.IsNullOrEmpty(x.DisplayName) ? e.DisplayName : x.DisplayName,
+                    GroupKey = x.GroupKey ?? e.GroupKey,
+                    GroupOrder = x.GroupOrder,
+                };
+            }
+            else
+            {
+                index[x.Name] = list.Count;
+                list.Add(new Entry(x.Name, false, x.Modified, x.SizeBytes, x.DisplayName, x.GroupKey, x.GroupOrder));
+            }
+        }
         return list;
     }
 
@@ -430,7 +546,11 @@ public static class FileDialogLogic
         => value == default ? "" : value.ToString("yyyy-MM-dd HH:mm");
 
     public static string DisplayName(Entry entry)
-        => entry.IsDirectory ? DirectoryMarker + " " + entry.Name : entry.Name;
+    {
+        if (!string.IsNullOrEmpty(entry.DisplayName))
+            return entry.DisplayName;
+        return entry.IsDirectory ? DirectoryMarker + " " + entry.Name : entry.Name;
+    }
 
 
     /// <summary>

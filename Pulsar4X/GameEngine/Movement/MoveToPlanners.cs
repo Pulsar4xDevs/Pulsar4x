@@ -454,6 +454,12 @@ public static class MovePlanner
             : Array.Empty<ArrivalChoice>();
         double depart = chosen.Feasible ? chosen.DepartSeconds : 0;
         bool warp = chosen.Mode == MoveMode.Warp;
+        // Nothing works: Select labels the refusal Warp. A ship with no warp drive that was not asked for warp is refused
+        // on its reaction drive, so the preview names that mode (an unfueled early ship read "Warp").
+        MoveMode shownMode = chosen.Mode;
+        if (!chosen.Feasible && chosen.Mode == MoveMode.Warp && order.Mode != MoveDriveChoice.Warp
+            && !ship.HasDataBlob<WarpAbilityDB>() && newton.HasValue)
+            shownMode = MoveMode.NewtonianTransfer;
         bool showTiming = chosen.Mode == MoveMode.NewtonianTransfer && chosen.Facts.HasTiming;
         var timings = showTiming ? TimingRows(ship, chosen) : null;
         string timingNote = showTiming ? chosen.Facts.Note ?? "" : "";
@@ -464,7 +470,7 @@ public static class MovePlanner
         return new TripPreview(
             chosen.Feasible,
             reason ?? "",
-            ModeName(chosen.Mode),
+            ModeName(shownMode),
             chosen.Feasible ? chosen.DeltaV : DeltaVFrom(reason ?? ""),
             have,
             chosen.Feasible ? chosen.EtaSeconds : 0,

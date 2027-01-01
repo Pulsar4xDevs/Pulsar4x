@@ -10,7 +10,6 @@ using Pulsar4X.Colonies;
 using Pulsar4X.Comms;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
-using Pulsar4X.Engine.Auth;
 using Pulsar4X.Factions;
 using Pulsar4X.Factions.Ai;
 using Pulsar4X.GroundCombat;
@@ -78,18 +77,17 @@ public class HumanFactionChecksTests
     static string Name(Entity e) => e.TryGetDataBlob<NameDB>(out var name) ? name.DefaultName : "";
     static FactionInfoDB Info(Entity faction) => faction.TryGetDataBlob<FactionInfoDB>(out var info) ? info : throw new KeyNotFoundException(nameof(FactionInfoDB));
 
-    /// <summary>Runs <paramref name="body"/> with a second, non-SpaceMaster player owning the Americas Compact.</summary>
+    /// <summary>Runs <paramref name="body"/> with a second human playing the Americas Compact.</summary>
     void WithSecondHuman(Action body)
     {
-        var second = new Player("Player 2", "", Guid.NewGuid(), new Dictionary<int, uint> { [_second.Id] = (uint)AccessRole.Owner });
-        _game.Players.Add(second);
+        _game.AdditionalHumanFactionIds.Add(_second.Id);
         try
         {
             body();
         }
         finally
         {
-            _game.Players.Remove(second);
+            _game.AdditionalHumanFactionIds.Remove(_second.Id);
         }
     }
 
@@ -181,6 +179,33 @@ public class HumanFactionChecksTests
     }
 
     [Test]
+    public void AnNpcThatAHumanTakesOver_HasItsBrainStopped_UntilTheHumanIsGone()
+    {
+        var now = _game.TimePulse.GameGlobalDateTime;
+        var brain = FactionAi.Attach(_game, _second, FactionAiProfileKind.BureaucraticBloc);
+        brain.NextPass = now;
+        bool enabled = _game.Settings.FactionAiEnabled;
+        _game.Settings.FactionAiEnabled = true;
+        try
+        {
+            WithSecondHuman(() =>
+            {
+                Assert.That(FactionAi.HasBrain(_game, _second.Id), Is.False);
+                FactionAi.Tick(_game, now);
+                Assert.That(brain.Passes, Is.Zero, "a human's faction gets no orders from the computer");
+            });
+            Assert.That(FactionAi.HasBrain(_game, _second.Id), Is.True);
+            FactionAi.Tick(_game, now);
+            Assert.That(brain.Passes, Is.EqualTo(1));
+        }
+        finally
+        {
+            _game.Settings.FactionAiEnabled = enabled;
+            _second.RemoveDataBlob<FactionAiDB>();
+        }
+    }
+
+    [Test]
     public void Multiplayer_CaptainsOfEveryHumanReport_NpcCaptainsDoNot()
     {
         var ships = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>()).ToList();
@@ -226,22 +251,21 @@ public class HumanFactionChecksTests
     }
 
     [Test]
-    public void TheSpaceMasterIsNeverAHumanFaction_EvenWithOwnerAccess()
+    public void TheSpaceMasterIsNeverAHumanFaction_EvenWhenListed()
     {
         WithSecondHuman(() =>
         {
             Assert.That(_game.IsHumanFaction(_game.GameMasterFaction.Id), Is.False);
             Assert.That(FactionAi.DefaultProfile(_game, _game.GameMasterFaction), Is.Null);
         });
-        var gm = new Player("GM helper", "", Guid.NewGuid(), new Dictionary<int, uint> { [_game.GameMasterFaction.Id] = (uint)AccessRole.Owner });
-        _game.Players.Add(gm);
+        _game.AdditionalHumanFactionIds.Add(_game.GameMasterFaction.Id);
         try
         {
-            WithoutLocalHuman(() => Assert.That(_game.HasHumanFaction, Is.False, "owning only the game master faction is not a human faction"));
+            WithoutLocalHuman(() => Assert.That(_game.HasHumanFaction, Is.False, "the game master faction is not a human faction"));
         }
         finally
         {
-            _game.Players.Remove(gm);
+            _game.AdditionalHumanFactionIds.Remove(_game.GameMasterFaction.Id);
         }
     }
 }

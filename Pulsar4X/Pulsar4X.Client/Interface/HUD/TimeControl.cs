@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using ImGuiNET;
 using System.Numerics;
 using Pulsar4X.Client.Interface.Widgets;
@@ -101,14 +103,17 @@ namespace Pulsar4X.Client
 
             ImGui.SameLine();
 
-            if (isStopping) ImGui.BeginDisabled();
+            // Simultaneous turns: the clock is the schedule's, not the player's.
+            bool chunkMode = _uiState.GameClient?.Galaxy.PauseStatus?.Chunk != null;
+            bool lockPlay = isStopping || chunkMode;
+            if (lockPlay) ImGui.BeginDisabled();
             
             if (ImGui.ImageButton("playpause", buttonTexture.ToTextureRef(), _iconSize))
             {
                 PausePlayPressed();
             }
 
-            if (isStopping) ImGui.EndDisabled();
+            if (lockPlay) ImGui.EndDisabled();
 
             // Step button only shown when paused; the invisible placeholder keeps the layout
             // from jumping while time runs.
@@ -130,6 +135,9 @@ namespace Pulsar4X.Client
             // right and never covers or displaces the play/pause and step buttons.
             if (isPaused)
                 DisplayPauseReason();
+
+            // Shared-clock status, only when it says something a single player wouldn't know.
+            DisplayMultiplayerPause();
 
             DisplayStepProgress(time, currenttime, isPaused, isStopping);
 
@@ -160,6 +168,9 @@ namespace Pulsar4X.Client
                 ImGui.SameLine();
                 if (ImGui.Combo("##freqCmbo", ref _freqSpanType, _timespanTypeSelection, _timespanTypeSelection.Length))
                     ReadFreqency();
+
+                if (_uiState.Lifecycle?.IsRemote == true)
+                    DisplayTimePolicy();
                 ImGui.Unindent();
                 ImGui.PopItemWidth();
             }
@@ -483,6 +494,226 @@ namespace Pulsar4X.Client
                     ImGui.SetTooltip("Open Research at this lab");
                 else
                     ImGui.SetTooltip("Show on the map and in the game log");
+            }
+        }
+
+        /// <summary>
+        /// The text for the shared pause row, or null when it adds nothing (single-player, or a clock that is
+        /// running). Names only who stopped the clock and who is ready: never why (that stays with the faction
+        /// it happened to). Shown only with another human involved, so a lone player sees no change.
+        /// </summary>
+        internal static string? MultiplayerPauseText(PauseStatus? status, int myFactionId, TimeSpan? autoResumeIn = null)
+        {
+            if (status is not { } || !(status.IsPaused || status.Slowed)) return null;
+            bool others = status.Slowed || status.Ready.Count + status.WaitingOn.Count > 1
+                          || status.PausedBy.Any(p => p.FactionId != myFactionId);
+            if (!others && autoResumeIn == null) return null;
+
+            string by = status.PausedBy.Count == 0 ? "" : "stopped by " + string.Join(", ", status.PausedBy.Select(p => p.Name));
+            string ready = status.ByEvent && status.WaitingOn.Count > 0
+                ? "waiting on " + string.Join(", ", status.WaitingOn.Select(p => p.Name))
+                : "";
+            string vote = status.VotesFor is { } yes && status.VotesOf is { } of ? $"{yes} of {of} voted" : "";
+            string resume = autoResumeIn is { } left
+                ? (status.Slowed ? "back to full speed in " : "resumes in ") + $"{(int)Math.Max(0, left.TotalMinutes)}:{Math.Max(0, left.Seconds):00}"
+                : "";
+            string slowed = status.Slowed ? "slowed" : "";
+            return string.Join(" — ", new[] { slowed, by, vote, ready, resume }.Where(s => s.Length > 0)) is { Length: > 0 } text ? text : "paused";
+        }
+
+        /// <summary>Time left to the server's auto-resume, from the deadline and the server's own clock reading, so a
+        /// player whose clock is off still sees the right countdown. Null when there is no limit.</summary>
+        internal static TimeSpan? AutoResumeIn(PauseStatus? status, DateTime localNowUtc, DateTime localAtReceiptUtc)
+        {
+            if (status is not { ServerNowUtc: { } serverNow } || (status.AutoResumeAtUtc ?? status.SlowedUntilUtc) is not { } at) return null;
+            // Time left when the status arrived, minus what has passed here since.
+            return (at - serverNow) - (localNowUtc - localAtReceiptUtc);
+        }
+
+        /// <summary>Time to the next scheduled chunk from the deadline and the server's own clock reading, corrected for the
+        /// time passed here since it arrived. Null with no chunks or no scheduled time.</summary>
+        internal static TimeSpan? NextChunkIn(PauseStatus? status, DateTime localNowUtc, DateTime localAtReceiptUtc)
+        {
+            if (status is not { Chunk.NextChunkUtc: { } at, ServerNowUtc: { } serverNow }) return null;
+            return (at - serverNow) - (localNowUtc - localAtReceiptUtc);
+        }
+
+        /// <summary>The scheduled-chunk line: who has locked in (names only) and the countdown.</summary>
+        internal static string ChunkText(ChunkStatus chunk, TimeSpan? nextIn)
+        {
+            if (chunk.Running) return "chunk running" + (chunk.CatchUpPending > 0 ? $" ({chunk.CatchUpPending} more to catch up)" : "");
+            var parts = new List<string>();
+            string days = chunk.GameTime.TotalDays >= 1 ? $"{chunk.GameTime.TotalDays:0.#} d" : $"{chunk.GameTime.TotalHours:0.#} h";
+            if (nextIn is { } left)
+            {
+                var t = left < TimeSpan.Zero ? TimeSpan.Zero : left;
+                parts.Add($"next {days} chunk in {(int)t.TotalHours}:{t.Minutes:00}:{t.Seconds:00}");
+            }
+            else parts.Add($"{days} chunks");
+            if (chunk.Locked.Count > 0) parts.Add("locked in: " + string.Join(", ", chunk.Locked.Select(p => p.Name)));
+            if (chunk.NotLocked.Count > 0) parts.Add("not yet: " + string.Join(", ", chunk.NotLocked.Select(p => p.Name)));
+            return string.Join(" — ", parts);
+        }
+
+        // True when this faction can click Ready: the stop was an event halt and we haven't said so yet.
+        internal static bool CanMarkReady(PauseStatus? status, int myFactionId)
+            => status is { ByEvent: true } && (status.IsPaused || status.Slowed) && status.WaitingOn.Any(p => p.FactionId == myFactionId);
+
+        // Host-only in effect: the server refuses anyone else's change and says so, which is shown here.
+        string? _policyError;
+        PauseStatus? _seenStatus;
+        DateTime _seenAtUtc;
+        int _maxPauseInput = -1, _slowPercent = -1, _slowSeconds;
+        bool _chunkInit, _chunkOn, _chunkEarly;
+        int _chunkDays = 30, _chunkOnEvent, _chunkCatchUp, _chunkMaxCatchUp = 5;
+        string _chunkAt = "00:00", _chunkZone = TimeZoneInfo.Local.Id;
+        static readonly string[] _chunkEventNames = { "ignore it", "pause until ready or timeout", "slow the clock" };
+        static readonly string[] _chunkCatchUpNames = { "run all missed (capped)", "run one", "skip missed" };
+        static readonly string[] _responseNames = { "stop the clock", "slow the clock" };
+        static readonly string[] _triggerNames = { "Any player", "Majority", "Host only" };
+
+        void DisplayTimePolicy()
+        {
+            var policy = _uiState.GameClient?.Galaxy.TimePolicy;
+            if (policy == null) return;
+            ImGui.Separator();
+            ImGui.TextUnformatted(Pulsar4X.Client.Hosting.SmPromptModel.PolicyLine(_uiState.GameClient!.Galaxy.SmConsentPolicy));
+            if (ImGui.SmallButton("SM log..."))
+                Pulsar4X.Client.Interface.Menus.SmConsentWindow.GetInstance().ToggleLog();
+            ImGui.Separator();
+            ImGui.Text("Time policy (host)");
+            bool guests = policy.GuestsMayPause;
+            if (ImGui.Checkbox("Guests may pause", ref guests))
+                SubmitPolicy(policy with { GuestsMayPause = guests });
+            int trigger = (int)policy.Trigger;
+            ImGui.SetNextItemWidth(120);
+            if (ImGui.Combo("Event halts stop the clock", ref trigger, _triggerNames, _triggerNames.Length))
+                SubmitPolicy(policy with { Trigger = (HaltTrigger)trigger });
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Any: any player's halt. Majority: when most players have that event type set to halt. Host: only the host's.");
+            int response = (int)policy.Response;
+            ImGui.SetNextItemWidth(120);
+            if (ImGui.Combo("An allowed halt will", ref response, _responseNames, _responseNames.Length))
+                SubmitPolicy(policy with { Response = (HaltResponse)response });
+            if (policy.Response == HaltResponse.Slowdown)
+            {
+                if (_slowPercent < 0) { _slowPercent = (int)Math.Round(policy.SlowdownFactor * 100); _slowSeconds = policy.SlowdownRealSeconds; }
+                ImGui.SetNextItemWidth(100);
+                ImGui.InputInt("Slowed speed (% of normal)", ref _slowPercent);
+                ImGui.SetNextItemWidth(100);
+                ImGui.InputInt("Slowdown lasts (real s)", ref _slowSeconds);
+                if (ImGui.Button("Apply##slow"))
+                    SubmitPolicy(policy with { SlowdownFactor = _slowPercent / 100.0, SlowdownRealSeconds = _slowSeconds });
+            }
+            DisplayChunkPolicy(policy);
+            if (_maxPauseInput < 0) _maxPauseInput = policy.MaxPauseRealMinutes ?? 0;
+            ImGui.SetNextItemWidth(100);
+            ImGui.InputInt("Max pause (real min, 0 = none)", ref _maxPauseInput);
+            ImGui.SameLine();
+            if (ImGui.Button("Apply##maxpause"))
+                SubmitPolicy(policy with { MaxPauseRealMinutes = _maxPauseInput <= 0 ? null : _maxPauseInput });
+            if (_policyError != null) PlainText.Wrapped(_policyError);
+        }
+
+        void DisplayChunkPolicy(TimePolicy policy)
+        {
+            if (!_chunkInit)
+            {
+                _chunkInit = true;
+                if (policy.Chunks is { } c)
+                {
+                    _chunkOn = true; _chunkDays = (int)Math.Max(1, Math.Round(c.GameTime.TotalDays)); _chunkAt = c.DailyAt;
+                    _chunkZone = c.TimeZoneId; _chunkOnEvent = (int)c.OnEvent; _chunkCatchUp = (int)c.CatchUp;
+                    _chunkMaxCatchUp = c.MaxCatchUpChunks; _chunkEarly = c.StartEarlyWhenAllLocked;
+                }
+            }
+            ImGui.Checkbox("Scheduled chunks (simultaneous turns)", ref _chunkOn);
+            if (!_chunkOn)
+            {
+                if (policy.Chunks != null && ImGui.Button("Apply##chunkoff"))
+                    SubmitPolicy(policy with { Chunks = null });
+                return;
+            }
+            ImGui.SetNextItemWidth(100);
+            ImGui.InputInt("Game days per chunk", ref _chunkDays);
+            ImGui.SetNextItemWidth(100);
+            ImGui.InputText("Daily at (HH:mm)", ref _chunkAt, 5);
+            ImGui.SetNextItemWidth(200);
+            ImGui.InputText("Time zone (host's)", ref _chunkZone, 64);
+            ImGui.SetNextItemWidth(220);
+            ImGui.Combo("An event mid-chunk", ref _chunkOnEvent, _chunkEventNames, _chunkEventNames.Length);
+            ImGui.SetNextItemWidth(220);
+            ImGui.Combo("If the host was down", ref _chunkCatchUp, _chunkCatchUpNames, _chunkCatchUpNames.Length);
+            ImGui.SetNextItemWidth(100);
+            ImGui.InputInt("Max catch-up chunks", ref _chunkMaxCatchUp);
+            ImGui.Checkbox("Run early when everyone has locked in", ref _chunkEarly);
+            if (ImGui.Button("Apply##chunks"))
+                SubmitPolicy(policy with
+                {
+                    Chunks = new ChunkSchedule
+                    {
+                        GameTime = TimeSpan.FromDays(Math.Max(1, _chunkDays)), DailyAt = _chunkAt, TimeZoneId = _chunkZone,
+                        OnEvent = (ChunkEventBehaviour)_chunkOnEvent, CatchUp = (ChunkCatchUp)_chunkCatchUp,
+                        MaxCatchUpChunks = _chunkMaxCatchUp, StartEarlyWhenAllLocked = _chunkEarly,
+                    },
+                });
+            if (policy.Chunks != null)
+            {
+                ImGui.SameLine();
+                if (ImGui.Button("Run chunk now"))
+                    Submit(new TimeControlRequest(TimeControlAction.RunChunkNow));
+            }
+        }
+
+        void SubmitPolicy(TimePolicy policy)
+        {
+            _policyError = null;
+            var client = _uiState.GameClient;
+            if (client == null) return;
+            var task = client.SubmitCommandAsync(new SetTimePolicyCommand(_uiState.FactionId, policy));
+            task.ContinueWith(t =>
+            {
+                if (t.IsCompletedSuccessfully && !t.Result.Accepted) _policyError = t.Result.RejectionReason;
+            });
+        }
+
+        void DisplayMultiplayerPause()
+        {
+            var status = _uiState.GameClient?.Galaxy.PauseStatus;
+            int me = _uiState.FactionId;
+            // The first frame this status is seen stands in for its arrival.
+            if (!ReferenceEquals(status, _seenStatus)) { _seenStatus = status; _seenAtUtc = DateTime.UtcNow; }
+            if (status?.Chunk is { } chunk)
+            {
+                ImGui.SameLine();
+                PlainText.Disabled(ChunkText(chunk, NextChunkIn(status, DateTime.UtcNow, _seenAtUtc)));
+                if (!chunk.Running)
+                {
+                    ImGui.SameLine();
+                    bool locked = chunk.Locked.Any(p => p.FactionId == me);
+                    if (ImGui.Button(locked ? "Unlock" : "Lock in"))
+                        Submit(new TimeControlRequest(locked ? TimeControlAction.Unlock : TimeControlAction.LockIn));
+                    if (ImGui.IsItemHovered())
+                        ImGui.SetTooltip("Lock in when you have finished queueing orders. The chunk runs at its time regardless.");
+                }
+            }
+            var text = MultiplayerPauseText(status, me, AutoResumeIn(status, DateTime.UtcNow, _seenAtUtc));
+            if (text == null) return;
+
+            ImGui.SameLine();
+            PlainText.Disabled(text);
+            if (CanMarkReady(status, me))
+            {
+                ImGui.SameLine();
+                if (ImGui.Button("Ready"))
+                    Submit(new TimeControlRequest(TimeControlAction.ReadyToResume));
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("The clock resumes when every player is ready");
+            }
+            else if (status!.Ready.Any(p => p.FactionId == me))
+            {
+                ImGui.SameLine();
+                ImGui.TextDisabled("(you are ready)");
             }
         }
 

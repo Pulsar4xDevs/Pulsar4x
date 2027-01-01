@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Globalization;
 using Pulsar4X.Api;
@@ -23,7 +24,7 @@ namespace Pulsar4X.Engine.Api
     /// Pulsar4X.Api DTOs is delegated to <see cref="GameProjector"/>. It has no UI dependency, so the same
     /// class backs both the in-process adapter and a headless dedicated server.
     /// </summary>
-    public sealed class EngineGameServer : IGameServer, IDisposable
+    public sealed partial class EngineGameServer : IGameServer, IDisposable
     {
         private readonly Game _game;
         private readonly GameProjector _projector;
@@ -38,8 +39,16 @@ namespace Pulsar4X.Engine.Api
         private readonly DateChangedEventHandler _onDateChanged;
 
         // The focused system's sub-step clock drives smooth client rendering (see SetSystemFocus).
-        private readonly DateChangedEventHandler _onFocusedSystemDateChanged;
-        private StarSystem? _focusedSystem;
+        // Per-session focus: each session watches at most one system. A system's sub-step handler is
+        // attached while at least one session watches it, and its pushes go only to those sessions.
+        private sealed class FocusedSystem
+        {
+            public StarSystem System = null!;
+            public DateChangedEventHandler Handler = null!;
+            public int Watchers;
+        }
+        private readonly Dictionary<Guid, string> _focusBySession = new();
+        private readonly Dictionary<string, FocusedSystem> _focusedSystems = new();
 
         // Fired when the sim loop stops (pause/step/end); we push a final clock so clients unlock.
         private readonly Action _onSimulationStopped;
@@ -47,6 +56,29 @@ namespace Pulsar4X.Engine.Api
         // Research completion unlocks component templates on the faction data store with no
         // MessagePublisher signal, so bridge the event here and refresh designs for that faction.
         private readonly Action<Event> _onResearchCompleted;
+
+        // Rule 1 (docs/design/multiplayer.md): never trust the client. A PlayerSession is just data the
+        // client sends back, so the server keeps its own registry of the sessions it issued and checks
+        // every call against it. A forged or stale (Guid, FactionId) pair is refused.
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, SessionRecord> _sessions = new();
+        // IsAdmin: the host console's admin-channel session (AdminSession). Host authority over the clock and policies,
+        // bound to no player faction, never a voter, never subscribed.
+        private sealed record SessionRecord(int FactionId, bool IsSpaceMaster, bool IsAdmin = false);
+
+        /// <summary>When non-null, <see cref="Connect"/> refuses a ModManifestHash that differs (or is missing).
+        /// Null keeps the in-process behaviour of not checking.</summary>
+        public string? ExpectedModManifestHash { get; set; }
+
+        /// <summary>When non-null, binding to a requested faction requires this to approve
+        /// (factionId, credential). A refusal fails the connect instead of falling back to another
+        /// faction. Null keeps the in-process behaviour (the host picks its own faction).</summary>
+        public Func<int, string?, bool>? FactionBindingAuthorizer { get; set; }
+
+        /// <summary>Whether the in-process space-master credential is honoured. A network host must set this false.</summary>
+        public bool AllowSpaceMasterCredential { get; set; } = true;
+
+        /// <summary>Largest sim step / tick length a client may request.</summary>
+        public static readonly TimeSpan MaxRequestedTickLength = TimeSpan.FromDays(3650); // ten years: generous, only blocks absurd values
 
         public EngineGameServer(Game game)
         {
@@ -63,7 +95,6 @@ namespace Pulsar4X.Engine.Api
             // the fine-grained clock for rendering comes from the focused system (see SetSystemFocus).
             _onDateChanged = _ => OnGlobalDateChanged();
             _game.TimePulse.GameGlobalDateChangedEvent += _onDateChanged;
-            _onFocusedSystemDateChanged = OnFocusedSystemDateChanged;
 
             // When the clock stops, the date events stop firing — so without this the client's last
             // TimeState stays IsRunning=true and its time controls never unlock. Push a final clock.
@@ -73,6 +104,9 @@ namespace Pulsar4X.Engine.Api
             // Completing research can unlock component templates (e.g. Geological Surveyor). The
             // design window only updates from ComponentDesignsChanged, which otherwise only fires
             // on connect/load and CreateComponentDesignCommand.
+            _game.TimePulse.HaltHandler = OnHaltRequested;
+            // No autosave while a paused SM session (Reveal/Edit) holds the clock; it is taken on the first step after.
+            _game.Autosaver.SuspendWhen = () => _smHolding;
             _onResearchCompleted = OnResearchCompleted;
             _game.Events.Subscribe(EventType.ResearchCompleted, _onResearchCompleted);
             // The daily obsolete-design sweep deletes designs with no command behind it: refresh the same lists.
@@ -83,10 +117,27 @@ namespace Pulsar4X.Engine.Api
         {
             _game.TimePulse.GameGlobalDateChangedEvent -= _onDateChanged;
             _game.TimePulse.SimulationStopped -= _onSimulationStopped;
+            CancelAutoResume();
+            DisposeSmConsent();
+            _game.Autosaver.SuspendWhen = null;
+            lock (_pauseLock) { _slowTimer?.Dispose(); _slowTimer = null; _slowed = false; _slowGeneration++; }
+            _game.TimePulse.SpeedScale = 1.0;
+            _game.TimePulse.HaltHandler = null;
+            lock (_chunkLock) { _chunkTimer?.Dispose(); _chunkTimer = null; }
+            _game.TimePulse.RunUntil = null;
+            _game.TimePulse.RealtimeRate = 0;
             _game.Events.Unsubscribe(EventType.ResearchCompleted, _onResearchCompleted);
             _game.Events.Unsubscribe(EventType.ObsoleteDesignRemoved, _onResearchCompleted);
-            if (_focusedSystem != null)
-                _focusedSystem.ManagerSubpulses.SystemDateChangedEvent -= _onFocusedSystemDateChanged;
+            lock (_sinkLock)
+            {
+                foreach (var f in _focusedSystems.Values)
+                {
+                    f.System.ManagerSubpulses.SystemDateChangedEvent -= f.Handler;
+                    f.System.DecrementExternalObserver(true);
+                }
+                _focusedSystems.Clear();
+                _focusBySession.Clear();
+            }
             lock (_sinkLock) _subscriptions.Clear();
         }
 
@@ -99,70 +150,134 @@ namespace Pulsar4X.Engine.Api
 
         public ConnectResult Connect(ConnectRequest request)
         {
+            if (request is null)
+                return ConnectResult.Fail("Null connect request.");
             if (_game.Factions.Count == 0)
                 return ConnectResult.Fail("Game has no factions to bind to.");
+            if (ExpectedModManifestHash is { } expectedHash && request.ModManifestHash != expectedHash)
+                return ConnectResult.Fail("Mod set does not match the server's.");
 
             // Bind to the requested faction, falling back to the first player faction. The
             // all-seeing GameMaster is only bound when the SM credential is presented, so a client
             // can't escalate to "see everything" just by requesting that faction id.
-            bool smAuthorised = request.Credential == ConnectRequest.SpaceMasterCredential;
+            // With a binding authorizer (network host) the client must name its faction; the server never picks one.
+            if (request.FactionId is null && FactionBindingAuthorizer != null)
+                return ConnectResult.Fail("Faction binding refused.");
+            bool smAuthorised = AllowSpaceMasterCredential && request.Credential == ConnectRequest.SpaceMasterCredential;
+            bool requestedExists = request.FactionId is { } r && _game.Factions.ContainsKey(r);
+            if (request.FactionId is { } asked && FactionBindingAuthorizer is { } authorizer)
+            {
+                // Strict mode: a faction is only bound on proof, never silently substituted.
+                bool isGm = asked == _game.GameMasterFaction.Id;
+                if (!requestedExists || (isGm ? !smAuthorised : !authorizer(asked, request.Credential)))
+                    return ConnectResult.Fail("Faction binding refused.");
+            }
             bool requestedBindable = request.FactionId is { } requested
-                && _game.Factions.ContainsKey(requested)
+                && requestedExists
                 && (requested != _game.GameMasterFaction.Id || smAuthorised);
             int factionId = requestedBindable
                 ? request.FactionId!.Value
                 : _game.Factions.Keys.FirstOrDefault(id => id != _game.GameMasterFaction.Id, _game.Factions.Keys.First());
             var session = new PlayerSession(Guid.NewGuid(), factionId);
+            _sessions[session.SessionId] = new SessionRecord(factionId, factionId == _game.GameMasterFaction.Id);
+            SmOnSessionJoined(factionId);   // an SM request waiting on an empty server becomes the vote
             return ConnectResult.Ok(session, new GameInfo(_game.Name ?? "Pulsar4X", _game.LastSaveGitHash ?? "")
             {
                 StrictNewtonian = _game.Settings.StrictNewtonion,
                 UseRelativeVelocity = _game.Settings.UseRelativeVelocity,
-            });
+            }) with { ControlsClock = IsHost(session) && !RealtimeRefuses(session) };
         }
+
+        /// <summary>True only for a session this server issued, bound to the faction it was issued for.</summary>
+        public bool IsValidSession(PlayerSession session)
+            => _sessions.TryGetValue(session.SessionId, out var rec)
+               && rec.FactionId == session.FactionId
+               && _game.Factions.ContainsKey(rec.FactionId);
+
+        private const string InvalidSession = "Invalid session.";
+        private const string NotControlled = "Entity not found, or faction does not control the commanded entity.";
 
         public void Disconnect(PlayerSession session)
         {
-            SetSystemFocus(session, null);
+            if (!IsValidSession(session)) return;
+            _sessions.TryRemove(session.SessionId, out _);
+            ApplyFocus(null, session.SessionId);
+            SmOnSessionLeft(session.FactionId);   // a voter who leaves before voting counts as no
+            // The waiting list just changed: the leaver may have been the last one the clock was waiting on.
+            if (_slowed)
+            {
+                var present = ConnectedHumanFactions();
+                bool everyone; lock (_pauseLock) everyone = present.Count > 0 && present.All(_ready.Contains);
+                if (everyone) EndSlowdown(clearReasons: true); else BroadcastPauseStatus();
+            }
+            else if (!_game.TimePulse.IsRunning)
+            {
+                ResumeIfAllReady();
+                BroadcastPauseStatus();
+            }
+            CheckEarlyStart();   // the leaver may have been the last one not locked in
         }
 
-        // The focused system gets foreground-observer scheduling priority in the engine. One focus
-        // per server is enough for the in-process case; per-session focus lands with networking.
-        private string? _focusedSystemId;
-
+        // The focused system gets foreground-observer scheduling priority in the engine, and its
+        // sub-step clock is streamed to the sessions watching it. Focus is per session.
         public void SetSystemFocus(PlayerSession session, string? systemId)
         {
-            if (systemId == _focusedSystemId) return;
+            if (!IsValidSession(session)) return;
+            // A faction may only watch systems it knows (the GameMaster sees all), so focus can't be used
+            // to probe or subscribe to systems the player hasn't discovered.
+            if (systemId != null && !_sessions[session.SessionId].IsSpaceMaster
+                && !(_game.Factions[session.FactionId].TryGetDataBlob<FactionInfoDB>(out var info)
+                     && info.KnownSystems.Contains(systemId)))
+                return;
+            ApplyFocus(systemId, session.SessionId);
+        }
 
-            // Subscribe to the focused system's sub-step clock: ManagerSubpulse advances StarSysDateTime
-            // (and fires SystemDateChangedEvent) at hotloop-processor granularity, many times within a
-            // single long global pulse. Bridging it keeps the client's clock — and thus its client-side
-            // orbit propagation — advancing smoothly, instead of frozen until the whole pulse completes.
-            if (_focusedSystem != null)
+        private void ApplyFocus(string? systemId, Guid sessionId)
+        {
+            lock (_sinkLock)
             {
-                _focusedSystem.DecrementExternalObserver(true);
-                _focusedSystem.ManagerSubpulses.SystemDateChangedEvent -= _onFocusedSystemDateChanged;
+                if (_focusBySession.TryGetValue(sessionId, out var old))
+                {
+                    if (old == systemId) return;
+                    _focusBySession.Remove(sessionId);
+                    if (_focusedSystems.TryGetValue(old, out var prev) && --prev.Watchers <= 0)
+                    {
+                        // Subscribe to the focused system's sub-step clock: ManagerSubpulse advances StarSysDateTime
+                        // (and fires SystemDateChangedEvent) at hotloop-processor granularity, many times within a
+                        // single long global pulse. Bridging it keeps the client's clock advancing smoothly.
+                        prev.System.ManagerSubpulses.SystemDateChangedEvent -= prev.Handler;
+                        prev.System.DecrementExternalObserver(true);
+                        _focusedSystems.Remove(old);
+                    }
+                }
+                if (systemId == null) return;
+                var system = _game.Systems.FirstOrDefault(s => s.ID == systemId);
+                if (system == null) return;
+                _focusBySession[sessionId] = systemId;
+                if (!_focusedSystems.TryGetValue(systemId, out var f))
+                {
+                    f = new FocusedSystem { System = system };
+                    f.Handler = d => OnFocusedSystemDateChanged(system, d);
+                    system.IncrementExternalObserver(true);
+                    system.ManagerSubpulses.SystemDateChangedEvent += f.Handler;
+                    _focusedSystems[systemId] = f;
+                }
+                f.Watchers++;
             }
+        }
 
-            _focusedSystem = systemId != null ? _game.Systems.FirstOrDefault(s => s.ID == systemId) : null;
-            _focusedSystemId = systemId;
-
-            if (_focusedSystem != null)
-            {
-                _focusedSystem.IncrementExternalObserver(true);
-                _focusedSystem.ManagerSubpulses.SystemDateChangedEvent += _onFocusedSystemDateChanged;
-            }
+        private string? FocusOf(Guid sessionId)
+        {
+            lock (_sinkLock) return _focusBySession.TryGetValue(sessionId, out var id) ? id : null;
         }
 
         // Fires on the engine thread per system sub-step. Push only the lightweight, render-critical
         // updates at this fine cadence — the clock (so client-side orbit propagation advances) and the
         // focused system's server-computed movers (warp/newtonian/beams, which the client can't
         // propagate itself). The heavy per-faction refresh stays on the coarse global-date cadence.
-        private void OnFocusedSystemDateChanged(DateTime systemDate)
+        private void OnFocusedSystemDateChanged(StarSystem system, DateTime systemDate)
         {
-            var system = _focusedSystem;
-            if (system == null) return;
-
-            var subs = SnapshotSubscriptions();
+            var subs = SnapshotSubscriptions().Where(sub => FocusOf(sub.SessionId) == system.ID).ToArray();
             if (subs.Length == 0) return;
 
             var time = new GameEventEnvelope(GameEventType.TimeChanged, Time: _projector.ProjectTime(systemDate), SystemId: system.ID);
@@ -179,15 +294,19 @@ namespace Pulsar4X.Engine.Api
         // streamed (the global date can lag behind it mid-pulse).
         private void OnSimulationStopped()
         {
-            var date = _focusedSystem?.ManagerSubpulses.StarSysDateTime ?? _game.TimePulse.GameGlobalDateTime;
-            var evt = new GameEventEnvelope(GameEventType.TimeChanged, Time: _projector.ProjectTime(date));
+            ServiceSmSnapshotWaiters();
             var fault = _game.TimePulse.LastFault;
             var faultEvt = fault == null
                 ? null
                 : new GameEventEnvelope(GameEventType.SimulationFaulted, FaultReport: fault.Report);
             foreach (var sub in SnapshotSubscriptions())
             {
-                sub.Send(evt);
+                // Each session's final clock comes from the system it watches, so it matches the last
+                // sub-step it was streamed.
+                var focusId = FocusOf(sub.SessionId);
+                var focus = focusId == null ? null : _game.Systems.FirstOrDefault(sy => sy.ID == focusId);
+                var date = focus?.ManagerSubpulses.StarSysDateTime ?? _game.TimePulse.GameGlobalDateTime;
+                sub.Send(new GameEventEnvelope(GameEventType.TimeChanged, Time: _projector.ProjectTime(date)));
                 if (faultEvt != null)
                     sub.Send(faultEvt);
                 // The pause reason rides the faction snapshot. A pause mid-step may not move the
@@ -196,6 +315,14 @@ namespace Pulsar4X.Engine.Api
                 if (faction != null)
                     sub.Send(new GameEventEnvelope(GameEventType.FactionChanged, Faction: faction));
             }
+            // A real stop (a manual pause, the SM, a fault) ends any slowdown, and the slowdown's halt with it: the pause
+            // that replaced it is a plain one (a host pause stays exempt from max pause).
+            EndSlowdown(clearReasons: true);
+            // A fresh stop: nobody is ready yet. Tell everyone who stopped the clock, and only that.
+            lock (_pauseLock) _ready.Clear();
+            ArmAutoResume();
+            BroadcastPauseStatus();
+            OnChunkClockStopped();
         }
 
         // The position-relevant, server-computed movers of one system (the focused one), owner-scoped.
@@ -235,15 +362,569 @@ namespace Pulsar4X.Engine.Api
 
         // ----- time -----
 
+        // ----- time policy (multiplayer phase 3) -----
+
+        /// <summary>The faction whose session is the host (controls start, step and speed). Null uses
+        /// <see cref="Game.LocalHumanFactionId"/>, which is today's single-player behaviour. The host faction is
+        /// a separate idea from "human faction": any number of factions can be human, one is the host.</summary>
+        public int? HostFactionId { get => _game.HostFactionId; set => _game.HostFactionId = value; }
+
+        /// <summary>The game's saved <see cref="TimePolicy"/> (host-changeable through <see cref="SetTimePolicyCommand"/>).</summary>
+        public TimePolicy TimePolicy => _game.TimePolicy;
+
+        /// <summary>Whether non-host players may pause the shared clock. Stored in the saved <see cref="TimePolicy"/>.</summary>
+        public bool GuestsMayPause
+        {
+            get => _game.TimePolicy.GuestsMayPause;
+            set => _game.TimePolicy = _game.TimePolicy with { GuestsMayPause = value };
+        }
+
+        /// <summary>Host-only: replace the time policy at once and tell every client.</summary>
+        private CommandResult SetTimePolicy(PlayerSession session, SetTimePolicyCommand command)
+        {
+            if (!IsHost(session)) return CommandResult.Reject("Only the host can change the time policy.");
+            if (command.Policy is null) return CommandResult.Reject("No policy given.");
+            if (command.Policy.Validate() is { } why) return CommandResult.Reject(why);
+            var previous = _game.TimePolicy;
+            if (command.Policy.RealtimeRate != previous.RealtimeRate && !IsOperator(session))
+                return CommandResult.Reject("Only the server's operator can change the persistent clock.");
+            _game.TimePolicy = command.Policy;
+            OnTimePolicyChanged(previous, command.Policy);
+            var evt = new GameEventEnvelope(GameEventType.TimePolicyChanged, Policy: command.Policy);
+            foreach (var sub in SnapshotSubscriptions()) sub.Send(evt);
+            return CommandResult.Ok(Guid.NewGuid().ToString("N"));
+        }
+
+        // Hook for policy fields that act on a clock already stopped (see max pause).
+        // A new policy acts on a clock that is already stopped: the max-pause countdown (re)starts from now, or ends.
+        private void OnTimePolicyChanged(TimePolicy previous, TimePolicy current)
+        {
+            if (!Equals(previous.Chunks, current.Chunks))
+                ApplyChunkPolicy(current.Chunks);
+            if (previous.RealtimeRate != current.RealtimeRate)
+                ApplyRealtimeRate(current.RealtimeRate);
+            if (_slowed)
+            {
+                if (current.Response != HaltResponse.Slowdown) EndSlowdown(clearReasons: true);
+                else
+                {
+                    _game.TimePulse.SpeedScale = current.SlowdownFactor;
+                    if (previous.SlowdownRealSeconds != current.SlowdownRealSeconds) RearmSlowdownWindow(current);
+                    BroadcastPauseStatus();
+                }
+                return;
+            }
+            if (_game.TimePulse.IsRunning) return;
+            if (previous.MaxPauseRealMinutes != current.MaxPauseRealMinutes)
+            {
+                ArmAutoResume();
+                BroadcastPauseStatus();
+            }
+        }
+
+        // ----- scheduled chunks: simultaneous turns -----
+
+        // Between chunks the clock is held; players queue orders and lock in. At the scheduled real time a chunk of game
+        // time runs whether or not anyone is online or locked in. NextChunkUtc is saved with the game; locks are not.
+        private readonly object _chunkLock = new();
+        private readonly HashSet<int> _locked = new();
+        private volatile bool _chunkRunning;
+        private int _chunksToRun;
+        private ITimer? _chunkTimer;
+
+        /// <summary>A chunk this late or less still runs under <see cref="ChunkCatchUp.Skip"/>.</summary>
+        public static readonly TimeSpan OnTimeGrace = TimeSpan.FromMinutes(2);
+
+        /// <summary>
+        /// Starts the chunk scheduler for a game whose policy has chunks: holds the clock, sets the next start if there is none,
+        /// and catches up on chunks missed while the host was down (per the policy). A policy with the persistent clock starts that.
+        /// Call once after the policy is set. Safe to call when the policy has neither.
+        /// </summary>
+        public void StartScheduler()
+        {
+            if (_game.TimePolicy.RealtimeRate is { } rate) ApplyRealtimeRate(rate);
+            if (_game.TimePolicy.Chunks == null) return;
+            HoldClockForChunks();
+            ProcessDueChunks();
+        }
+
+        private void HoldClockForChunks()
+        {
+            if (!_chunkRunning && _game.TimePulse.IsRunning) _game.TimePulse.PauseTime();
+        }
+
+        // The schedule changed (or was switched on or off): the next start is recomputed from now, applying at once.
+        private void ApplyChunkPolicy(ChunkSchedule? chunks)
+        {
+            lock (_chunkLock)
+            {
+                lock (_pauseLock) _locked.Clear();
+                if (chunks == null)
+                {
+                    _game.NextChunkUtc = null;
+                    _chunksToRun = 0;
+                    _chunkTimer?.Dispose(); _chunkTimer = null;
+                }
+                else
+                {
+                    HoldClockForChunks();
+                    _game.NextChunkUtc = chunks.NextAfter(Clock.GetUtcNow().UtcDateTime);
+                    _chunksToRun = 0;
+                    ArmChunkTimer();
+                }
+            }
+            BroadcastPauseStatus();
+        }
+
+        private void ArmChunkTimer()
+        {
+            lock (_chunkLock)
+            {
+                _chunkTimer?.Dispose(); _chunkTimer = null;
+                if (_game.TimePolicy.Chunks == null || _game.NextChunkUtc is not { } next) return;
+                var wait = next - Clock.GetUtcNow().UtcDateTime;
+                _chunkTimer = Clock.CreateTimer(_ => ProcessDueChunks(), null,
+                    wait < TimeSpan.Zero ? TimeSpan.Zero : wait, Timeout.InfiniteTimeSpan);
+            }
+        }
+
+        // Runs whatever is due: the chunk whose time has come and, per the catch-up setting, those missed while down.
+        private void ProcessDueChunks()
+        {
+            lock (_chunkLock)
+            {
+                if (_game.TimePolicy.Chunks is not { } chunks) return;
+                var now = Clock.GetUtcNow().UtcDateTime;
+                if (_game.NextChunkUtc is not { } next)
+                {
+                    _game.NextChunkUtc = chunks.NextAfter(now);
+                    ArmChunkTimer();
+                    return;
+                }
+                if (_chunkRunning) return;   // due while one runs: picked up when it finishes
+                if (now < next) { ArmChunkTimer(); return; }
+
+                // Count the missed slots only up to the cap (that is all RunAll uses), and jump straight to the first slot
+                // after now, so the cap applies once per downtime however long it was.
+                int slots = 0;
+                var missed = next;
+                while (missed <= now && slots < chunks.MaxCatchUpChunks) { slots++; missed = chunks.NextAfter(missed); }
+                var after = chunks.NextAfter(now);
+                int run = chunks.CatchUp switch
+                {
+                    ChunkCatchUp.RunAll => slots,
+                    ChunkCatchUp.RunOne => 1,
+                    _ => now - next <= OnTimeGrace ? 1 : 0,
+                };
+                _game.NextChunkUtc = after;
+                _chunksToRun = Math.Max(0, run - 1);
+                ArmChunkTimer();
+                if (run > 0) BeginChunk(); else BroadcastPauseStatus();
+            }
+        }
+
+        private void BeginChunk()
+        {
+            lock (_chunkLock)
+            {
+                if (_game.TimePolicy.Chunks is not { } chunks) return;
+                var tp = _game.TimePulse;
+                lock (_pauseLock) _locked.Clear();
+                ClearPauseTracking();
+                _chunkRunning = true;
+                tp.RunUntil = tp.GameGlobalDateTime + chunks.GameTime;
+                tp.StartTime();
+            }
+            BroadcastTimeChanged();
+            BroadcastPauseStatus();
+        }
+
+        // After a stop: if the chunk reached its end, close it and go on to a queued catch-up chunk or whatever is next due.
+        private void OnChunkClockStopped()
+        {
+            if (!_chunkRunning) return;
+            var tp = _game.TimePulse;
+            if (tp.LastFault != null || tp.RunUntil is not { } until || tp.GameGlobalDateTime < until) return;   // halted mid-chunk
+            lock (_chunkLock)
+            {
+                _chunkRunning = false;
+                tp.RunUntil = null;
+                tp.ForgetHaltReasons();
+                ClearPauseTracking();
+                lock (_pauseLock) _locked.Clear();
+                if (_chunksToRun > 0)
+                {
+                    _chunksToRun--;
+                    BeginChunk();
+                    return;
+                }
+            }
+            BroadcastPauseStatus();
+            ProcessDueChunks();
+        }
+
+        private void HandleChunkAction(PlayerSession session, bool host, TimeControlAction action)
+        {
+            if (_game.TimePolicy.Chunks == null) return;
+            if (action == TimeControlAction.RunChunkNow)
+            {
+                if (host && !_chunkRunning) ConsumeNextSlotAndBegin();
+                return;
+            }
+            if (_sessions[session.SessionId].IsSpaceMaster || !_game.IsHumanFaction(session.FactionId) || _chunkRunning) return;
+            lock (_pauseLock)
+            {
+                if (action == TimeControlAction.LockIn) _locked.Add(session.FactionId);
+                else _locked.Remove(session.FactionId);
+            }
+            BroadcastPauseStatus();
+            if (action == TimeControlAction.LockIn) CheckEarlyStart();
+        }
+
+        // An early run (all locked in, or the host's Run now) uses up the next scheduled slot.
+        private void ConsumeNextSlotAndBegin()
+        {
+            lock (_chunkLock)
+            {
+                if (_game.TimePolicy.Chunks is not { } chunks || _chunkRunning) return;
+                var now = Clock.GetUtcNow().UtcDateTime;
+                var slot = _game.NextChunkUtc ?? chunks.NextAfter(now);
+                _game.NextChunkUtc = chunks.NextAfter(slot > now ? slot : now);
+                _chunksToRun = 0;
+                ArmChunkTimer();
+                BeginChunk();
+            }
+        }
+
+        private void CheckEarlyStart()
+        {
+            if (_game.TimePolicy.Chunks is not { StartEarlyWhenAllLocked: true } || _chunkRunning) return;
+            var connected = ConnectedHumanFactions();
+            bool all; lock (_pauseLock) all = connected.Count > 0 && connected.All(_locked.Contains);
+            if (all) ConsumeNextSlotAndBegin();
+        }
+
+        // ----- slowdown response (real time) -----
+
+        // While slowed the clock runs at TimePolicy.SlowdownFactor of normal speed (MasterTimePulse.SpeedScale; the
+        // player's tick length is never touched). It ends when the window runs out, when every connected human is ready,
+        // when the host presses Start, or when anyone really stops the clock.
+        private volatile bool _slowed;
+        private DateTime _slowStartUtc, _slowUntilUtc;
+        private ITimer? _slowTimer;
+        private long _slowGeneration;
+
+        // Called by the pulse after an allowed halt is recorded. True = handled here, do not stop the clock.
+        private bool OnHaltRequested(int factionId, Pulsar4X.Events.Event reason)
+        {
+            var policy = _game.TimePolicy;
+            if (policy.Chunks != null && !_chunkRunning)
+            {
+                _game.TimePulse.ForgetHaltReasons();   // between chunks the clock is held anyway; nothing to stop or time out
+                return true;
+            }
+            if (policy.Chunks != null && _chunkRunning)
+            {
+                // Inside a chunk the schedule says what an event does; the Response setting is for free running.
+                switch (policy.Chunks.OnEvent)
+                {
+                    case ChunkEventBehaviour.Ignore:
+                        _game.TimePulse.ForgetHaltReasons();   // logged by the faction, nothing more
+                        return true;
+                    case ChunkEventBehaviour.PauseUntilReadyOrTimeout:
+                        RestartMaxPauseIfAlreadyStopped();
+                        return false;
+                }
+            }
+            else if (policy.Response != HaltResponse.Slowdown)
+            {
+                RestartMaxPauseIfAlreadyStopped();
+                return false;
+            }
+            var now = Clock.GetUtcNow().UtcDateTime;
+            DateTime until;
+            lock (_pauseLock)
+            {
+                if (!_slowed)
+                {
+                    _slowStartUtc = now;
+                    until = now.AddSeconds(policy.SlowdownRealSeconds);
+                }
+                else
+                {
+                    // A further halt extends the window, only within the max-pause cap; with none set it does not extend.
+                    until = _slowUntilUtc;
+                    if (policy.MaxPauseRealMinutes is { } cap)
+                    {
+                        var capped = _slowStartUtc.AddMinutes(cap);
+                        var wanted = now.AddSeconds(policy.SlowdownRealSeconds);
+                        until = wanted < capped ? wanted : capped;
+                        if (until < _slowUntilUtc) until = _slowUntilUtc;
+                    }
+                }
+                _ready.Clear();   // Ready resets with each new halt, as for a stop
+                _slowTimer?.Dispose();
+                long generation = ++_slowGeneration;
+                _slowUntilUtc = until;
+                _game.TimePulse.SpeedScale = policy.SlowdownFactor;
+                _slowed = true;
+                var wait = until - now;
+                _slowTimer = Clock.CreateTimer(_ => { if (generation == _slowGeneration) EndSlowdown(clearReasons: true); },
+                    null, wait < TimeSpan.Zero ? TimeSpan.Zero : wait, Timeout.InfiniteTimeSpan);
+            }
+            BroadcastPauseStatus();
+            return true;
+        }
+
+        // The window's length changed mid-slowdown: it now runs that long from the change (never past the max-pause cap).
+        private void RearmSlowdownWindow(TimePolicy policy)
+        {
+            var now = Clock.GetUtcNow().UtcDateTime;
+            lock (_pauseLock)
+            {
+                if (!_slowed) return;
+                var until = now.AddSeconds(policy.SlowdownRealSeconds);
+                if (policy.MaxPauseRealMinutes is { } cap)
+                {
+                    var capped = _slowStartUtc.AddMinutes(cap);
+                    if (until > capped) until = capped < now ? now : capped;
+                }
+                _slowTimer?.Dispose();
+                long generation = ++_slowGeneration;
+                _slowUntilUtc = until;
+                _slowTimer = Clock.CreateTimer(_ => { if (generation == _slowGeneration) EndSlowdown(clearReasons: true); },
+                    null, until - now, Timeout.InfiniteTimeSpan);
+            }
+        }
+
+        // A further halt while the clock is already stopped is a new stop: the max-pause countdown starts again from it.
+        private void RestartMaxPauseIfAlreadyStopped()
+        {
+            if (_game.TimePulse.IsRunning || _slowed) return;   // a stop in progress arms it when the clock has stopped
+            ArmAutoResume();
+            BroadcastPauseStatus();
+        }
+
+        // Back to full speed, forgetting the halt reasons (the halt is over, however it ended).
+        private void EndSlowdown(bool clearReasons)
+        {
+            lock (_pauseLock)
+            {
+                if (!_slowed) return;
+                _slowed = false;
+                _slowTimer?.Dispose();
+                _slowTimer = null;
+                _slowGeneration++;
+                _ready.Clear();
+                _game.TimePulse.SpeedScale = 1.0;
+            }
+            if (clearReasons) _game.TimePulse.ForgetHaltReasons();
+            BroadcastPauseStatus();
+        }
+
+        // ----- max pause (real time) -----
+
+        /// <summary>Real-time source for the max-pause countdown. Tests replace it.</summary>
+        public TimeProvider Clock { get; set; } = TimeProvider.System;
+
+        private ITimer? _autoResumeTimer;
+        private DateTime? _autoResumeAtUtc;
+        private long _stopGeneration;
+
+        // A stop counts toward max pause when a human faction's event halt caused it, or a guest paused by hand.
+        // The host's own manual pause never does (decided 4 Dec 2026), and neither does a stop by nobody (the SM, a fault).
+        private bool StopCountsTowardMaxPause()
+        {
+            var tp = _game.TimePulse;
+            if (tp.IsRunning || _game.TimePolicy.MaxPauseRealMinutes == null) return false;
+            if (tp.PausedFactionIds().Any(_game.IsHumanFaction)) return true;
+            int manual;
+            lock (_pauseLock) manual = _manualPauser;
+            return manual >= 0 && manual != _game.EffectiveHostFactionId;
+        }
+
+        // (Re)start the countdown from now for the stop in progress, replacing any earlier one.
+        private void ArmAutoResume()
+        {
+            CancelAutoResume();
+            if (!StopCountsTowardMaxPause()) return;
+            var now = Clock.GetUtcNow().UtcDateTime;
+            var at = now.AddMinutes(_game.TimePolicy.MaxPauseRealMinutes!.Value);
+            lock (_pauseLock)
+            {
+                long generation = ++_stopGeneration;
+                _autoResumeAtUtc = at;
+                _autoResumeTimer = Clock.CreateTimer(_ => AutoResume(generation), null, at - now, Timeout.InfiniteTimeSpan);
+            }
+        }
+
+        private void CancelAutoResume()
+        {
+            lock (_pauseLock)
+            {
+                _autoResumeTimer?.Dispose();
+                _autoResumeTimer = null;
+                _autoResumeAtUtc = null;
+                _stopGeneration++;
+            }
+        }
+
+        // The limit ran out: resume as if everyone were ready. Only for the stop that armed it, and only once.
+        private void AutoResume(long generation)
+        {
+            lock (_pauseLock)
+            {
+                if (generation != _stopGeneration || _autoResumeAtUtc == null) return;
+                _autoResumeAtUtc = null;
+            }
+            var tp = _game.TimePulse;
+            if (tp.IsRunning) return;
+            ClearPauseTracking();
+            tp.StartTime();
+            BroadcastTimeChanged();
+            BroadcastPauseStatus();
+        }
+
+        // Host = the space-master session, the host faction, or anyone when no human is recorded
+        // (headless / tests). Everyone else may pause (if allowed) but not start, step or change speed.
+        private bool IsHost(PlayerSession session)
+            => _sessions.TryGetValue(session.SessionId, out var rec)
+               && (rec.IsSpaceMaster || rec.IsAdmin || !_game.HasHumanFaction || rec.FactionId == _game.EffectiveHostFactionId);
+
+        // Who stopped the clock by hand, and who has said they are ready to resume after an event halt.
+        private readonly object _pauseLock = new();
+        private int _manualPauser = -1;
+        private readonly HashSet<int> _ready = new();
+
+        private HashSet<int> ConnectedHumanFactions()
+            => _sessions.Values.Where(r => !r.IsSpaceMaster && _game.IsHumanFaction(r.FactionId)).Select(r => r.FactionId).ToHashSet();
+
+        private PauseStatus BuildPauseStatus(int viewerFactionId)
+        {
+            var core = BuildCorePauseStatus(viewerFactionId);
+            if (_game.TimePolicy.Chunks is not { } chunks) return core;
+            var connected = ConnectedHumanFactions();
+            HashSet<int> locked; lock (_pauseLock) locked = _locked.ToHashSet();
+            PauseParticipant P(int id) => new(id, _game.Factions.TryGetValue(id, out var f) ? f.GetName(viewerFactionId) : id.ToString());
+            var status = new ChunkStatus(_chunkRunning, _game.NextChunkUtc, chunks.GameTime,
+                connected.Where(locked.Contains).OrderBy(i => i).Select(P).ToList(),
+                connected.Where(i => !locked.Contains(i)).OrderBy(i => i).Select(P).ToList(),
+                chunks.StartEarlyWhenAllLocked, _chunksToRun);
+            return core with { Chunk = status, ServerNowUtc = core.ServerNowUtc ?? Clock.GetUtcNow().UtcDateTime };
+        }
+
+        private PauseStatus BuildCorePauseStatus(int viewerFactionId)
+        {
+            var tp = _game.TimePulse;
+            if (tp.IsRunning && !_slowed) return PauseStatus.Running;
+            if (!tp.IsRunning && _slowed) EndSlowdown(clearReasons: true);   // stale: the stop has not been reported yet
+            var byEvent = tp.PausedFactionIds().Where(_game.IsHumanFaction).ToList();
+            var connected = ConnectedHumanFactions();
+            int manual; HashSet<int> ready;
+            lock (_pauseLock) { manual = _manualPauser; ready = _ready.ToHashSet(); }
+            var by = byEvent.ToList();
+            if (manual >= 0 && !by.Contains(manual)) by.Add(manual);
+            PauseParticipant P(int id) => new(id, _game.Factions.TryGetValue(id, out var f) ? f.GetName(viewerFactionId) : id.ToString());
+            bool waiting = byEvent.Count > 0;
+            int? votesFor = null, votesOf = null;
+            if (waiting && _game.TimePolicy.Trigger == HaltTrigger.Majority
+                && tp.GetPauseReason(byEvent[0]) is { } firstReason)
+                (votesFor, votesOf) = _game.HaltVotes(firstReason.Event.EventType);
+            DateTime? resumeAt;
+            lock (_pauseLock) resumeAt = _autoResumeAtUtc;
+            if (_slowed)
+            {
+                DateTime until; lock (_pauseLock) until = _slowUntilUtc;
+                return new PauseStatus(false, by.Select(P).ToList(), true,
+                    connected.Where(ready.Contains).OrderBy(i => i).Select(P).ToList(),
+                    connected.Where(i => !ready.Contains(i)).OrderBy(i => i).Select(P).ToList(),
+                    null, Clock.GetUtcNow().UtcDateTime, votesFor, votesOf, true, until);
+            }
+            return new PauseStatus(true,
+                by.Select(P).ToList(), waiting,
+                connected.Where(ready.Contains).OrderBy(i => i).Select(P).ToList(),
+                waiting ? connected.Where(i => !ready.Contains(i)).OrderBy(i => i).Select(P).ToList() : Array.Empty<PauseParticipant>(),
+                resumeAt, resumeAt == null ? null : Clock.GetUtcNow().UtcDateTime, votesFor, votesOf);
+        }
+
+        private void BroadcastPauseStatus()
+        {
+            foreach (var sub in SnapshotSubscriptions())
+                sub.Send(new GameEventEnvelope(GameEventType.PauseStatusChanged, PauseStatus: BuildPauseStatus(sub.FactionId)));
+        }
+
+        // After an event halt, once every connected human faction is ready the server resumes the clock.
+        // A host Start always works without waiting. Nobody connected means nobody to wait for, so no auto-start.
+        private void ResumeIfAllReady()
+        {
+            var tp = _game.TimePulse;
+            if (tp.IsRunning) return;
+            if (!tp.PausedFactionIds().Any(_game.IsHumanFaction)) return;
+            var connected = ConnectedHumanFactions();
+            bool all;
+            lock (_pauseLock) all = connected.Count > 0 && connected.All(_ready.Contains);
+            if (!all) return;
+            ClearPauseTracking();
+            tp.StartTime();
+        }
+
+        private void ClearPauseTracking()
+        {
+            lock (_pauseLock) { _manualPauser = -1; _ready.Clear(); }
+            CancelAutoResume();
+        }
+
         public void SetTimeControl(PlayerSession session, TimeControlRequest request)
         {
+            if (request is null || !IsValidSession(session) || RealtimeRefuses(session)) return;
+            bool host = IsHost(session);
+            if (request.Action == TimeControlAction.ReadyToResume)
+            {
+                // Only a connected human player, and only while the clock is stopped on an event halt.
+                if (_sessions[session.SessionId].IsSpaceMaster || !_game.IsHumanFaction(session.FactionId)) return;
+                if (_slowed)
+                {
+                    // Ready while slowed: when every connected human is, the slowdown ends at once.
+                    lock (_pauseLock) _ready.Add(session.FactionId);
+                    var present = ConnectedHumanFactions();
+                    bool everyone; lock (_pauseLock) everyone = present.Count > 0 && present.All(_ready.Contains);
+                    if (everyone) EndSlowdown(clearReasons: true); else BroadcastPauseStatus();
+                    return;
+                }
+                if (_game.TimePulse.IsRunning || !_game.TimePulse.PausedFactionIds().Any(_game.IsHumanFaction)) return;
+                lock (_pauseLock) _ready.Add(session.FactionId);
+                BroadcastPauseStatus();
+                ResumeIfAllReady();
+                if (_game.TimePulse.IsRunning) { BroadcastTimeChanged(); BroadcastPauseStatus(); }
+                return;
+            }
+            if (request.Action is TimeControlAction.LockIn or TimeControlAction.Unlock or TimeControlAction.RunChunkNow)
+            {
+                HandleChunkAction(session, host, request.Action);
+                return;
+            }
+            if (_game.TimePolicy.Chunks != null)
+            {
+                // Simultaneous turns: no free pausing or stepping; only a chunk the host (or an event stop) left halted resumes.
+                if (request.Action is TimeControlAction.Pause or TimeControlAction.StepOnce) return;
+                if (request.Action == TimeControlAction.Start && !_chunkRunning) return;
+            }
+            if (request.Action == TimeControlAction.Pause ? !(host || GuestsMayPause) : !host) return;
+            // Reject nonsense values before they reach the clock.
+            static bool BadSpan(TimeSpan? t) => t is { } v && (v <= TimeSpan.Zero || v > MaxRequestedTickLength);
+            if (BadSpan(request.TickLength) || BadSpan(request.StepLength)) return;
+            if (request.TickFrequency is { } f && f < TimeSpan.Zero) return;
             var tp = _game.TimePulse;
             switch (request.Action)
             {
                 case TimeControlAction.Pause:
+                    if (tp.IsRunning && _game.IsHumanFaction(session.FactionId))
+                        lock (_pauseLock) _manualPauser = session.FactionId;
                     tp.PauseTime();
                     break;
                 case TimeControlAction.Start:
+                    EndSlowdown(clearReasons: true);   // the host overrides a slowdown like it overrides waiting
+                    ClearPauseTracking();
                     tp.StartTime();
                     break;
                 case TimeControlAction.SetTickLength:
@@ -253,6 +934,7 @@ namespace Pulsar4X.Engine.Api
                     if (request.TickFrequency is { } tickFrequency) tp.TickFrequency = tickFrequency;
                     break;
                 case TimeControlAction.StepOnce:
+                    ClearPauseTracking();
                     if (request.StepLength is { } step) tp.TimeStep(tp.GameGlobalDateTime + step);
                     else tp.TimeStep();
                     break;
@@ -262,6 +944,8 @@ namespace Pulsar4X.Engine.Api
             // TimeChanged delta here too. A step that does advance the date also fires the date event,
             // which is fine — clients just apply the latest snapshot.
             BroadcastTimeChanged();
+            if (request.Action is TimeControlAction.Start or TimeControlAction.StepOnce)
+                BroadcastPauseStatus();
         }
 
         // Control changes (pause/start/speed/tick) don't move the economy, so push only the clock.
@@ -277,6 +961,8 @@ namespace Pulsar4X.Engine.Api
         // membership all evolve as the simulation runs), and research (progress accrues per tick).
         private void OnGlobalDateChanged()
         {
+            ServiceSmSnapshotWaiters();   // an Observe snapshot waits for this step boundary
+            NoteWhoPlays();
             var time = new GameEventEnvelope(GameEventType.TimeChanged, Time: _projector.ProjectTime());
             // A ship whose damage engine state goes on with game time (a fire aboard, a hull venting) is brought up to now
             // before its faction's ships are pushed (DamageService.BringUpToDate).
@@ -377,20 +1063,23 @@ namespace Pulsar4X.Engine.Api
 
         public TripPreview PreviewMove(PlayerSession session, int shipId, int bodyId, MoveOrderOptions? options = null)
         {
-            if (!_game.Factions.ContainsKey(session.FactionId))
-                return TripPreview.None("Unknown faction for session.");
+            if (!IsValidSession(session))
+                return TripPreview.None(InvalidSession);
             if (!_game.GlobalManager.TryGetGlobalEntityById(shipId, out var ship)
                 || ship.FactionOwnerID != session.FactionId)
                 return TripPreview.None("ship not found");
-            if (!_game.GlobalManager.TryGetGlobalEntityById(bodyId, out var body))
+            // A target the faction can't see is "not found", the same answer as one that doesn't exist.
+            if (!_game.GlobalManager.TryGetGlobalEntityById(bodyId, out var body)
+                || body.Manager == null
+                || !body.Manager.IsEntityVisibleToFaction(body, session.FactionId))
                 return TripPreview.None("target not found");
             return MovePlanner.Preview(ship, body, ship.StarSysDateTime, options);
         }
 
         public GoodAppraisal AppraiseGood(PlayerSession session, int colonyId, string cargoId, long quantity = 1)
         {
-            if (!_game.Factions.ContainsKey(session.FactionId))
-                return GoodAppraisal.None(cargoId ?? "", cargoId ?? "", quantity, "Unknown faction for session.");
+            if (!IsValidSession(session))
+                return GoodAppraisal.None(cargoId ?? "", cargoId ?? "", quantity, InvalidSession);
             if (!_game.GlobalManager.TryGetGlobalEntityById(colonyId, out var colony))
                 return GoodAppraisal.None(cargoId ?? "", cargoId ?? "", quantity, "colony not found");
             if (colony.FactionOwnerID != session.FactionId)
@@ -400,8 +1089,8 @@ namespace Pulsar4X.Engine.Api
 
         public PriceIntelView GetPriceIntel(PlayerSession session, int colonyId)
         {
-            if (!_game.Factions.ContainsKey(session.FactionId))
-                return PriceIntelView.Locked(-1, "Unknown faction for session.");
+            if (!IsValidSession(session))
+                return PriceIntelView.Locked(-1, InvalidSession);
             if (!_game.GlobalManager.TryGetGlobalEntityById(colonyId, out var colony))
                 return PriceIntelView.Locked(-1, "colony not found");
             if (colony.FactionOwnerID != session.FactionId)
@@ -411,8 +1100,8 @@ namespace Pulsar4X.Engine.Api
 
         public ProfitHintsView GetProfitHints(PlayerSession session, int colonyId)
         {
-            if (!_game.Factions.ContainsKey(session.FactionId))
-                return ProfitHintsView.Locked(-1, "Unknown faction for session.");
+            if (!IsValidSession(session))
+                return ProfitHintsView.Locked(-1, InvalidSession);
             if (!_game.GlobalManager.TryGetGlobalEntityById(colonyId, out var colony))
                 return ProfitHintsView.Locked(-1, "colony not found");
             if (colony.FactionOwnerID != session.FactionId)
@@ -434,8 +1123,12 @@ namespace Pulsar4X.Engine.Api
 
         public ShipMapModel? GetShipModel(PlayerSession session, int shipId)
         {
-            // Any ship the map shows: its hull outline is in the snapshot already.
+            if (!IsValidSession(session))
+                return null;
+            // Any ship the map shows: its hull outline is in the snapshot already. A ship this faction cannot see is
+            // not answered (a joined player may ask for any id).
             if (!_game.GlobalManager.TryGetGlobalEntityById(shipId, out var ship)
+                || ship.Manager == null || !ship.Manager.IsEntityVisibleToFaction(ship, session.FactionId)
                 || !ship.TryGetDataBlob<Pulsar4X.Ships.ShipInfoDB>(out var info) || info.Design == null)
                 return null;
             return Pulsar4X.Damage.ShipMapModels.Of(info.Design, _game.StartingGameData);
@@ -453,8 +1146,8 @@ namespace Pulsar4X.Engine.Api
         public TransferWindowTable PreviewTransferWindows(PlayerSession session, string systemId, int? originBodyId = null)
         {
             int asked = originBodyId ?? -1;
-            if (!_game.Factions.TryGetValue(session.FactionId, out var faction))
-                return TransferWindowTable.None(systemId ?? "", asked, "Unknown faction for session.");
+            if (!IsValidSession(session) || !_game.Factions.TryGetValue(session.FactionId, out var faction))
+                return TransferWindowTable.None(systemId ?? "", asked, InvalidSession);
             if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             if (systemId == null || !info.KnownSystems.Contains(systemId))
                 return TransferWindowTable.None(systemId ?? "", asked, "system not known");
@@ -509,8 +1202,8 @@ namespace Pulsar4X.Engine.Api
 
         public DeltaVMapView PreviewDeltaVMap(PlayerSession session, string systemId)
         {
-            if (!_game.Factions.TryGetValue(session.FactionId, out var faction))
-                return DeltaVMapView.None(systemId ?? "", "Unknown faction for session.");
+            if (!IsValidSession(session) || !_game.Factions.TryGetValue(session.FactionId, out var faction))
+                return DeltaVMapView.None(systemId ?? "", InvalidSession);
             if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             var system = systemId == null || !info.KnownSystems.Contains(systemId) ? null : _game.Systems.FirstOrDefault(s => s.ID == systemId);
             if (system == null)
@@ -565,11 +1258,19 @@ namespace Pulsar4X.Engine.Api
             if (command is null)
                 return CommandResult.Reject("Null command.");
 
-            if (!_game.Factions.TryGetValue(session.FactionId, out var faction))
-                return CommandResult.Reject("Unknown faction for session.");
+            if (!IsValidSession(session) || !_game.Factions.TryGetValue(session.FactionId, out var faction))
+                return CommandResult.Reject(InvalidSession);
+
+            // A host setting, not an entity command: no target to look up or own.
+            if (command is SetTimePolicyCommand setPolicy)
+                return SetTimePolicy(session, setPolicy);
+            if (command is SetSmConsentPolicyCommand setSm)
+                return SetSmConsentPolicy(session, setSm.Policy);
+            if (command is SmConsentVoteCommand smVote)
+                return SmVote(session, smVote);
 
             if (!_game.GlobalManager.TryGetGlobalEntityById(command.TargetEntityId, out var commanded))
-                return CommandResult.Reject($"Entity {command.TargetEntityId} not found.");
+                return CommandResult.Reject(NotControlled);   // same text as a foreign entity: no existence oracle
 
             // Uniform authorization: a faction may only command entities it owns — or itself (e.g.
             // CreateFleet targets the faction). (Commands with a secondary target — e.g. a move
@@ -590,7 +1291,7 @@ namespace Pulsar4X.Engine.Api
                 // A hire from another faction's colony targets that colony. Recruitment.Hire checks knowledge, stance,
                 // the candidate's wait and the fee.
                 && !(command is HireCandidateCommand && commanded.HasDataBlob<Pulsar4X.Colonies.ColonyInfoDB>()))
-                return CommandResult.Reject("Faction does not control the commanded entity.");
+                return CommandResult.Reject(NotControlled);
 
             // An order may make entities or designs, or publish, through the static id and event paths: on this
             // (the caller's) thread they work for this game, never for another game made or loaded here.
@@ -723,10 +1424,21 @@ namespace Pulsar4X.Engine.Api
         /// </summary>
         public (FactionInfoDB Info, FactionTechDB Techs)? GetFactionDesignData(PlayerSession session)
         {
-            if (!_game.Factions.TryGetValue(session.FactionId, out var faction)) return null;
+            if (!IsValidSession(session) || !_game.Factions.TryGetValue(session.FactionId, out var faction)) return null;
             if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) return null;
             if (!faction.TryGetDataBlob<FactionTechDB>(out var techs)) return null;
             return (info, techs);
+        }
+
+        /// <summary>
+        /// The designer's data as a projected snapshot for a remote client (see <see cref="DesignDataProjection"/>).
+        /// Null for an invalid session. Unlike <see cref="GetFactionDesignData"/> this never hands out live objects.
+        /// </summary>
+        public DesignDataSnapshot? GetDesignDataSnapshot(PlayerSession session)
+        {
+            if (!IsValidSession(session) || !_game.Factions.TryGetValue(session.FactionId, out var faction)) return null;
+            if (_sessions[session.SessionId].IsSpaceMaster) return null;
+            return faction.TryGetDataBlob<FactionInfoDB>(out var info) ? DesignDataProjection.Project(info) : null;
         }
 
         private void OnResearchCompleted(Event e)
@@ -875,14 +1587,28 @@ namespace Pulsar4X.Engine.Api
         // ----- events -----
 
         public IDisposable Subscribe(PlayerSession session, Action<GameEventEnvelope> handler)
-            => new ServerSubscription(this, session, handler);
+            => IsValidSession(session) && handler is not null
+                ? new ServerSubscription(this, session, handler)
+                : NullSubscription.Instance;
+
+        private sealed class NullSubscription : IDisposable
+        {
+            public static readonly NullSubscription Instance = new();
+            public void Dispose() { }
+        }
 
         // Pushed to a subscriber immediately on Subscribe so the client gets its starting state with no
         // fetch: time + faction, then every system this faction already knows (with its visible
         // entities), then the fleet hierarchy. Thereafter deltas keep it current.
-        private void PushInitialState(PlayerSession session, Action<GameEventEnvelope> sink)
+        private void PushInitialState(PlayerSession session, Action<GameEventEnvelope> sink, GameProjector? projector = null)
         {
+            var _projector = projector ?? this._projector;   // SM snapshots pass a full-visibility projector
             sink(new GameEventEnvelope(GameEventType.TimeChanged, Time: _projector.ProjectTime()));
+            sink(new GameEventEnvelope(GameEventType.TimePolicyChanged, Policy: _game.TimePolicy));
+            PushInitialSmState(session, sink);
+            var pause = BuildPauseStatus(session.FactionId);
+            if (pause.PausedBy.Count > 0 || pause.Chunk != null)
+                sink(new GameEventEnvelope(GameEventType.PauseStatusChanged, PauseStatus: pause));
 
             var faction = _projector.ProjectFaction(session.FactionId);
             if (faction != null)
@@ -972,7 +1698,9 @@ namespace Pulsar4X.Engine.Api
             {
                 _server = server;
                 _session = session;
-                _sink = sink;
+                // Remember which entities this client was told about, so a removal or hide is only forwarded
+                // for one it knows (the entity is already gone when a removal fires, so visibility can't be asked).
+                _sink = e => { Track(e); sink(e); };
 
                 foreach (var (msg, evt) in Map)
                 {
@@ -982,11 +1710,13 @@ namespace Pulsar4X.Engine.Api
                     _handlers.Add((msg, handler));
                 }
 
+                var missed = server.BuildCatchUp(session.FactionId);   // before we count as playing
                 lock (server._sinkLock) server._subscriptions.Add(this);
 
                 // Prime the new subscriber with its starting state (time + faction + known systems +
                 // fleets + the game-log backlog).
-                server.PushInitialState(session, sink);
+                server.PushInitialState(session, _sink);
+                if (missed != null) _sink(new GameEventEnvelope(GameEventType.CaughtUp, CatchUp: missed));
 
                 // Bridge the game-log stream (EventManager) after the backlog push, so an event
                 // can't land in both. The sync-state bridges above are upserts, so their
@@ -1007,9 +1737,31 @@ namespace Pulsar4X.Engine.Api
             }
 
             internal int FactionId => _session.FactionId;
+            internal Guid SessionId => _session.SessionId;
             internal void Send(GameEventEnvelope evt) => _sink(evt);
 
-            // Broadcast messages (no faction) and messages for this faction pass through.
+            private readonly HashSet<int> _knownEntities = new();
+
+            private void Track(GameEventEnvelope e)
+            {
+                lock (_knownEntities)
+                {
+                    if (e.Entity != null) _knownEntities.Add(e.Entity.Id);
+                    if (e.System != null)
+                        foreach (var s in e.System.Entities) _knownEntities.Add(s.Id);
+                    if (e.Type is GameEventType.EntityRemoved or GameEventType.EntityHidden && e.EntityId is { } gone)
+                        _knownEntities.Remove(gone);
+                }
+            }
+
+            private bool Knows(int? entityId)
+            {
+                if (entityId is not { } id) return false;
+                lock (_knownEntities) return _knownEntities.Contains(id);
+            }
+
+            // Messages for this faction and faction-less ones reach Forward. A faction-less entity removal or hide is
+            // not a broadcast: Forward drops it unless this client was told about that entity.
             private bool PassesFactionFilter(Message m) => m.FactionId is null || m.FactionId == _session.FactionId;
 
             private StarSystem? SystemOf(Message m) => _server._game.Systems.FirstOrDefault(s => s.ID == m.SystemId);
@@ -1042,6 +1794,9 @@ namespace Pulsar4X.Engine.Api
                     }
                     return Task.CompletedTask;
                 }
+
+                if (type is GameEventType.EntityRemoved or GameEventType.EntityHidden && !Knows(m.EntityId))
+                    return Task.CompletedTask;
 
                 // Deltas carry their payload so the client never makes a follow-up request.
                 EntitySnapshot? entity = null;

@@ -1,6 +1,8 @@
 using System;
+using System.Threading.Tasks;
 using System.Collections.Generic;
 using Pulsar4X.Api;
+using Pulsar4X.Api.Net;
 
 namespace Pulsar4X.Client;
 
@@ -72,6 +74,41 @@ public interface IGameLifecycle
 
     void ApplyGameRules(GameRules rules);
 
+    /// <summary>Ask a server which faction slots it offers (no credentials needed). Null if it can't be reached.
+    /// Default: not supported, so other implementations and test doubles keep compiling.</summary>
+    Task<LobbyInfo?> GetLobbyAsync(string host, int port) => Task.FromResult<LobbyInfo?>(null);
+
+    /// <summary>Found a new empire on a server whose lobby offers it (<see cref="LobbyInfo.NewEmpires"/>); the answer carries its
+    /// token. Null if the server can't be reached. Default: not supported.</summary>
+    Task<NewEmpireResult?> StartNewEmpireAsync(string host, int port, NewEmpireRequest request) => Task.FromResult<NewEmpireResult?>(null);
+
+    /// <summary>Connect to a multiplayer server, bind to the chosen slot with its token, and bring the UI up
+    /// on it. The implementation sends the client's mod-manifest hash with the connect request.</summary>
+    JoinResult JoinServer(JoinServerRequest request) => new(false, "Joining servers is not supported here.", null);
+
+    /// <summary>True while the UI is bound to a remote server rather than a local game.</summary>
+    bool IsRemote => false;
+
+    /// <summary>Create a game from the request and write it to <paramref name="savePath"/> for a hosted server, without
+    /// bringing it up here (the server child process loads it; the host then joins over the network like everyone
+    /// else). Any game this client had open is left behind first. Default: not supported.</summary>
+    HostedGameResult CreateGameForHosting(NewGameRequest request, string savePath)
+        => new(false, "Hosting is not supported here.", null);
+
+    /// <summary>Autosave files in <paramref name="folder"/>, newest first. Empty when listing is not supported.</summary>
+    IReadOnlyList<AutosaveListEntry> ListAutosaves(string folder) => System.Array.Empty<AutosaveListEntry>();
+
+    /// <summary>The running local game's autosave setting, or null when none is loaded or this is a remote session.</summary>
+    AutosaveSettings? GetAutosaveSettings() => null;
+
+    /// <summary>Applies <paramref name="settings"/> to the running local game. Null when it was accepted;
+    /// otherwise a player-facing reason (including <see cref="AutosaveSettings.Validate"/>).</summary>
+    string? ApplyAutosaveSettings(AutosaveSettings settings) => "Autosave settings cannot be changed here.";
+
+    /// <summary>The last autosave attempt on the running local game (poll from the UI thread). Null when
+    /// there is no local game or no attempt yet.</summary>
+    AutosaveNoticeState? PeekAutosaveLastResult() => null;
+
     /// <summary>
     /// Benchmarks the running game's damage engine on this machine off the calling thread, saves the profile in the
     /// settings folder and makes it this machine's (used by Auto damage settings). The task gives the profile's summary
@@ -79,6 +116,16 @@ public interface IGameLifecycle
     /// </summary>
     System.Threading.Tasks.Task<string>? AutoTuneDamageEngine();
 }
+
+/// <summary>The outcome of <see cref="IGameLifecycle.CreateGameForHosting"/>: the save's human factions on success,
+/// a player-facing <see cref="Error"/> on failure.</summary>
+public sealed record HostedGameResult(bool Success, string? Error, Pulsar4X.Client.Hosting.SaveHumanFactions? Factions);
+
+/// <summary>Where to connect and which slot to take. <see cref="FactionId"/> and <see cref="Token"/> come from the host.</summary>
+public sealed record JoinServerRequest(string Host, int Port, int? FactionId, string? Token, string PlayerName);
+
+/// <summary>The outcome of joining: on failure <see cref="Error"/> is player-facing.</summary>
+public sealed record JoinResult(bool Success, string? Error, GameActivation? Activation);
 
 /// <summary>A game a <see cref="IGameLifecycle"/> Prepare call built, not yet shown: hand it to <see cref="IGameLifecycle.Activate"/>.</summary>
 public abstract class PreparedGame
@@ -121,7 +168,7 @@ public sealed record ModOption(
     bool EnabledByDefault);
 
 /// <summary>An installed scenario, as listed for a new game. <see cref="Id"/> is the namespace.
-/// <see cref="IsUser"/> marks one saved by the scenario creator.</summary>
+/// <see cref="IsUser"/> marks one saved by the scenario creator, <see cref="IsMultiplayer"/> one that starts several human factions.</summary>
 public sealed record ScenarioOption(
     string Id,
     string Name,
@@ -129,7 +176,8 @@ public sealed record ScenarioOption(
     bool DefaultEnabled,
     IReadOnlyList<string> RequiredMods,
     string ManifestPath,
-    bool IsUser = false);
+    bool IsUser = false,
+    bool IsMultiplayer = false);
 
 public sealed record CatalogOption(string Id, string Name);
 
@@ -193,6 +241,8 @@ public sealed record NewGameRequest(
     string? ThemeId = null,
     /// <summary>Galaxy shape, link counts and start band from the new-game screen; null takes the defaults.</summary>
     NewGameGalaxyOptions? Galaxy = null,
+    /// <summary>The rotating autosave for this new game; null keeps the engine defaults (on, every day, three files).</summary>
+    AutosaveSettings? Autosave = null,
     /// <summary>Optional user-space faction profile folder name to apply and sync designs with.</summary>
     string? ProfileFolder = null,
     /// <summary>Optional override for whether the attached profile's design library is enabled.</summary>

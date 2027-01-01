@@ -101,7 +101,7 @@ public class LoadGame : UniquePulsarGuiWindow<LoadGame>
         if (!IsActive)
             return;
 
-        bool accepted = FileDialog.DisplayLoad(ref _filePath, ref _fileName, ref IsActive, FileDialogLocations.GameLoad(), _error);
+        bool accepted = FileDialog.DisplayLoad(ref _filePath, ref _fileName, ref IsActive, FileDialogLocations.GameLoadWithAutosaves(_uiState.Lifecycle), _error);
         if (!accepted)
         {
             if (!IsActive)

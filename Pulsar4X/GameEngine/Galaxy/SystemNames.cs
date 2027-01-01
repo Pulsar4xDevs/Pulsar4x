@@ -25,8 +25,9 @@ public static class SystemNames
         if (!IsGenerated(game, system) || info.SystemsToName.Contains(system.ManagerID))
             return;
         // NPCs keep the generated names.
-        if (faction.Id == game.GameMasterFaction?.Id || info.AutoHires || info.NpcEconomy
-            || faction.HasDataBlob<FactionAiDB>() || faction.HasDataBlob<ThrumbroodFactionDB>())
+        if (!game.IsHumanFaction(faction.Id)
+            && (faction.Id == game.GameMasterFaction?.Id || info.AutoHires || info.NpcEconomy
+                || faction.HasDataBlob<FactionAiDB>() || faction.HasDataBlob<ThrumbroodFactionDB>()))
             return;
         info.SystemsToName.Add(system.ManagerID);
     }

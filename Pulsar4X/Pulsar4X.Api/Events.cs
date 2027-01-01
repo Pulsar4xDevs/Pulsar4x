@@ -23,8 +23,21 @@ public enum GameEventType
     StancesChanged,  // the viewer's stance toward other factions changed; payload carries Stances
     LogEvent,        // one or more game-log entries for the faction; payload carries Log
     SimulationFaulted, // a processor threw and the clock stopped; payload carries FaultReport
+    PauseStatusChanged, // who stopped the shared clock and who is ready to resume; payload carries PauseStatus
+    TimePolicyChanged,  // the host changed (or the server announced) the time policy; payload carries Policy
+    SmConsentPolicyChanged, // the host changed (or the server announced) the SM consent threshold; payload carries SmPolicy
+    SmConsentVote,      // an SM consent vote opened, changed or ended; payload carries SmVote (the prompt while Open)
+    SmLog,              // SM action log lines (the backlog on connect, then singles); payload carries SmLog
+    SmFactionOverviews, // SM snapshots ONLY (never a live session): every faction's funds, research and designs; payload carries FactionOverviews
     CommsChanged,    // the faction's officer comms or tutorial state changed; payload carries Comms
+    CaughtUp,        // persistent clock: what happened to the faction while nobody played it, once after joining; payload carries CatchUp
 }
+
+/// <summary>
+/// What a faction missed while nobody played it: the game time that passed and how many of its own log events of each type
+/// (engine names) there were. The events themselves are in the log backlog, from <see cref="From"/> on.
+/// </summary>
+public sealed record CatchUpSummary(DateTime From, DateTime To, IReadOnlyDictionary<string, int> EventCounts);
 
 /// <summary>
 /// One entry of the faction's game log (the engine's <c>EventManager</c> stream, faction-filtered).
@@ -74,4 +87,11 @@ public sealed record GameEventEnvelope(
     IReadOnlyList<LogEvent>? Log = null,
     IReadOnlyList<FactionStanceRow>? Stances = null,
     string? FaultReport = null,
-    CommsSnapshot? Comms = null);
+    PauseStatus? PauseStatus = null,
+    TimePolicy? Policy = null,
+    SmConsentPolicy? SmPolicy = null,
+    SmVoteStatus? SmVote = null,
+    IReadOnlyList<SmLogEntry>? SmLog = null,
+    IReadOnlyList<FactionOverview>? FactionOverviews = null,
+    CommsSnapshot? Comms = null,
+    CatchUpSummary? CatchUp = null);

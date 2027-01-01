@@ -35,6 +35,29 @@ public interface IClientGalaxy
     /// <summary>Other factions and the stance this faction has stored toward each of them.</summary>
     IReadOnlyList<FactionStanceRow> Stances { get; }
 
+    /// <summary>Who stopped the shared clock and who is ready to resume (multiplayer). Null until a pause is reported.</summary>
+    PauseStatus? PauseStatus => null;
+
+    /// <summary>How the shared clock is run (multiplayer): the server's time policy. The defaults until told.</summary>
+    TimePolicy TimePolicy => new();
+
+    /// <summary>The SM consent threshold the server announced (multiplayer). The defaults until told.</summary>
+    SmConsentPolicy SmConsentPolicy => new();
+
+    /// <summary>The latest SM consent vote: the prompt while its State is Open (answer with SmConsentVoteCommand when
+    /// CanVote), then the result. Null when there has been none this session.</summary>
+    SmVoteStatus? SmVote => null;
+
+    /// <summary>The SM action log, oldest first: the backlog pushed on connect plus every line since.</summary>
+    IReadOnlyList<SmLogEntry> SmLog => Array.Empty<SmLogEntry>();
+
+    /// <summary>SM snapshots only (see <c>AdminSmSnapshot.ToGalaxy</c>): every faction's funds, research and designs, by faction id.
+    /// Empty for a live session's galaxy: a player is never told another faction's numbers.</summary>
+    IReadOnlyList<FactionOverview> FactionOverviews => Array.Empty<FactionOverview>();
+
+    /// <summary>One faction's overview from an SM snapshot, or null.</summary>
+    FactionOverview? GetFactionOverview(int factionId) => FactionOverviews.FirstOrDefault(o => o.FactionId == factionId);
+
     /// <summary>The faction's game log, oldest first: the backlog pushed on connect plus every
     /// event received since.</summary>
     IReadOnlyList<LogEvent> EventLog { get; }

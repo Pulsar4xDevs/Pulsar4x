@@ -18,4 +18,8 @@ public static class ClientFactory
     {
         return new InProcessAdapter(server);
     }
+
+    /// <summary>Creates a network client for a <c>Pulsar4X.Server.Host</c> at the given address.
+    /// Connect it with a <see cref="ConnectRequest"/> carrying the faction and its token.</summary>
+    public static IGameClient CreateNetworkClient(string host, int port) => new MultiplayerAdapter(host, port);
 }

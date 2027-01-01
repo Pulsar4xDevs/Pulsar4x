@@ -111,6 +111,88 @@ namespace Pulsar4X.Engine
         [JsonProperty]
         public TimeSpan Ticklength { get; set; } = TimeSpan.FromSeconds(3600);
 
+        /// <summary>
+        /// Fraction of the normal game-time-per-tick the running clock uses (1 = normal). A multiplayer slowdown sets it
+        /// below 1 instead of stopping the clock. Not saved, so a loaded game always starts at full speed, and
+        /// <see cref="Ticklength"/> (the player's setting) is never altered.
+        /// </summary>
+        [JsonIgnore]
+        public double SpeedScale { get; set; } = 1.0;
+
+        private TimeSpan EffectiveTicklength
+            => SpeedScale >= 1.0 ? Ticklength : TimeSpan.FromTicks(Math.Max(TimeSpan.TicksPerMillisecond, (long)(Ticklength.Ticks * SpeedScale)));
+
+        /// <summary>
+        /// Set by the multiplayer server. Asked after a halt is recorded; returning true means the server handled it
+        /// (by slowing the clock) and it must not be stopped.
+        /// </summary>
+        [JsonIgnore]
+        internal Func<int, Event, bool>? HaltHandler { get; set; }
+
+        /// <summary>When set, the running clock stops by itself on reaching this game date (a scheduled chunk's end).
+        /// Not saved.</summary>
+        [JsonIgnore]
+        public DateTime? RunUntil { get; set; }
+
+        /// <summary>
+        /// The persistent clock: game seconds per real second, or 0 for the ordinary clock, which advances one
+        /// <see cref="Ticklength"/> per tick however long that took. Set by the server from the time policy. Not saved.
+        /// </summary>
+        [JsonIgnore]
+        public double RealtimeRate
+        {
+            get => _realtimeRate;
+            internal set { _realtimeMark = RealtimeSource.GetTimestamp(); _realtimeRate = value; }
+        }
+        private double _realtimeRate;
+        private long _realtimeMark;   // the real time up to which game time has been given
+
+        [JsonIgnore]
+        internal TimeProvider RealtimeSource { get; set; } = TimeProvider.System;
+
+        /// <summary>The persistent clock steps at most this often: every step refreshes every connected client.</summary>
+        internal static readonly TimeSpan RealtimeStep = TimeSpan.FromSeconds(1);
+
+        /// <summary>After a longer hold-up (a slow step, the machine asleep) only this much is made up in one step.</summary>
+        internal static readonly TimeSpan MaxRealtimeStep = TimeSpan.FromSeconds(10);
+
+        // Whole game seconds only; what is left over stays owed, so the rate is kept over time.
+        private DateTime NextRealtimeTarget()
+        {
+            long now = RealtimeSource.GetTimestamp();
+            var owed = RealtimeSource.GetElapsedTime(_realtimeMark, now);
+            if (owed < RealtimeStep) return GameGlobalDateTime;
+            if (owed > MaxRealtimeStep)
+            {
+                _realtimeMark = now;
+                return GameGlobalDateTime.AddSeconds(Math.Floor(MaxRealtimeStep.TotalSeconds * _realtimeRate));
+            }
+            double gameSeconds = Math.Floor(owed.TotalSeconds * _realtimeRate);
+            _realtimeMark += (long)(gameSeconds / _realtimeRate * RealtimeSource.TimestampFrequency);
+            return GameGlobalDateTime.AddSeconds(gameSeconds);
+        }
+
+        // Held for each step, and by whatever else must not meet one half done.
+        private readonly object _stepGate = new();
+
+        /// <summary>Runs <paramref name="work"/> on this thread while no step is in progress, whether the clock runs or not.</summary>
+        internal void BetweenSteps(Action work)
+        {
+            lock (_stepGate) work();
+        }
+
+        private DateTime NextTarget()
+        {
+            if (_realtimeRate > 0) return NextRealtimeTarget();
+            var next = GameGlobalDateTime + EffectiveTicklength;
+            return RunUntil is { } until && next > until ? until : next;
+        }
+
+        private bool ReachedRunUntil => RunUntil is { } until && GameGlobalDateTime >= until;
+
+        /// <summary>Forgets the recorded halt reasons without touching the clock (the end of a slowdown).</summary>
+        internal void ForgetHaltReasons() => ClearPauseReasons();
+
         [JsonIgnore]
         private Game _game;
 
@@ -179,6 +261,13 @@ namespace Pulsar4X.Engine
         #region Public Time Methods. UI interacts with time here
 
         /// <summary>
+        /// While set, nothing starts or steps the clock (<see cref="StartTime"/> and <see cref="TimeStep(DateTime)"/> do nothing):
+        /// the hosted server holds it while the console is in a paused SM session. Not saved.
+        /// </summary>
+        [JsonIgnore]
+        public string? HoldReason { get; internal set; }
+
+        /// <summary>
         /// Pauses the timeloop
         /// </summary>
         public void PauseTime()
@@ -207,6 +296,9 @@ namespace Pulsar4X.Engine
         {
             if (_game != null && !_game.FactionCanHaltClock(factionId))
                 return false;
+            // The time policy decides whether this faction's halt counts (host-only, majority of human factions).
+            if (_game != null && !_game.PolicyAllowsHalt(factionId, reason.EventType))
+                return false;
 
             lock (_pauseReasons)
             {
@@ -221,8 +313,17 @@ namespace Pulsar4X.Engine
                 else
                     first.OthersCount++;
             }
+            if (HaltHandler?.Invoke(factionId, reason) == true)
+                return true;
             PauseTime();
             return true;
+        }
+
+        /// <summary>Factions that have a recorded event pause since the clock last resumed.</summary>
+        public IReadOnlyList<int> PausedFactionIds()
+        {
+            lock (_pauseReasons)
+                return _pauseReasons.Keys.OrderBy(k => k).ToList();
         }
 
         public PauseReason? GetPauseReason(int factionId)
@@ -240,6 +341,15 @@ namespace Pulsar4X.Engine
         /// <summary>
         /// Blocks until the current step's task has finished. A faulted step still counts as finished.
         /// </summary>
+        /// <summary>Like <see cref="WaitUntilStopped()"/>, but gives up after <paramref name="timeout"/>. True when the step finished.</summary>
+        public bool WaitUntilStopped(TimeSpan timeout)
+        {
+            var task = _timeSimulationTask;
+            if (task == null) return true;
+            try { return task.Wait(timeout); }
+            catch (AggregateException) { return true; }
+        }
+
         public void WaitUntilStopped()
         {
             try
@@ -257,7 +367,7 @@ namespace Pulsar4X.Engine
         public void StartTime()
         {
             // Check if we already have an active time simulation task
-            if (IsRunning)
+            if (IsRunning || HoldReason != null)
                 return;
 
             // Start the continious time simulation task.
@@ -265,6 +375,7 @@ namespace Pulsar4X.Engine
             _timeSimulationCts = new CancellationTokenSource();
             LastFault = null;
             ClearPauseReasons();
+            _realtimeMark = RealtimeSource.GetTimestamp();   // the time the clock stood still is not made up
             _timeSimulationTask = Task.Run(() => SimulateTimeAsync(_timeSimulationCts.Token), _timeSimulationCts.Token);
             NotifyWhenStopped(_timeSimulationTask);
         }
@@ -283,7 +394,7 @@ namespace Pulsar4X.Engine
         /// </summary>
         public void TimeStep(DateTime toDate)
         {
-            if (IsRunning)
+            if (IsRunning || HoldReason != null)
                 return;
 
             _timeSimulationCts?.Dispose();
@@ -364,7 +475,8 @@ namespace Pulsar4X.Engine
                 // Run the simulation as fast as possible, with no delay between ticks.
                 while (!ct.IsCancellationRequested)
                 {
-                    SimulateTimeUntil(GameGlobalDateTime + Ticklength, ct);
+                    SimulateTimeUntil(NextTarget(), ct);
+                    if (ReachedRunUntil) break;
                 }
             }
             else
@@ -373,7 +485,8 @@ namespace Pulsar4X.Engine
                 // The call to WaitForNextTickAsync will return `true` if the timer fired, or 'false' if the timer was disposed.
                 while (await _tickSource.WaitForNextTickAsync(ct).ConfigureAwait(false))
                 {
-                    SimulateTimeUntil(GameGlobalDateTime + Ticklength, ct);
+                    SimulateTimeUntil(NextTarget(), ct);
+                    if (ReachedRunUntil) break;
                 }
             }
         }
@@ -391,8 +504,13 @@ namespace Pulsar4X.Engine
             while (GameGlobalDateTime < targetDateTime && !ct.IsCancellationRequested)
             {
                 _subpulseStopwatch.Start();
-                if (!AdvanceOneStep(targetDateTime))
-                    break;
+                var stepStart = GameGlobalDateTime;
+                lock (_stepGate)
+                {
+                    if (!AdvanceOneStep(targetDateTime))
+                        break;
+                    _game?.Autosaver.OnStepCompleted(stepStart);   // between steps: the rotating autosave (cheap unless one is due)
+                }
 
                 LastSubtickTime = _subpulseStopwatch.Elapsed;
                 _subpulseStopwatch.Reset();

@@ -92,11 +92,13 @@ namespace Pulsar4X.Client
             return _uiState.WindowManager.AddUniqueWindow(new SMWindow());
         }
 
-        void HardRefresh()
+        // A hosted or joined game has no local engine Game. Clear the lists and leave the
+        // window usable rather than throwing (GetInstance and system changes both run this).
+        internal void HardRefresh()
         {
             _game = GameLifecycle.Instance?.Game;
             _catalog = null;
-            _currentSystem = GameLifecycle.Instance?.SelectedSystem;
+            _currentSystem = _game != null ? GameLifecycle.Instance?.SelectedSystem : null;
             _systemEntities = _currentSystem?.GetAllEntites().ToArray() ?? Array.Empty<Entity>();
             _systemEntityNames = new string[_systemEntities.Length];
             _systemEntityFactions = new string[_systemEntities.Length];
@@ -110,10 +112,15 @@ namespace Pulsar4X.Client
                 _unlockFactionId = _game != null && _game.Factions.ContainsKey(_uiState.FactionId) ? _uiState.FactionId : -1;
         }
 
+        internal bool HasLocalGame => _game != null;
+        internal int CachedEntityCount => _systemEntities.Length;
+
+        internal const string RemoteSessionNote = "SM debug view needs a local game; use the host's SM view";
+
         internal override void Display()
         {
             _previewPlacement = null;
-            if (!_uiState.SMenabled || _game == null)
+            if (!_uiState.SMenabled)
             {
                 ClearOrbitPreview();
                 _picking = null;
@@ -125,6 +132,12 @@ namespace Pulsar4X.Client
             {
                 if (w.Visible)
                 {
+                    if (_game == null)
+                    {
+                        ImGui.TextWrapped(RemoteSessionNote);
+                        return;
+                    }
+
                     ImGui.Text(_currentSystem != null ? _currentSystem.NameDB.DefaultName : "No system selected");
                     ImGui.SameLine();
                     ImGui.TextColored(Styles.DescriptiveColor, _game.TimePulse.GameGlobalDateTime.ToString("yyyy-MM-dd HH:mm"));

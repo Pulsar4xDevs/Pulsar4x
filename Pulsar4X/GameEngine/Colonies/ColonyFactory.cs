@@ -384,7 +384,34 @@ namespace Pulsar4X.Colonies
             }
         }
 
-        static void SeedMutual(Entity a, Entity b, FactionStance stance)
+        /// <summary>
+        /// A human faction founded after <see cref="PlaceOwnedColonies"/> (a scenario's additional player) gets the
+        /// same stances the first player got: each owner faction's blueprint stance, stored and seeded both ways.
+        /// </summary>
+        public static void SeedOwnedStances(Game game, ModDataStore data, Entity humanFaction)
+        {
+            var humanInfo = (humanFaction.TryGetDataBlob<FactionInfoDB>(out var humanInfoDb) ? humanInfoDb : throw new KeyNotFoundException(nameof(FactionInfoDB)));
+            foreach (var colony in data.Colonies.Values)
+            {
+                if (string.IsNullOrEmpty(colony.OwnerFaction) || string.IsNullOrEmpty(colony.Body))
+                    continue;
+                if (!Enum.TryParse<FactionStance>(colony.Stance, ignoreCase: true, out var stance))
+                    continue;
+                foreach (var faction in game.Factions.Values.OrderBy(f => f.Id))
+                {
+                    if (faction.Id == humanFaction.Id
+                        || !faction.TryGetDataBlob<NameDB>(out var name) || name.DefaultName != colony.OwnerFaction
+                        || !faction.TryGetDataBlob<FactionInfoDB>(out var info))
+                        continue;
+                    humanInfo.Stances[faction.Id] = stance;
+                    info.Stances[humanFaction.Id] = stance;
+                    FactionStanceRules.SeedFromStance(humanInfo, faction.Id, stance);
+                    FactionStanceRules.SeedFromStance(info, humanFaction.Id, stance);
+                }
+            }
+        }
+
+        internal static void SeedMutual(Entity a, Entity b, FactionStance stance)
         {
             if (!a.TryGetDataBlob<FactionInfoDB>(out var aInfo)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             if (!b.TryGetDataBlob<FactionInfoDB>(out var bInfo)) throw new KeyNotFoundException(nameof(FactionInfoDB));

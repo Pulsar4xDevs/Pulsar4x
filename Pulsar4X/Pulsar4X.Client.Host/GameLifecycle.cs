@@ -4,8 +4,10 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
+using System.Threading;
 using System.Threading.Tasks;
 using Pulsar4X.Api;
+using Pulsar4X.Api.Net;
 using Pulsar4X.Colonies;
 using Pulsar4X.Damage;
 using Pulsar4X.Damage.Abstractions;
@@ -19,6 +21,8 @@ using Pulsar4X.Modding;
 using Pulsar4X.Movement;
 using Pulsar4X.Names;
 using Pulsar4X.People;
+using Pulsar4X.Client;
+using Pulsar4X.Client.Interface.Menus;
 
 namespace Pulsar4X.Client.Host;
 
@@ -44,6 +48,10 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider, IColony
     private IGameClient? _client;
     private Entity? _playerFaction;
 
+    // Multiplayer: the remote client (when joined) and the designer replica projected by the server.
+    private Pulsar4X.Api.Clients.MultiplayerAdapter? _remote;
+    private (FactionInfoDB Info, FactionTechDB Techs)? _remoteDesignData;
+
     /// <summary>
     /// Held while a game is built or loaded. <c>new Game</c> and <c>Game.Load</c> clear the process-wide
     /// <c>EventManager</c> and <c>MessagePublisher</c> the live game subscribes to, so the scenario creator's start
@@ -67,6 +75,8 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider, IColony
         _userScenarios = userScenarios ?? new UserScenarioStore();
         Instance = this;
         ModsState.RefreshModsList(PulsarMainWindow.ModsPath);
+        // Unsaved local games autosave next to the player's Saves folder; the engine does not know that path.
+        GameAutosaver.UserSavesFolder = FileDialogLocations.DefaultSavesFolder();
         // This machine's damage benchmark, if it was run here before: Auto damage settings use it when it matches this machine.
         if (DamageTuningPath() is { } tuning)
             DamageService.MachineProfile = DamageTuningProfile.Load(tuning);
@@ -116,7 +126,8 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider, IColony
                 s.Description,
                 s.DefaultEnabled,
                 s.RequiredMods ?? new List<string>(),
-                Path.Combine(s.ScenarioDirectory, "scenarioInfo.json")))
+                Path.Combine(s.ScenarioDirectory, "scenarioInfo.json"),
+                IsMultiplayer: s.DefaultStart?.AdditionalPlayers is { Count: > 0 }))
             .ToList();
         if (userScenarios != null)
             scenarios.AddRange(userScenarios.List(discovered.Keys));
@@ -232,6 +243,36 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider, IColony
         if (!string.IsNullOrWhiteSpace(request.ProfileFolder))
             FactionProfileLibrary.AttachAndApply(game, playerFaction, GetProfilesRootPath(), request.ProfileFolder, request.ProfileLibraryEnabled);
         return new HostPreparedGame(game, playerFaction, startingSystem.ManagerID, startingBody);
+    }
+
+    public HostedGameResult CreateGameForHosting(NewGameRequest request, string savePath)
+    {
+        // The host joins the hosted game over the network like everyone else, so leave whatever this client had open first.
+        _state.ClearGameState();
+        _remote?.Remote.Dispose();
+        _server?.Dispose();
+        _server = null; _game = null; _client = null; _playerFaction = null;
+        _remote = null; _remoteDesignData = null;
+
+        LoadMods(request.ModManifestPaths, request.ScenarioId, request.ScenarioManifestPath);
+        (Game game, Entity faction, StarSystem system, Entity body)? result;
+        lock (EngineBuildLock)
+            result = CreateGameCore(_modDataStore, request);
+        if (result == null)
+            return new HostedGameResult(false, "Could not create the game: the chosen system and starting location were not found.", null);
+
+        // Written and dropped: the server child loads it, and this client never runs it (or shows any of it).
+        var (game, faction, _, _) = result.Value;
+        if (!string.IsNullOrWhiteSpace(request.ProfileFolder))
+            FactionProfileLibrary.AttachAndApply(game, faction, GetProfilesRootPath(), request.ProfileFolder, request.ProfileLibraryEnabled);
+        game.LastSaveGitHash = AssemblyInfo.GetGitHash();
+        var dir = Path.GetDirectoryName(Path.GetFullPath(savePath));
+        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+        Game.SaveToFile(game, savePath);
+
+        var humans = new List<int> { faction.Id };
+        humans.AddRange(game.AdditionalHumanFactionIds.Where(id => id != faction.Id).OrderBy(id => id));
+        return new HostedGameResult(true, null, new Pulsar4X.Client.Hosting.SaveHumanFactions(faction.Id, humans));
     }
 
     /// <summary>A game a Prepare call built and nobody sees yet. <see cref="StartingBody"/> is null for a loaded save.</summary>
@@ -518,10 +559,126 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider, IColony
         });
     }
 
+    public IReadOnlyList<AutosaveListEntry> ListAutosaves(string folder)
+    {
+        if (string.IsNullOrWhiteSpace(folder)) return Array.Empty<AutosaveListEntry>();
+        try
+        {
+            return GameAutosaver.List(folder)
+                .Select(f => new AutosaveListEntry(f.Path, f.BaseName, f.Slot, f.WrittenUtc))
+                .ToList();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return Array.Empty<AutosaveListEntry>();
+        }
+    }
+
+    public AutosaveSettings? GetAutosaveSettings()
+        => _game == null || IsRemote ? null : _game.Autosave;
+
+    public string? ApplyAutosaveSettings(AutosaveSettings settings)
+    {
+        if (_game == null || IsRemote)
+            return "Autosave settings can be changed on a local game only.";
+        if (settings.Validate() is { } error)
+            return error;
+        _game.Autosave = settings;
+        return null;
+    }
+
+    public AutosaveNoticeState? PeekAutosaveLastResult()
+    {
+        if (_game == null || IsRemote) return null;
+        var r = _game.Autosaver.LastResult;
+        return r == null ? null : new AutosaveNoticeState(r.Success, r.Path, r.Slot, r.GameDate, r.Error);
+    }
+
+    public bool IsRemote => _remote != null;
+
+    public Task<LobbyInfo?> GetLobbyAsync(string host, int port)
+    {
+        using var probe = new Pulsar4X.Api.Clients.RemoteGameServer(host, port);
+        return probe.GetLobbyAsync(new CancellationTokenSource(TimeSpan.FromSeconds(10)).Token);
+    }
+
+    public async Task<NewEmpireResult?> StartNewEmpireAsync(string host, int port, NewEmpireRequest request)
+    {
+        // The host may be placing the empire: allow its longest time to answer, and a little more.
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(NewEmpirePolicy.MaxHostTimeoutSeconds + 60));
+        return await new Pulsar4X.Api.Clients.RemoteGameServer(host, port).StartNewEmpireAsync(request, cts.Token).ConfigureAwait(false);
+    }
+
+    public JoinResult JoinServer(JoinServerRequest request)
+    {
+        Pulsar4X.Api.Clients.MultiplayerAdapter? remote = null;
+        JoinResult Fail(string why)
+        {
+            remote?.Remote.Dispose();
+            return new JoinResult(false, why, null);
+        }
+
+        try
+        {
+            // The same hash the server computes over its own mods folder; a mismatch is refused there.
+            string hash = ModManifestHasher.ComputeForModsDirectory(PulsarMainWindow.ModsPath);
+            remote = new Pulsar4X.Api.Clients.MultiplayerAdapter(request.Host, request.Port);
+            var connectTask = remote.ConnectAsync(new ConnectRequest
+            {
+                PlayerName = request.PlayerName,
+                FactionId = request.FactionId,
+                Credential = request.Token,
+                ModManifestHash = hash,
+            });
+            if (!connectTask.Wait(TimeSpan.FromSeconds(10))) return Fail("The server did not answer.");
+            var result = connectTask.Result;
+            if (result is not { Success: true }) return Fail(result?.FailureReason ?? "The server refused the connection.");
+
+            // The server pushes the initial state right after connect; wait briefly for it so the UI opens on a system.
+            var deadline = DateTime.UtcNow.AddSeconds(10);
+            while (remote.Galaxy.KnownSystems.Count == 0 && DateTime.UtcNow < deadline)
+            {
+                remote.Update();
+                Thread.Sleep(50);
+            }
+            if (remote.Galaxy.KnownSystems.Count == 0) return Fail("The server sent no game state.");
+            string systemId = remote.Galaxy.KnownSystems.First().SystemId;
+
+            // Leave any local game behind, then bind the UI to the remote client.
+            _state.ClearGameState();
+            _server?.Dispose();
+            _server = null; _game = null; _client = null; _playerFaction = null;
+            _remote = remote;
+            _remoteDesignData = null;
+            remote.EventReceived += e =>
+            {
+                if (e.Type is GameEventType.ComponentDesignsChanged or GameEventType.ResearchChanged)
+                    _remoteDesignData = null;
+            };
+            _state.OnGameClientBound(remote, result.Game);
+            return new JoinResult(true, null, new GameActivation(systemId));
+        }
+        catch (Exception ex)
+        {
+            return Fail(ex.InnerException?.Message ?? ex.Message);
+        }
+    }
+
     public bool TryGetDesignData(out FactionInfoDB info, out FactionTechDB techs)
     {
         info = null!;
         techs = null!;
+        if (_remote != null)
+        {
+            // Rule 1: a remote client never sees live DataBlobs; it gets the server's projection, cached
+            // until the server says the faction's research or designs changed.
+            if (_remoteDesignData == null && _state.GameClient is { } rc
+                && _remote.Remote.GetDesignDataSnapshot(rc.Session) is { } snapshot)
+                _remoteDesignData = DesignDataProjection.Materialize(snapshot);
+            if (_remoteDesignData is not { } replica) return false;
+            (info, techs) = replica;
+            return true;
+        }
         if (_server == null || _state.GameClient is not { } client) return false;
         if (_server.GetFactionDesignData(client.Session) is not { } data) return false;
 
@@ -534,8 +691,13 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider, IColony
         _server?.Dispose();
         _game = game;
         _server = new EngineGameServer(game);
+        // Autosave belongs to the experimental multiplayer features: a local game takes none while they are hidden. Read live.
+        var heldByServer = game.Autosaver.SuspendWhen;
+        game.Autosaver.SuspendWhen = () => !_state.GameSettings.ShowMultiplayer || heldByServer?.Invoke() == true;
         _client = ClientFactory.CreateLocalClient(_server);
         _playerFaction = null;
+        _remote = null;
+        _remoteDesignData = null;
     }
 
     /// <summary>Connects the game's client session to the faction and hands it to the UI.
@@ -610,6 +772,9 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider, IColony
             request.MaxSystems, request.MasterSeed, request.StartingFunds, request.EleStart,
             request.FactionName, request.FactionAbbreviation, request.SMPassword, request.PlayerPassword,
             request.ThemeId, AssemblyInfo.GetGitHash(), ToGalaxySettings(request.Galaxy)));
-        return created == null ? null : (created.Game, created.Faction, created.System, created.Body);
+        if (created == null) return null;
+        if (request.Autosave != null)
+            created.Game.Autosave = request.Autosave;
+        return (created.Game, created.Faction, created.System, created.Body);
     }
 }

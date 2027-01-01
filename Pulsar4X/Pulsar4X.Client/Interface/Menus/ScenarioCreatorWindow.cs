@@ -949,7 +949,7 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
         try
         {
             _shippedScenarios = (_uiState.Lifecycle?.GetAvailableScenarios() ?? Array.Empty<ScenarioOption>())
-                .Where(s => !s.IsUser).ToList();
+                .Where(s => !s.IsUser && (_uiState.GameSettings.ShowMultiplayer || !s.IsMultiplayer)).ToList();
             _userScenarios = _uiState.Scenarios?.List() ?? Array.Empty<ScenarioOption>();
         }
         catch (Exception ex)

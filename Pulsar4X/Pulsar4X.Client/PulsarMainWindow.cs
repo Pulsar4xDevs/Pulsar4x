@@ -329,6 +329,7 @@ namespace Pulsar4X.Client
             TrafficFollowBar.Display(_state);
             _state.DisplayMapContextMenu();
             FeedbackWindow.GetInstance().DrawOverlay();
+            Pulsar4X.Client.Interface.AutosaveFailedNotice.DrawOverlay(_state.Lifecycle);
             DisplaySimulationFault();
 
             // Render the maneuver node panel overlay (if active)

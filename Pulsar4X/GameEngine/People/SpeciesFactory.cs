@@ -18,24 +18,26 @@ namespace Pulsar4X.People
 
             system.AddEntity(species, new List<BaseDataBlob>() {
                 new NameDB(speciesBlueprint.Name),
-                new SpeciesDB()
-                {
-                    BaseGravity = speciesBlueprint.Gravity.Ideal ?? 0,
-                    MinimumGravityConstraint = speciesBlueprint.Gravity.Minimum ?? 0,
-                    MaximumGravityConstraint = speciesBlueprint.Gravity.Maximum ?? 0,
-                    BasePressure = speciesBlueprint.Pressure.Ideal ?? 0,
-                    MinimumPressureConstraint = speciesBlueprint.Pressure.Minimum ?? 0,
-                    MaximumPressureConstraint = speciesBlueprint.Pressure.Maximum ?? 0,
-                    BaseTemperature = speciesBlueprint.Temperature.Ideal ?? 0,
-                    MinimumTemperatureConstraint = speciesBlueprint.Temperature.Minimum ?? 0,
-                    MaximumTemperatureConstraint = speciesBlueprint.Temperature.Maximum ?? 0,
-                    BreathableGasSymbol = speciesBlueprint.BreathableGasSymbol ?? "O2",
-                    PortraitPack = string.IsNullOrWhiteSpace(speciesBlueprint.PortraitPack) ? "human" : speciesBlueprint.PortraitPack,
-                }
+                CreateDB(speciesBlueprint),
             });
 
             return species;
         }
+
+        public static SpeciesDB CreateDB(SpeciesBlueprint speciesBlueprint) => new SpeciesDB()
+        {
+            BaseGravity = speciesBlueprint.Gravity.Ideal ?? 0,
+            MinimumGravityConstraint = speciesBlueprint.Gravity.Minimum ?? 0,
+            MaximumGravityConstraint = speciesBlueprint.Gravity.Maximum ?? 0,
+            BasePressure = speciesBlueprint.Pressure.Ideal ?? 0,
+            MinimumPressureConstraint = speciesBlueprint.Pressure.Minimum ?? 0,
+            MaximumPressureConstraint = speciesBlueprint.Pressure.Maximum ?? 0,
+            BaseTemperature = speciesBlueprint.Temperature.Ideal ?? 0,
+            MinimumTemperatureConstraint = speciesBlueprint.Temperature.Minimum ?? 0,
+            MaximumTemperatureConstraint = speciesBlueprint.Temperature.Maximum ?? 0,
+            BreathableGasSymbol = speciesBlueprint.BreathableGasSymbol ?? "O2",
+            PortraitPack = string.IsNullOrWhiteSpace(speciesBlueprint.PortraitPack) ? "human" : speciesBlueprint.PortraitPack,
+        };
 
         public static Entity CreateSpeciesHuman(Entity faction, EntityManager systemEntityManager)
         {

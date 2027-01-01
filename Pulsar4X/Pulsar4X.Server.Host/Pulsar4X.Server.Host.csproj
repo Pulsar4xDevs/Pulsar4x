@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Headless dedicated server: engine + TCP host, no client or UI references. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <RootNamespace>Pulsar4X.Server.Host</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\GameEngine\GameEngine.csproj" />
+    <!-- The browser bridge. It makes this program need the ASP.NET Core runtime, which comes with the .NET SDK. -->
+    <ProjectReference Include="..\Pulsar4X.Server.Web\Pulsar4X.Server.Web.csproj" />
+  </ItemGroup>
+
+  <!-- The mods (GameData) go to <output>/Data, the default mods path. -->
+  <Target Name="CopyJsonData" AfterTargets="Build">
+    <RemoveDir Directories="$(OutputPath)\Data" Condition="Exists('$(OutputPath)\Data')" />
+    <ItemGroup>
+      <JsonDataFiles Include="..\GameData\**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(JsonDataFiles)" DestinationFolder="$(OutputPath)\Data\%(RecursiveDir)" />
+  </Target>
+</Project>

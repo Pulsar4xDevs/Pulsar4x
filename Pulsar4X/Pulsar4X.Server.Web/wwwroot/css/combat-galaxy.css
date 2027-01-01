@@ -1,0 +1,38 @@
+/* Defence, ground forces, diplomacy, galaxy map, navigator and log settings: floating windows over the map. */
+
+#b4-tools { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-left: 8px; }
+
+.b4-window {
+  position: fixed; top: 64px; right: 16px; z-index: 20;
+  width: min(680px, calc(100vw - 32px)); max-height: calc(100vh - 96px);
+  display: flex; flex-direction: column;
+  background: #141a22; color: #d8dee6; border: 1px solid #2c3a4a; border-radius: 6px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
+}
+.b4-window[hidden] { display: none; }
+#b4-ground, #b4-navigator { left: 16px; right: auto; }
+.b4-window > header { display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; border-bottom: 1px solid #2c3a4a; }
+.b4-window > header h2 { margin: 0; font-size: 1rem; }
+.b4-body { overflow: auto; padding: 8px 10px; }
+.b4-body h3 { font-size: 0.95rem; margin: 10px 0 4px; }
+
+.b4-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0; }
+.b4-list { list-style: none; margin: 0; padding: 0; }
+.b4-list > li { border-bottom: 1px solid #222c38; padding: 6px 0; }
+.b4-tree, .b4-tree ul { list-style: none; margin: 0; padding-left: 14px; }
+.b4-fc { border-left: 2px solid #2c3a4a; padding-left: 8px; margin: 6px 0; }
+.b4-weapons { list-style: none; margin: 4px 0; padding: 0; }
+.b4-weapons li { display: flex; gap: 6px; align-items: center; }
+.b4-form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
+.b4-count { display: inline-flex; gap: 4px; align-items: center; }
+.b4-count input { width: 4em; }
+.b4-card { border: 1px solid #2c3a4a; border-radius: 4px; padding: 6px 10px; margin: 6px 0; }
+.b4-stances { width: 100%; border-collapse: collapse; }
+.b4-stances td, .b4-stances th { text-align: left; padding: 3px 4px; vertical-align: top; }
+.b4-stance-hostile { color: #ff7a5f; }
+.b4-stance-allied, .b4-stance-friendly { color: #8fe08f; }
+.b4-incoming .kind { color: #ff7a5f; }
+.b4-halts { columns: 2; list-style: none; padding: 0; }
+.b4-galaxy { width: 100%; height: auto; background: #0a0e14; cursor: grab; touch-action: none; }
+.b4-flatmap { width: 100%; max-width: 360px; height: auto; display: block; margin: 6px 0; }
+button.link { background: none; border: none; color: #7ab8ff; padding: 0 4px; cursor: pointer; text-decoration: underline; }

@@ -40,6 +40,13 @@ namespace Pulsar4X.Engine.Sensors
         [JsonProperty]
         Dictionary<int, DateTime> _lostLastSeen = new ();
 
+        /// <summary>
+        /// Games with several human factions: ships this faction has already logged a <see cref="EventType.ContactGained"/> for. A ship that drops below a
+        /// colony's horizon (or out of range) for a few hours and comes back is not a new contact, so it is not logged again.
+        /// </summary>
+        [JsonProperty]
+        HashSet<int> _loggedShipContacts = new ();
+
         [JsonConstructor]
         public SystemSensorContacts() { }
 
@@ -226,7 +233,8 @@ namespace Pulsar4X.Engine.Sensors
 
         /// <summary>
         /// Logs a new contact to the faction (<see cref="EventType.ContactGained"/>): one entry when the contact is
-        /// made, and again when it is regained after <see cref="ReacquireLogGap"/> or more without a detection. Its own
+        /// made, and again when it is regained after <see cref="ReacquireLogGap"/> or more without a detection (with
+        /// several humans a ship only the first time: orbiting ships pass below a ground colony's horizon every orbit). Its own
         /// entities and the bodies every faction sees by default (<see cref="VisibleByDefaultDB"/>) are not logged. The entry
         /// says whether the contact was known already or is a friend's, which decides if it pauses the clock
         /// (<see cref="FactionEventLog.ContactPauses"/>). A faction that shares its ship positions with us
@@ -247,6 +255,8 @@ namespace Pulsar4X.Engine.Sensors
                 lastSeen = ghost.LastDetection;
             }
             if (lostHere && at - lastSeen < ReacquireLogGap)
+                return;
+            if (manager.Game.HumanFactionIds.Count() > 1 && entity.HasDataBlob<ShipInfoDB>() && !_loggedShipContacts.Add(entity.Id))
                 return;
             var traits = ContactTraits.None;
             // The faction's own memory forgets a lost missile (MissileContacts), so the contacts lost here count too.

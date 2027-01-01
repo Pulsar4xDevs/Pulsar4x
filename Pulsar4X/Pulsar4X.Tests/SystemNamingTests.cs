@@ -89,6 +89,7 @@ public class SystemNamingTests
     {
         var s = Build();
         SurveyAndBuild(s);
+        s.Game.LocalHumanFactionId = -1;
         FactionAi.Attach(s.Game, s.Game.Factions[s.Faction], FactionAiProfileKind.NimbleExpansion);
 
         JumpPointReveal.Transited(s.Game, s.Faction, s.Gate.OwningEntity!, s.Game.TimePulse.GameGlobalDateTime);

@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using ImGuiNET;
 using Pulsar4X.Api;
 using Pulsar4X.Client.Interface.Widgets;
+using Pulsar4X.Client.Interface.Menus;
 
 namespace Pulsar4X.Client;
 
@@ -29,6 +30,7 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
     Dictionary<string, bool> _modEnabled = new ();
     string _selectedScenarioId = "";
     bool _scenariosLoaded;
+    bool _listedMultiplayer;   // whether the list was made with the multiplayer scenarios in it
     bool _scenarioListFailed;
     // Selected once after the next scenario list reload (see RefreshScenarios).
     string? _pendingSelectId;
@@ -47,7 +49,10 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
 
     // The last failure from loading mods or creating the game, shown on the page so the wizard
     // never fails silently or takes the whole client down.
-    string _errorMessage = "";
+    readonly Pulsar4X.Client.Hosting.NewGameErrorState _errors = new();
+    /// <summary>The scenario/mod catalog error. Hosting failures are kept apart (<see cref="_errors"/>.Host) so a
+    /// catalog reload on a rebuilt screen cannot wipe them.</summary>
+    string _errorMessage { get => _errors.Catalog; set => _errors.Catalog = value; }
 
     byte[] _corporationNameBuffer = Utils.BytesFromString("", NAME_BUFFER_SIZE);
     byte[] _corporationAbbreviationBuffer = Utils.BytesFromString("", SHORTNAME_BUFFER_SIZE);
@@ -107,6 +112,10 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
                 _windowPos = ImGui.GetWindowPos();
                 _windowSize = ImGui.GetContentRegionAvail();
                 _footerHeight = ImGui.GetFrameHeightWithSpacing();
+                // A hosting failure is shown beside the Create and Host button (the catalog error is at the top of the
+                // scrolled page, out of sight from the footer), so give the footer room for it.
+                if (_errors.Host.Length > 0)
+                    _footerHeight += ImGui.GetTextLineHeightWithSpacing() * 4f;
 
                 // Calculate content area height (window height minus footer)
                 _contentHeight = _windowSize.Y - _footerHeight;// - ImGui.GetFrameHeightWithSpacing();
@@ -119,7 +128,7 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
 
     private void DisplayError()
     {
-        if (string.IsNullOrEmpty(_errorMessage))
+        if (string.IsNullOrEmpty(_errors.Catalog))
             return;
 
         ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 0.35f, 0.35f, 1f));
@@ -142,12 +151,14 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
         if (_availableMods.Count == 0)
             RefreshAvailableMods();
 
-        if (_scenariosLoaded || _uiState.Lifecycle == null)
+        bool multiplayer = _uiState.GameSettings.ShowMultiplayer;
+        if (_scenariosLoaded && _listedMultiplayer == multiplayer || _uiState.Lifecycle == null)
             return;
+        _listedMultiplayer = multiplayer;
 
         try
         {
-            _availableScenarios = _uiState.Lifecycle.GetAvailableScenarios();
+            _availableScenarios = _uiState.Lifecycle.GetAvailableScenarios().Where(s => multiplayer || !s.IsMultiplayer).ToList();
             _scenarioListFailed = false;
         }
         catch (Exception ex)
@@ -166,7 +177,7 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
             if (saved != null)
                 SelectScenario(saved);
         }
-        if (_scenarioListFailed || !string.IsNullOrEmpty(_selectedScenarioId))
+        if (_scenarioListFailed || SelectedScenario() != null)
             return;
 
         ScenarioOption? firstSelectable = null;
@@ -440,8 +451,33 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
 
         DisplayGalaxyOptions();
 
+        string? autosaveError = null;
+        if (_uiState.GameSettings.ShowMultiplayer)
+        {
+            ImGui.NewLine();
+            DisplayHelpers.Header("AUTOSAVE");
+            autosaveError = AutosaveSettingsPanel.Draw(ref _autosaveEnabled, ref _autosaveDays, ref _autosaveCount);
+            ImGui.NewLine();
+            DisplayHelpers.Header("MULTIPLAYER");
+            ImGui.Checkbox("Host as a multiplayer server", ref _host);
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("The game runs in a separate server process on this computer; you join it like the other players.");
+            if (_host)
+                _hostProblems = HostSettingsPanel.Draw(_hostDraft, null);
+        }
+        else
+            _host = false;
+
         ImGui.EndChild();
         ImGui.BeginChild("Footer", new Vector2(0, _footerHeight), ImGuiChildFlags.None, ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse);
+        if (_errors.Host.Length > 0)
+        {
+            ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 0.35f, 0.35f, 1f));
+            ImGui.PushTextWrapPos(0f);
+            ImGui.TextUnformatted(_errors.Host);
+            ImGui.PopTextWrapPos();
+            ImGui.PopStyleColor();
+        }
 
         CancelButton();
         ImGui.SameLine();
@@ -458,16 +494,21 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
         bool canCreate = selected != null
             && !_scenarioListFailed
             && ScenarioCompatibility.NotInstalledMods(selected, _availableMods).Count == 0
-            && _catalog != null;
+            && _catalog != null
+            && (!_host || _hostProblems.Count == 0)
+            && autosaveError == null;
         if (!canCreate)
             ImGui.BeginDisabled();
-        bool create = ImGui.Button("Create", new Vector2(_buttonWidth, 0));
+        bool create = ImGui.Button(_host ? "Create and Host" : "Create", new Vector2(_buttonWidth, 0));
         if (!canCreate)
             ImGui.EndDisabled();
         if ((create || _uiState.debugnewgame) && canCreate)
         {
             _uiState.debugnewgame = false;
-            CreateNewGame();
+            if (_host)
+                CreateAndHost();
+            else
+                CreateNewGame();
         }
         ImGui.EndChild();
     }
@@ -526,6 +567,108 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
         return enabledMods;
     }
 
+    // Multiplayer hosting (docs/plans/in-client-hosting.md).
+    bool _host;
+    readonly Pulsar4X.Client.Hosting.HostSettingsDraft _hostDraft = new() { NewEmpiresOverride = true };
+    System.Collections.Generic.IReadOnlyList<string> _hostProblems = System.Array.Empty<string>();
+    bool _autosaveEnabled = true;
+    int _autosaveDays = AutosaveSettings.DefaultIntervalDays;
+    int _autosaveCount = AutosaveSettings.DefaultCount;
+
+    NewGameRequest BuildRequest()
+    {
+        var selectedScenario = SelectedScenario();
+        var request = NewGameRequests.FromDefaultStart(
+            _catalog!,
+            EnabledModPaths(),
+            Utils.StringFromBytes(_corporationNameBuffer),
+            Utils.StringFromBytes(_corporationAbbreviationBuffer),
+            _masterSeed,
+            selectedScenario?.ManifestPath);
+        return request with
+        {
+            Galaxy = _galaxy.Clone(),
+            MaxSystems = _galaxySize > 0 ? _galaxySize : request.MaxSystems,
+            ProfileFolder = _selectedProfileFolder,
+            ProfileLibraryEnabled = _selectedProfileFolder != null ? _profileLibraryEnabled : null,
+            Autosave = new AutosaveSettings { Enabled = _autosaveEnabled, IntervalDays = _autosaveDays, Count = _autosaveCount },
+        };
+    }
+
+    /// <summary>Creates the game as a save for a server child process, starts the server and opens the host console.
+    /// The game never runs (or shows) in this client; with auto-join on, the client joins it once it is up.</summary>
+    void CreateAndHost()
+    {
+        if (_uiState.Lifecycle == null || _catalog == null)
+            return;
+        _errors.Host = "";
+        _hostDraft.AutosaveOverride = true;
+        _hostDraft.AutosaveEnabled = _autosaveEnabled;
+        _hostDraft.AutosaveIntervalDays = _autosaveDays;
+        _hostDraft.AutosaveCount = _autosaveCount;
+        var settings = _hostDraft.TryBuild(null, out var problems);
+        if (settings == null)
+        {
+            _errors.Host = string.Join(" ", problems);
+            return;
+        }
+
+        Pulsar4X.Client.Hosting.HostNewGameResult result;
+        try
+        {
+            var request = BuildRequest();
+            string corp = string.IsNullOrWhiteSpace(request.FactionName) ? "Hosted" : request.FactionName;
+            string name = $"{corp} - hosted - {DateTime.Now:yyyy-MM-dd_HH-mm-ss}";
+            name = string.Join("_", name.Split(System.IO.Path.GetInvalidFileNameChars(), StringSplitOptions.RemoveEmptyEntries));
+            string savePath = System.IO.Path.Combine(PulsarMainWindow.GetAppDataPath() ?? "", PulsarMainWindow.SavesPath, name + FileDialogLocations.SaveExtension);
+
+            // Checks for an existing server, the port and Server.Host BEFORE writing the save, so a refusal leaves no
+            // file behind. Once past those, creating the game leaves any open game behind and unloads every window,
+            // this one included.
+            result = Pulsar4X.Client.Hosting.HostNewGameFlow.Run(_uiState.Lifecycle,
+                Pulsar4X.Client.Hosting.HostingUi.Session(_uiState), request, settings, savePath, PulsarMainWindow.ModsPath);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"New game: failed to create the hosted game: {ex}");
+            ReopenWithError($"Could not create the game: {ex.Message}");
+            return;
+        }
+
+        switch (result.Outcome)
+        {
+            case Pulsar4X.Client.Hosting.HostNewGameOutcome.ExistingServer:
+                // Nothing was created and no window was unloaded: say so here and offer reattach / stop / cancel.
+                _errors.Host = result.Error ?? "";
+                ExistingServerWindow.GetInstance().Show(result.Existing!, result.Error ?? "");
+                return;
+            case Pulsar4X.Client.Hosting.HostNewGameOutcome.Blocked:
+                _errors.Host = result.Error ?? "The server could not be started.";
+                return;
+            case Pulsar4X.Client.Hosting.HostNewGameOutcome.CreateFailed:
+            case Pulsar4X.Client.Hosting.HostNewGameOutcome.StartFailed:
+                ReopenWithError(result.Error ?? "The server could not be started.");
+                return;
+        }
+
+        IsActive = false;
+        _catalog = null;
+        _catalogScenarioId = null;
+        _catalogModPaths = null;
+        HostConsole.GetInstance().SetActive(true);
+        if (!settings.AutoJoin)
+            MainMenuItems.GetInstance().SetActive(true);
+    }
+
+    /// <summary>After the lifecycle reset the windows, show the error on a fresh new-game screen (or this one).</summary>
+    void ReopenWithError(string error)
+    {
+        var screen = GetInstance();
+        screen._errors.Host = error;
+        screen.SetActive(true);
+        if (screen != this) IsActive = false;
+    }
+
     void CreateNewGame()
     {
         if (_uiState.Lifecycle == null || _catalog == null)
@@ -533,21 +676,7 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
 
         try
         {
-            var selectedScenario = SelectedScenario();
-            var request = NewGameRequests.FromDefaultStart(
-                _catalog,
-                EnabledModPaths(),
-                Utils.StringFromBytes(_corporationNameBuffer),
-                Utils.StringFromBytes(_corporationAbbreviationBuffer),
-                _masterSeed,
-                selectedScenario?.ManifestPath);
-            request = request with
-            {
-                Galaxy = _galaxy.Clone(),
-                MaxSystems = _galaxySize > 0 ? _galaxySize : request.MaxSystems,
-                ProfileFolder = _selectedProfileFolder,
-                ProfileLibraryEnabled = _selectedProfileFolder != null ? _profileLibraryEnabled : null,
-            };
+            var request = BuildRequest();
 
             try
             {
@@ -585,6 +714,7 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
         if(ImGui.Button("Cancel", new Vector2(_buttonWidth, 0)))
         {
             IsActive = false;
+            _errors.Host = "";
             MainMenuItems.GetInstance().SetActive(true);
         }
     }

@@ -38,6 +38,15 @@ public sealed record ConnectRequest
     /// identical data definition (blueprints, components, etc.).
     /// </summary>
     public string? ModManifestHash { get; init; }
+
+    // A record prints every member; a stray log or exception message must never carry the credential.
+    private bool PrintMembers(System.Text.StringBuilder b)
+    {
+        b.Append("PlayerName = ").Append(PlayerName).Append(", FactionId = ").Append(FactionId)
+         .Append(", Credential = ").Append(Credential == null ? "(none)" : "***")
+         .Append(", ModManifestHash = ").Append(ModManifestHash);
+        return true;
+    }
 }
 
 /// <summary>The outcome of a <see cref="ConnectRequest"/>.</summary>
@@ -47,6 +56,10 @@ public sealed record ConnectResult
     public PlayerSession Session { get; init; }
     public string? FailureReason { get; init; }
     public GameInfo? Game { get; init; }
+
+    /// <summary>This session may start, step and change the speed of the shared clock (it is the host's). A hint for the client's
+    /// time controls: the server checks every request again.</summary>
+    public bool ControlsClock { get; init; }
 
     public static ConnectResult Ok(PlayerSession session, GameInfo game)
         => new() { Success = true, Session = session, Game = game };

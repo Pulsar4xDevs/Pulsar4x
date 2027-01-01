@@ -157,6 +157,11 @@ public static class FileDialog
     {
         if (!FileDialogLogic.TryListFolder(_pathString, _showAllFiles, out var entries, out listError, _options.FilterExtension))
             entries = new System.Collections.Generic.List<FileDialogLogic.Entry>();
+        if (_options.ExtraEntries != null && !string.IsNullOrWhiteSpace(_pathString))
+        {
+            var extras = _options.ExtraEntries(_pathString) ?? System.Array.Empty<FileDialogLogic.ExtraEntry>();
+            entries = FileDialogLogic.MergeExtras(entries, extras);
+        }
         return FileDialogLogic.SortEntries(entries, _sortColumn, _sortOrder);
     }
 

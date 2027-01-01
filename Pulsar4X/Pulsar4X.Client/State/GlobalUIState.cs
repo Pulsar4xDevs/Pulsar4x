@@ -110,6 +110,8 @@ namespace Pulsar4X.Client
             Navigator.GetInstance().SetActive();
             // Draws itself when a newly entered system waits to be named.
             SystemNamingWindow.GetInstance();
+            // Multiplayer: the Space Master consent prompt and log (draws nothing in a local game).
+            Interface.Menus.SmConsentWindow.GetInstance();
         }
 
         internal bool ShowMetrixWindow;

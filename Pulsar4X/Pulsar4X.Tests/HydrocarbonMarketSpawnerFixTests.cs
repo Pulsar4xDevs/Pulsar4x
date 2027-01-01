@@ -276,9 +276,7 @@ public class HydrocarbonMarketSpawnerFixTests
         Assert.That(StockRules.IsPlayerColony(npc), Is.False);
         Assert.That(_game.IsHumanFaction(_game.GameMasterFaction.Id), Is.False, "SpaceMaster is not a human player faction");
 
-        var secondHuman = new Pulsar4X.Engine.Auth.Player("Player 2", "", System.Guid.NewGuid(),
-            new System.Collections.Generic.Dictionary<int, uint> { [otherFactionId] = (uint)Pulsar4X.Engine.Auth.AccessRole.Owner });
-        _game.Players.Add(secondHuman);
+        _game.AdditionalHumanFactionIds.Add(otherFactionId);
         try
         {
             Assert.That(_game.IsHumanFaction(otherFactionId), Is.True);
@@ -287,7 +285,7 @@ public class HydrocarbonMarketSpawnerFixTests
         }
         finally
         {
-            _game.Players.Remove(secondHuman);
+            _game.AdditionalHumanFactionIds.Remove(otherFactionId);
         }
     }
 }

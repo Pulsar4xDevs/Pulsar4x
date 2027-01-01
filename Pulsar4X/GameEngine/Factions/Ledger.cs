@@ -28,6 +28,8 @@ public enum TransactionCategory
     Construction,
     /// <summary>Recruitment phase 2: the one-off fee for hiring another faction's candidate, paid to the candidate's home faction.</summary>
     Recruitment,
+    /// <summary>A Space Master adjustment made from the host console (admin.smEdit AdjustFunds).</summary>
+    SpaceMaster,
 }
 
 public class Transaction

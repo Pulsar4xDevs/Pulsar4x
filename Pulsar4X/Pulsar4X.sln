@@ -19,6 +19,10 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SolBodies", "SolBodies\SolB
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Pulsar4X.Playthrough", "Pulsar4X.Playthrough\Pulsar4X.Playthrough.csproj", "{92A997D3-C9E1-4281-B20D-8C3E4318976F}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Pulsar4X.Server.Host", "Pulsar4X.Server.Host\Pulsar4X.Server.Host.csproj", "{06C87C07-2D04-4D80-BB10-17A6A6BB11E0}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Pulsar4X.Server.Web", "Pulsar4X.Server.Web\Pulsar4X.Server.Web.csproj", "{4F0C6B1E-93A7-4D52-8E0B-7C1D25A9F3B6}"
+EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Pulsar4X.Damage.Abstractions", "Pulsar4X.Damage.Abstractions\Pulsar4X.Damage.Abstractions.csproj", "{B7D3E5A1-4C2F-4E8A-9D61-2F0C7A3B5E19}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Pulsar4X.Tests.DamagePlugin", "Pulsar4X.Tests.DamagePlugin\Pulsar4X.Tests.DamagePlugin.csproj", "{C1A0D1E2-5B3F-4A7C-8E21-6D4F9B0A1C01}"
@@ -63,6 +67,14 @@ Global
 		{92A997D3-C9E1-4281-B20D-8C3E4318976F}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{92A997D3-C9E1-4281-B20D-8C3E4318976F}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{92A997D3-C9E1-4281-B20D-8C3E4318976F}.Release|Any CPU.Build.0 = Release|Any CPU
+		{06C87C07-2D04-4D80-BB10-17A6A6BB11E0}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{06C87C07-2D04-4D80-BB10-17A6A6BB11E0}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{06C87C07-2D04-4D80-BB10-17A6A6BB11E0}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{06C87C07-2D04-4D80-BB10-17A6A6BB11E0}.Release|Any CPU.Build.0 = Release|Any CPU
+		{4F0C6B1E-93A7-4D52-8E0B-7C1D25A9F3B6}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{4F0C6B1E-93A7-4D52-8E0B-7C1D25A9F3B6}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{4F0C6B1E-93A7-4D52-8E0B-7C1D25A9F3B6}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{4F0C6B1E-93A7-4D52-8E0B-7C1D25A9F3B6}.Release|Any CPU.Build.0 = Release|Any CPU
 		{B7D3E5A1-4C2F-4E8A-9D61-2F0C7A3B5E19}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{B7D3E5A1-4C2F-4E8A-9D61-2F0C7A3B5E19}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{B7D3E5A1-4C2F-4E8A-9D61-2F0C7A3B5E19}.Release|Any CPU.ActiveCfg = Release|Any CPU

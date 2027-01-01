@@ -60,6 +60,10 @@ namespace Pulsar4X.Client
                 return;
             }
 
+            // A hosted server an earlier run left going: say so once, and offer reattach / stop / leave it.
+            if (_uiState.GameSettings.ShowMultiplayer && Hosting.HostingUi.TakeStartupExisting(_uiState) is { } existingServer)
+                ExistingServerWindow.GetInstance().Show(existingServer, ExistingServerWindow.StartupMessage(existingServer));
+
             // A dialog opened from here (a failed load reopens both) is drawn alone; the menu shows again once it closes.
             if (LoadGame.GetInstance().GetActive())
                 return;
@@ -99,13 +103,19 @@ namespace Pulsar4X.Client
 
             // The column of choices, left, centred top to bottom.
             float x = origin.X + MathF.Max(64, size.X * 0.09f);
-            float columnHeight = 560;
+            bool multiplayer = _uiState.GameSettings.ShowMultiplayer;
+            bool hasServer = multiplayer && Hosting.HostingUi.HasServer(_uiState);
+            float columnHeight = 560 + (multiplayer ? 2 * (RowHeight + 6) : 0) + (hasServer ? RowHeight + 6 : 0);
             float y = origin.Y + MathF.Max(48, (size.Y - columnHeight) * 0.5f);
 
             Wordmark(dl, new Vector2(x, y), 72f);
             y += 86;
             Kit.TextAt(new Vector2(x + 4, y), "Build a company, then an empire, across real orbits.", Kit.Muted, Kit.TitlePx);
             y += 48;
+
+            // Servers already running on this computer (one started by hand, perhaps an old build): a card each, right of the column.
+            if (multiplayer)
+                RunningServerCards(origin, size, new Vector2(x + ColumnWidth + 48, y));
 
             // Continue: the one most players want, as a large card naming the save.
             if (_latest is { } latest)
@@ -134,7 +144,38 @@ namespace Pulsar4X.Client
                 LoadGame.GetInstance().ToggleActive();
                 SetActive(false);
             }
-            y += RowHeight + 22;
+            y += RowHeight + 6;
+
+            // Multiplayer: host a save as a server, join someone else's, or get back to the server this client started.
+            if (multiplayer)
+            {
+                if (Row("menu-host-save", new Vector2(x, y), Kit.Glyph.Globe, "Host a save", "Start a multiplayer server on a save"))
+                {
+                    HostSaveWindow.GetInstance().Open();
+                    SetActive(false);
+                }
+                y += RowHeight + 6;
+                if (Row("menu-join", new Vector2(x, y), Kit.Glyph.Person, "Join server", "Join a multiplayer game on another machine"))
+                {
+                    JoinServer.GetInstance().ToggleActive();
+                    SetActive(false);
+                }
+                y += RowHeight + 6;
+            }
+            if (hasServer)
+            {
+                if (Row("menu-host-console", new Vector2(x, y), Kit.Glyph.Globe, "Host console", "The multiplayer server this client started"))
+                {
+                    // The server this client started, even from an earlier run (it outlives the client).
+                    if (Hosting.HostingUi.EnsureAttached(_uiState))
+                    {
+                        HostConsole.GetInstance().SetActive(true);
+                        SetActive(false);
+                    }
+                }
+                y += RowHeight + 6;
+            }
+            y += 16;
 
             if (_quickstartError.Length > 0)
             {
@@ -158,6 +199,221 @@ namespace Pulsar4X.Client
 
             string version = "Version " + AssemblyInfo.GetDisplayVersion();
             Kit.TextAt(origin + new Vector2(size.X - Kit.Measure(version, Kit.SmallPx).X - 24, size.Y - 30), version, Kit.Faint, Kit.SmallPx);
+        }
+
+        // ---- Running servers ------------------------------------------------------------------------------------------------
+
+        /// <summary>The card asking to confirm a Stop or Restart: its pid and which.</summary>
+        (int Pid, bool Restart)? _serverConfirm;
+
+        /// <summary>The server this client hosted, started again by a card's Restart: adopted on the UI thread.</summary>
+        volatile Hosting.HostedServerRecord? _adoptRestarted;
+
+        const float ServerCardWidth = 440f;
+
+        /// <summary>
+        /// A card for each Pulsar4X server running on this computer (found by <see cref="Hosting.RunningServerScan"/>, rescanned every
+        /// few seconds in the background): its name, address, uptime, pid and a warning when it is not this client's build, with
+        /// Monitor, Open in browser, Stop and Restart. Drawn from <paramref name="pos"/> down, in the room right of the menu column.
+        /// </summary>
+        private void RunningServerCards(Vector2 origin, Vector2 size, Vector2 pos)
+        {
+            var list = Hosting.HostingUi.RunningServers;
+            list.RefreshIfDue();
+            if (_adoptRestarted is { } adopt)
+            {
+                _adoptRestarted = null;
+                Hosting.HostingUi.Session(_uiState).Adopt(adopt);
+            }
+            var servers = list.Servers;
+            if (servers.Count == 0) return;
+
+            float width = MathF.Min(ServerCardWidth, origin.X + size.X - pos.X - 32);
+            if (width < 300) return;   // no room beside the column (a very narrow window)
+            var session = Hosting.HostingUi.Session(_uiState);
+            string clientVersion = AssemblyInfo.GetDisplayVersion();
+            float y = pos.Y;
+            float bottom = origin.Y + size.Y - 48;
+            Kit.TextAt(new Vector2(pos.X + 4, y), servers.Count == 1 ? "RUNNING ON THIS COMPUTER" : $"RUNNING ON THIS COMPUTER ({servers.Count})", Kit.Faint, Kit.SmallPx);
+            y += 22;
+            int shown = 0;
+            foreach (var server in servers)
+            {
+                float h = ServerCardHeight(server, session, list, clientVersion);
+                if (y + h > bottom && shown > 0)
+                {
+                    Kit.TextAt(new Vector2(pos.X + 4, y), $"and {servers.Count - shown} more", Kit.Faint, Kit.SmallPx);
+                    break;
+                }
+                ServerCard(server, new Vector2(pos.X, y), width, h, session, list, clientVersion);
+                y += h + 10;
+                shown++;
+            }
+        }
+
+        /// <summary>The card's build warning. None yet for a server found by its process in its first 30 s: a new build writes
+        /// its discovery file only once it has loaded the game.</summary>
+        private static string? ServerWarning(Hosting.RunningServer server, string clientVersion)
+            => server.Record.FromProcessScan && DateTime.UtcNow - (server.Record.ProcessStartUtc ?? server.Record.StartedUtc) < TimeSpan.FromSeconds(30)
+                ? null
+                : Hosting.RunningServerText.BuildWarning(server.Record.Version, clientVersion, server.RebuiltSinceStart);
+
+        /// <summary>The card's status line: this client's own Stop in progress, or the card's Stop / Restart.</summary>
+        private static (string Text, bool Failed)? ServerCardStatus(Hosting.RunningServer server, Hosting.HostingSession session, Hosting.RunningServerList list)
+        {
+            if (session.Record?.Pid == server.Record.Pid && session.StopStatus is { Phase: not Hosting.HostStopPhase.Idle } stop)
+                return (stop.Message ?? "", stop.Phase == Hosting.HostStopPhase.Failed);
+            if (list.ActionFor(server.Record.Pid) is { } action)
+                return (action.Message, action.Failed);
+            return null;
+        }
+
+        private float ServerCardHeight(Hosting.RunningServer server, Hosting.HostingSession session, Hosting.RunningServerList list, string clientVersion)
+            => 76 + (ServerWarning(server, clientVersion) != null ? 20 : 0) + (ServerCardStatus(server, session, list) != null ? 20 : 0)
+               + (_serverConfirm?.Pid == server.Record.Pid ? 20 : 0) + 40;
+
+        private void ServerCard(Hosting.RunningServer server, Vector2 pos, float width, float height, Hosting.HostingSession session,
+            Hosting.RunningServerList list, string clientVersion)
+        {
+            var r = server.Record;
+            var dl = ImGui.GetWindowDrawList();
+            var max = pos + new Vector2(width, height);
+            string? warning = ServerWarning(server, clientVersion);
+            bool own = session.Record?.Pid == r.Pid;
+            var status = ServerCardStatus(server, session, list);
+            bool busy = list.ActionFor(r.Pid) is { InProgress: true } || own && session.StopStatus.InProgress;
+
+            dl.AddRectFilled(pos, max, Kit.U32(Kit.Alpha(Kit.Surface, 0.88f)), 12f);
+            dl.AddRect(pos, max, Kit.U32(warning != null ? Kit.Alpha(Kit.Warning, 0.55f) : Kit.Line), 12f, ImDrawFlags.None, 1f);
+            var tile = pos + new Vector2(12, 12);
+            dl.AddRectFilled(tile, tile + new Vector2(32), Kit.U32(Kit.Alpha(Kit.Teal, 0.18f)), 9f);
+            Kit.DrawGlyph(dl, Kit.Glyph.Globe, tile + new Vector2(16), 15, Kit.U32(Kit.Teal));
+
+            // The name, and tags after it: web demo, this client's own server.
+            float textX = pos.X + 58, room = width - 58 - 14;
+            var tags = new List<string>();
+            if (r.WebDemo) tags.Add("WEB DEMO");
+            if (own) tags.Add("HOSTED HERE");
+            float tagsW = tags.Sum(t => Kit.Measure(t, 10.5f).X + 14 + 6);
+            string name = r.DisplayName;
+            float nameW = MathF.Min(Kit.Measure(name, Kit.BodyPx + 2).X, room - tagsW);
+            Kit.TextFit(new Vector2(textX, pos.Y + 9), name, nameW, Kit.Text, Kit.BodyPx + 2);
+            float tx = textX + nameW + 8;
+            foreach (var tag in tags)
+            {
+                var ts = Kit.Measure(tag, 10.5f);
+                var tmin = new Vector2(tx, pos.Y + 12);
+                dl.AddRectFilled(tmin, tmin + new Vector2(ts.X + 12, 17), Kit.U32(Kit.Alpha(Kit.Accent, 0.16f)), 8f);
+                Kit.TextAt(tmin + new Vector2(6, (17 - ts.Y) * 0.5f), tag, Kit.Accent, 10.5f);
+                tx += ts.X + 12 + 6;
+            }
+            Kit.TextFit(new Vector2(textX, pos.Y + 32), r.Address, room, Kit.Muted, Kit.SmallPx);
+            string uptime = Hosting.RunningServerText.Uptime(DateTime.UtcNow - (r.ProcessStartUtc ?? r.StartedUtc));
+            // "1.0.0+77287ba6d": the commit cut to nine characters, as git shows it.
+            string build = r.Version is { } v ? "build " + (v.IndexOf('+') is var plus and >= 0 && v.Length > plus + 10 ? v[..(plus + 10)] : v) : "build unknown";
+            Kit.TextFit(new Vector2(textX, pos.Y + 52), $"up {uptime}  ·  pid {r.Pid}  ·  {build}", room, Kit.Faint, Kit.SmallPx);
+            float y = pos.Y + 76;
+            if (warning != null)
+            {
+                Kit.DrawGlyph(dl, Kit.Glyph.Warning, new Vector2(pos.X + 20, y + 7), 12, Kit.U32(Kit.Warning));
+                Kit.TextFit(new Vector2(pos.X + 34, y), warning, width - 34 - 14, Kit.Warning, Kit.SmallPx);
+                y += 20;
+            }
+            if (status is { } st)
+            {
+                Kit.TextFit(new Vector2(pos.X + 14, y), st.Text, width - 28, st.Failed ? Kit.Danger : Kit.Muted, Kit.SmallPx);
+                y += 20;
+            }
+
+            ImGui.SetCursorScreenPos(new Vector2(pos.X + 12, y + 4));
+            string id = r.Pid.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (_serverConfirm is { } confirm && confirm.Pid == r.Pid)
+            {
+                string question = confirm.Restart
+                    ? "Stop it (it saves first if it has a save file) and start it again with the same arguments?"
+                    : "Stop it? It saves first if it has a save file; if it does not exit, it is killed.";
+                Kit.TextFit(new Vector2(pos.X + 14, y), question, width - 28, Kit.Warning, Kit.SmallPx);
+                ImGui.SetCursorScreenPos(new Vector2(pos.X + 12, y + 24));
+                if (Kit.Button((confirm.Restart ? "Restart" : "Stop") + "##rs-yes-" + id, Kit.Tone.Danger, height: 28, px: Kit.SmallPx + 1))
+                {
+                    _serverConfirm = null;
+                    if (confirm.Restart) Restart(server, session, list, own);
+                    else if (own) session.BeginStop();
+                    else list.Run(r.Pid, "Stop", progress => Hosting.RunningServerControl.StopAsync(r, progress));
+                }
+                ImGui.SameLine();
+                if (Kit.Button("Keep running##rs-no-" + id, Kit.Tone.Ghost, height: 28, px: Kit.SmallPx + 1))
+                    _serverConfirm = null;
+                return;
+            }
+
+            if (Kit.Button("Monitor##rs-mon-" + id, Kit.Tone.Secondary, Kit.Glyph.Scan, height: 28, px: Kit.SmallPx + 1))
+                Monitor(server, session);
+            if (ImGui.IsItemHovered())
+                Kit.Tip(own || Hosting.RunningServerControl.Handoff(r) != null ? "Open its Host Console" : "Watch its clock and players (it has no admin channel)");
+            if (r.WebUrl is { } url)
+            {
+                ImGui.SameLine();
+                if (Kit.Button("Open in browser##rs-web-" + id, Kit.Tone.Secondary, Kit.Glyph.Globe, height: 28, px: Kit.SmallPx + 1))
+                    Hosting.RunningServerControl.OpenInBrowser(url);
+            }
+            ImGui.SameLine();
+            if (Kit.Button("Stop##rs-stop-" + id, Kit.Tone.Ghost, Kit.Glyph.Cross, height: 28, enabled: !busy, px: Kit.SmallPx + 1))
+                _serverConfirm = (r.Pid, false);
+            ImGui.SameLine();
+            if (Kit.Button("Restart##rs-restart-" + id, Kit.Tone.Ghost, Kit.Glyph.Recycle, height: 28, enabled: !busy, px: Kit.SmallPx + 1))
+                _serverConfirm = (r.Pid, true);
+            Kit.Tip(warning != null ? "Start it again on the build it was started from (picks up a rebuild)" : "Stop it and start it again with the same arguments");
+        }
+
+        /// <summary>Monitor: the Host Console when this client hosts the server or can attach to its admin channel, else the light monitor.</summary>
+        private void Monitor(Hosting.RunningServer server, Hosting.HostingSession session)
+        {
+            var r = server.Record;
+            var mine = session.ExistingServer();
+            if (mine?.Pid == r.Pid)
+            {
+                if (Hosting.HostingUi.EnsureAttached(_uiState))
+                {
+                    HostConsole.GetInstance().SetActive(true);
+                    SetActive(false);
+                    return;
+                }
+            }
+            else if (mine == null && Hosting.RunningServerControl.Handoff(r) != null)
+            {
+                session.Attach(Hosting.RunningServerControl.ToHostedRecord(r));
+                HostConsole.GetInstance().SetActive(true);
+                SetActive(false);
+                return;
+            }
+            RunningServerWindow.GetInstance().Open(server);
+            SetActive(false);
+        }
+
+        /// <summary>Restart in the background. The server this client hosts keeps its record (and its log) under the new pid.</summary>
+        private void Restart(Hosting.RunningServer server, Hosting.HostingSession session, Hosting.RunningServerList list, bool own)
+        {
+            var r = server.Record;
+            var ownRecord = own ? session.Record : null;
+            string log = ownRecord?.LogPath ?? Path.Combine(session.HostingDirectory, "restarted-server.log");
+            list.Run(r.Pid, "Restart", async progress =>
+            {
+                var result = await Hosting.RunningServerControl.RestartAsync(r, log, progress).ConfigureAwait(false);
+                if (result.Started is { } process)
+                {
+                    if (ownRecord != null)
+                        _adoptRestarted = ownRecord with
+                        {
+                            Pid = process.Id,
+                            ProcessStartUtc = Hosting.ServerProcessManager.Probe(process.Id).StartUtc,
+                            StartedUtc = DateTime.UtcNow,
+                            LogPath = log,
+                        };
+                    process.Dispose();
+                }
+                return (result.Ok, result.Message);
+            });
         }
 
         /// <summary>A deep-space gradient and a field of stars that twinkle slowly. The same stars every frame.</summary>
@@ -286,7 +542,10 @@ namespace Pulsar4X.Client
             var galaxy = _uiState.GameClient?.Galaxy;
             var devTools = _uiState.DevTools.Where(d => d.Placement == DevToolPlacement.MainMenu).ToList();
             float cardW = ColumnWidth + 48;
-            float cardH = 24 + 74 + (RowHeight + 6) * 3 + RowHeight + 16 + devTools.Count * (SmallRowHeight + 4) + 16 + 16 + SmallRowHeight * 3 + 18
+            bool multiplayer = _uiState.GameSettings.ShowMultiplayer;
+            bool hasServer = multiplayer && Hosting.HostingUi.HasServer(_uiState);
+            int mpRows = hasServer ? 3 : multiplayer ? 2 : 0;
+            float cardH = 24 + 74 + (RowHeight + 6) * 3 + RowHeight + 16 + devTools.Count * (SmallRowHeight + 4) + 16 + 16 + SmallRowHeight * (3 + mpRows) + 18
                 + (_quickstartError.Length > 0 ? 22 : 0);
             var cardPos = origin + (size - new Vector2(cardW, cardH)) * 0.5f;
             var cardMax = cardPos + new Vector2(cardW, cardH);
@@ -351,6 +610,34 @@ namespace Pulsar4X.Client
             dl.AddLine(new Vector2(x, y), new Vector2(x + ColumnWidth, y), Kit.U32(Kit.Line), 1f);
             y += 16;
 
+            // Multiplayer: the same entries as the title screen.
+            if (multiplayer)
+            {
+                if (SmallRow("menu-host-save", new Vector2(x, y), Kit.Glyph.Globe, "Host a save", "Starts a multiplayer server on a save"))
+                {
+                    HostSaveWindow.GetInstance().Open();
+                    SetActive(false);
+                }
+                y += SmallRowHeight;
+                if (SmallRow("menu-join", new Vector2(x, y), Kit.Glyph.Person, "Join server", "Leaves this game"))
+                {
+                    JoinServer.GetInstance().ToggleActive();
+                    SetActive(false);
+                }
+                y += SmallRowHeight;
+            }
+            if (hasServer)
+            {
+                if (SmallRow("menu-host-console", new Vector2(x, y), Kit.Glyph.Globe, "Host console", "The multiplayer server this client started"))
+                {
+                    if (Hosting.HostingUi.EnsureAttached(_uiState))
+                    {
+                        HostConsole.GetInstance().SetActive(true);
+                        SetActive(false);
+                    }
+                }
+                y += SmallRowHeight;
+            }
             if (SmallRow("menu-new", new Vector2(x, y), Kit.Glyph.Plus, "New game", "Leaves this game"))
             {
                 _quickstartError = "";

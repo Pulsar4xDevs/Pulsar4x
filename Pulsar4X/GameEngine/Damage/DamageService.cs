@@ -153,7 +153,7 @@ public sealed class DamageService
     {
         if (_game.Settings.GasAndFireInNpcOnlyCombat)
             return false;
-        var players = PlayerFactionIds();
+        var players = _game.HumanFactionIds.ToHashSet();
         foreach (var side in new[] { target, attacker })
             if (side != null && side.IsValid && players.Contains(side.FactionOwnerID))
                 return false;
@@ -166,7 +166,7 @@ public sealed class DamageService
     /// </summary>
     public bool IsOutOfPlayerView(Entity target, Entity? attacker)
     {
-        var players = PlayerFactionIds();
+        var players = _game.HumanFactionIds.ToHashSet();
         foreach (var side in new[] { target, attacker })
         {
             if (side == null || !side.IsValid)
@@ -188,27 +188,13 @@ public sealed class DamageService
     {
         if (Replays.CaptureAll)
             return true;
-        var players = PlayerFactionIds();
+        var players = _game.HumanFactionIds.ToHashSet();
         if (players.Contains(target.FactionOwnerID))
             return true;
         foreach (int faction in players)
             if (target.Manager.HasSensorContact(faction, target.Id))
                 return true;
         return false;
-    }
-
-    /// <summary>Factions a player (not the space master) controls, plus the local human faction.</summary>
-    HashSet<int> PlayerFactionIds()
-    {
-        var ids = new HashSet<int>();
-        foreach (var player in _game.Players)
-            if (player != _game.SpaceMaster)
-                ids.UnionWith(player.AccessRoles.Keys);
-        if (_game.LocalHumanFactionId >= 0)
-            ids.Add(_game.LocalHumanFactionId);
-        if (_game.GameMasterFaction != null)
-            ids.Remove(_game.GameMasterFaction.Id);
-        return ids;
     }
 
     /// <summary>
@@ -417,7 +403,7 @@ public sealed class DamageService
         int budget = _game.Settings.DetailedDamageHitsPerStep;
         if (budget <= 0 || hits.Count <= budget)
             return;
-        var players = PlayerFactionIds();
+        var players = _game.HumanFactionIds.ToHashSet();
         int Rank(QueuedHit h)
         {
             if (players.Contains(h.Ship.FactionOwnerID) || (h.Attacker is { IsValid: true } a && players.Contains(a.FactionOwnerID)))

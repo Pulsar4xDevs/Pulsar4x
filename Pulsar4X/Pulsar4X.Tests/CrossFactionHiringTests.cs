@@ -238,8 +238,10 @@ public class CrossFactionHiringTests
         Assert.That(Recruitment.ForeignCandidates(hirer), Is.Empty);
         Assert.That(Recruitment.Hire(hirer, homeColony, candidate.Id, EngineHireRole.Administrator, out _, out _), Does.StartWith("We do not know"));
 
-        Info(home).Stances[hirer.Id] = FactionStance.Friendly; // the other side's stance toward us makes it known
-        Assert.That(Recruitment.ForeignCandidates(hirer).Select(c => c.candidate), Does.Contain(candidate), "known through the home faction's stance toward us");
+        Info(home).Stances[hirer.Id] = FactionStance.Friendly; // the other side's stance alone does not (FactionKnowledge, answer A1)
+        Assert.That(Recruitment.ForeignCandidates(hirer), Is.Empty);
+        Info(home).Grants[hirer.Id] = FactionGrants.Trade;
+        Assert.That(Recruitment.ForeignCandidates(hirer).Select(c => c.candidate), Does.Contain(candidate), "known through a grant from the home faction");
     }
 
     // Administrators and lab technicians.

@@ -505,7 +505,7 @@ namespace Pulsar4X.People
             var game = colony.Manager!.Game;
             if (!game.Factions.TryGetValue(colony.FactionOwnerID, out var faction))
                 return;
-            if (!faction.TryGetDataBlob<FactionInfoDB>(out var info) || !info.AutoHires)
+            if (!HiresForItself(game, faction))
                 return;
             if (!colony.TryGetDataBlob<CandidatePoolDB>(out var pool))
                 return;
@@ -555,7 +555,11 @@ namespace Pulsar4X.People
 
         static bool HiresForItself(Entity colony)
             => colony.Manager!.Game.Factions.TryGetValue(colony.FactionOwnerID, out var faction)
-                && faction.TryGetDataBlob<FactionInfoDB>(out var info) && info.AutoHires;
+                && HiresForItself(colony.Manager.Game, faction);
+
+        /// <summary>A computer-run faction (<see cref="FactionInfoDB.AutoHires"/>) that no human plays.</summary>
+        static bool HiresForItself(Game game, Entity faction)
+            => !game.IsHumanFaction(faction.Id) && faction.TryGetDataBlob<FactionInfoDB>(out var info) && info.AutoHires;
 
         /// <summary>An empty admin chair, an empty working industry seat, or a lab with nobody in its chair: what <see cref="AutoHire"/> fills.</summary>
         static bool HasEmptyPost(Entity colony)
@@ -579,7 +583,7 @@ namespace Pulsar4X.People
             foreach (var id in game.Factions.Keys.OrderBy(k => k).ToList())
             {
                 if (!game.Factions.TryGetValue(id, out var faction) || !faction.IsValid
-                    || !faction.TryGetDataBlob<FactionInfoDB>(out var info) || !info.AutoHires)
+                    || !HiresForItself(game, faction) || !faction.TryGetDataBlob<FactionInfoDB>(out var info))
                     continue;
                 foreach (var colony in info.Colonies.OrderBy(c => c.Id).ToList())
                 {

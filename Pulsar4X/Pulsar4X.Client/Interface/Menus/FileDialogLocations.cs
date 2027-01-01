@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Pulsar4X.Client.Interface.Widgets;
 
 namespace Pulsar4X.Client.Interface.Menus;
@@ -74,6 +75,27 @@ public static class FileDialogLocations
         Locations = GameSaves(),
         FilterExtension = SaveExtension,
         Title = "Load Game",
+    };
+
+    /// <summary>The load dialog, with autosaves listed under their base save (the <c>*.sav</c> filter would hide them).</summary>
+    public static FileDialogOptions GameLoadWithAutosaves(IGameLifecycle? lifecycle) => GameLoad() with
+    {
+        ExtraEntries = folder =>
+        {
+            var autos = lifecycle?.ListAutosaves(folder) ?? Array.Empty<AutosaveListEntry>();
+            string[] listed;
+            try
+            {
+                listed = Directory.Exists(folder)
+                    ? Directory.GetFiles(folder).Select(Path.GetFileName).ToArray()
+                    : Array.Empty<string>();
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                listed = Array.Empty<string>();
+            }
+            return AutosaveListing.ToDialogExtras(autos, listed);
+        },
     };
 
     /// <summary>

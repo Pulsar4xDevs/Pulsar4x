@@ -37,7 +37,8 @@ public static class FactionSpending
     /// <summary>True for a human player's faction (<see cref="Game.IsHumanFaction"/>) and for NPCs with their own economy
     /// (multi-faction phase 6): they pay crew and staff wages. Always false in a game with no human faction.</summary>
     public static bool PaysWages(Game? game, int factionId)
-        => game != null && (game.IsHumanFaction(factionId) || (game.HasHumanFaction && IsNpcEconomy(game, factionId)));
+        => game != null && game.HasHumanFaction
+            && (game.IsHumanFaction(factionId) || IsNpcEconomy(game, factionId));
 
     /// <summary>An NPC faction that runs its own economy (pays wages, collects tax).</summary>
     public static bool IsNpcEconomy(Game game, int factionId)

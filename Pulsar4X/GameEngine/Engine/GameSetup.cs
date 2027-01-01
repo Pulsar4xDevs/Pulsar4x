@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Newtonsoft.Json;
+using Pulsar4X.Api;
 using Pulsar4X.Colonies;
 using Pulsar4X.DataStructures;
 using Pulsar4X.DoomAsteroid;
@@ -14,6 +15,7 @@ using Pulsar4X.GeoSurveys;
 using Pulsar4X.Modding;
 using Pulsar4X.Names;
 using Pulsar4X.People;
+using Pulsar4X.Ships;
 using Pulsar4X.Api;
 
 namespace Pulsar4X.Engine;
@@ -381,7 +383,7 @@ public static class GameSetup
 
         // Setup the starting colony
         NewGameSteps.Report(NewGameSteps.FoundingColonies);
-        ColonyFactory.CreateFromBlueprint(game, playerFaction, playerSpecies, startingSystem, startingBody, modDataStore.Colonies[request.ColonyId]);
+        var startColony = ColonyFactory.CreateFromBlueprint(game, playerFaction, playerSpecies, startingSystem, startingBody, modDataStore.Colonies[request.ColonyId]);
         ColonyFactory.PlacePlayerColonies(game, modDataStore, playerFaction, playerSpecies, request.ColonyId);
         if (modDataStore.Species.TryGetValue(request.SpeciesId, out var speciesBlueprint))
             ColonyFactory.PlaceOwnedColonies(game, modDataStore, playerFaction, speciesBlueprint);
@@ -425,27 +427,47 @@ public static class GameSetup
             }
         }
 
-        // Create starting people
-        var scientistDB = CommanderFactory.CreateScientist(game);
-        var scientist = CommanderFactory.Create(startingSystem, playerFaction.Id, scientistDB);
-
-        var adminDB = CommanderFactory.CreateAdmin(game);
-        CommanderFactory.Create(startingSystem, playerFaction.Id, adminDB);
-
-        if (scientist.TryGetDataBlob<BonusesDB>(out var bonusesDB))
-        {
-            bonusesDB.Bonuses.Add(new Bonus(
-                "Research Points",
-                0.1,
-                BonusType.Perentage,
-                BonusCategory.ResearchPoints,
-                CoreIds.PowerPropulsionTechCategory
-            ));
-        }
+        CreateStartingPeople(game, startingSystem, playerFaction);
 
         // After the starting people, so the administrator gives the alert.
         if (doomAsteroid != null && doomDays != null)
             DoomAsteroidComms.Detected(doomAsteroid, playerFaction.Id, game.TimePulse.GameGlobalDateTime);
+
+        // A multiplayer start: the scenario's other human factions, each with the first player's start.
+        var additional = modDataStore.ScenarioDefaultStart?.AdditionalPlayers;
+        if (additional != null && additional.Count > 0)
+        {
+            var humans = new List<(Entity Faction, Entity Colony)> { (playerFaction, startColony) };
+            foreach (var player in additional)
+                humans.Add(AddScenarioPlayer(game, modDataStore, request, player, startingSystem, startingBody));
+
+            // The human starts are Friendly with each other, with Trade and Positions both ways, like the placed factions.
+            for (int i = 0; i < humans.Count; i++)
+                for (int j = i + 1; j < humans.Count; j++)
+                    ColonyFactory.SeedMutual(humans[i].Faction, humans[j].Faction, FactionStance.Friendly);
+
+            // Several "Earth HQ"s would read the same to every faction: each start colony carries its faction's abbreviation.
+            foreach (var (faction, colony) in humans)
+            {
+                var info = (faction.TryGetDataBlob<FactionInfoDB>(out var startInfo) ? startInfo : throw new KeyNotFoundException(nameof(FactionInfoDB)));
+                string tag = string.IsNullOrEmpty(info.Abbreviation) ? (faction.TryGetDataBlob<NameDB>(out var startFactionName) ? startFactionName : throw new KeyNotFoundException(nameof(NameDB))).DefaultName : info.Abbreviation;
+                var colonyName = (colony.TryGetDataBlob<NameDB>(out var startColonyName) ? startColonyName : throw new KeyNotFoundException(nameof(NameDB)));
+                string renamed = $"{colonyName.DefaultName} ({tag})";
+                colonyName.SetDefaultName(renamed);
+                colonyName.SetName(faction.Id, renamed);
+
+                // And several "Starship I"s would read the same on every faction's sensors: each starting ship carries it too.
+                foreach (var ship in startingSystem!.GetAllEntitiesWithDataBlob<ShipInfoDB>().Where(s => s.FactionOwnerID == faction.Id))
+                {
+                    var shipName = (ship.TryGetDataBlob<NameDB>(out var startShipName) ? startShipName : throw new KeyNotFoundException(nameof(NameDB)));
+                    string tagged = $"{shipName.DefaultName} ({tag})";
+                    shipName.SetDefaultName(tagged);
+                    shipName.SetName(faction.Id, tagged);
+                }
+            }
+
+            GeoSurveyLevels.GrantEarthCrustToStartingFactions(game);
+        }
 
         // The scenario's Thrumbrood (Warp Tech Start, and so Early Tech): their nest is a procedural system some jumps out,
         // seeded when it is first built, so the start system stays quiet until the player explores.
@@ -457,5 +479,113 @@ public static class GameSetup
         game.PostNewGameInitialization();
 
         return new NewGameResult(game, playerFaction, startingSystem, startingBody);
+    }
+
+    /// <summary>The starting scientist (with the power and propulsion research bonus) and administrator of a new player.</summary>
+    static void CreateStartingPeople(Game game, StarSystem system, Entity faction)
+    {
+        var scientistDB = CommanderFactory.CreateScientist(game);
+        var scientist = CommanderFactory.Create(system, faction.Id, scientistDB);
+
+        var adminDB = CommanderFactory.CreateAdmin(game);
+        CommanderFactory.Create(system, faction.Id, adminDB);
+
+        if (scientist.TryGetDataBlob<BonusesDB>(out var bonusesDB))
+        {
+            bonusesDB.Bonuses.Add(new Bonus(
+                "Research Points",
+                0.1,
+                BonusType.Perentage,
+                BonusCategory.ResearchPoints,
+                CoreIds.PowerPropulsionTechCategory
+            ));
+        }
+    }
+
+    /// <summary>
+    /// One of the scenario's <see cref="ScenarioManifest.ScenarioStart.AdditionalPlayers"/> in a new game: a human
+    /// faction with the first player's start (species, start colony on the same body, the player colonies, funds,
+    /// starting people), the placed factions' stances, registered in <see cref="Game.AdditionalHumanFactionIds"/>.
+    /// </summary>
+    static (Entity Faction, Entity Colony) AddScenarioPlayer(Game game, ModDataStore modDataStore, NewGameOptions request,
+        ScenarioManifest.ScenarioPlayer player, StarSystem system, Entity body)
+    {
+        var faction = FactionFactory.CreateBasicFaction(game, player.FactionName, player.FactionAbbreviation ?? "", request.StartingFunds)
+            ?? throw new InvalidOperationException("Could not create the faction.");
+        faction.FactionOwnerID = faction.Id;
+        game.AdditionalHumanFactionIds.Add(faction.Id);
+        var info = (faction.TryGetDataBlob<FactionInfoDB>(out var addedInfo) ? addedInfo : throw new KeyNotFoundException(nameof(FactionInfoDB)));
+        info.KnownSystems.Add(system.ID);
+
+        var species = SpeciesFactory.CreateFromBlueprint(system, modDataStore.Species[request.SpeciesId]);
+        species.FactionOwnerID = faction.Id;
+        info.Species.Add(species);
+        SpeciesCargo.Register(info.Data, info.Species);
+
+        var colony = ColonyFactory.CreateFromBlueprint(game, faction, species, system, body, modDataStore.Colonies[request.ColonyId]);
+        ColonyFactory.PlacePlayerColonies(game, modDataStore, faction, species, request.ColonyId);
+        ColonyFactory.SeedOwnedStances(game, modDataStore, faction);
+        CreateStartingPeople(game, system, faction);
+        return (faction, colony);
+    }
+
+    /// <summary>
+    /// Founds one more human faction in a running or new game (multiplayer): a faction with its own species
+    /// and one starting colony from <paramref name="colonyId"/> on the blueprint body <paramref name="bodyId"/>, plus
+    /// a scientist and an administrator, registered in <see cref="Game.AdditionalHumanFactionIds"/>.
+    /// It does not place the extra scenario colonies or NPC companies that the first player's start does.
+    /// Ids are the mod blueprint ids (e.g. "species-human", "colony-early-earth", "system-sol", "planet-mars").
+    /// Throws when an id is unknown. Whether the colony blueprint suits that body is up to the scenario author.
+    /// </summary>
+    public static Entity AddHumanFaction(Game game, string name, string abbreviation, int startingFunds,
+        string speciesId, string colonyId, string systemId, string bodyId)
+    {
+        var data = game.StartingGameData;
+        if (!data.SystemBodies.TryGetValue(bodyId, out var bodyBlueprint)) throw new InvalidOperationException($"Unknown body '{bodyId}'.");
+        var system = game.Systems.FirstOrDefault(s => s.ManagerID == systemId) ?? throw new InvalidOperationException($"Unknown system '{systemId}'.");
+        var body = system.GetAllDataBlobsOfType<SystemBodyInfoDB>()
+            .Select(b => b.OwningEntity)
+            .FirstOrDefault(e => e != null && e.GetDefaultName()?.Equals(bodyBlueprint.Name) == true)
+            ?? throw new InvalidOperationException($"Body '{bodyId}' is not in system '{systemId}'.");
+        return AddHumanFaction(game, name, abbreviation, startingFunds, speciesId, colonyId, system, body);
+    }
+
+    /// <summary>The same on any body of any built system (a newcomer's, see <see cref="Pulsar4X.Factions.NewcomerSpawner"/>).
+    /// With <paramref name="startingPeople"/> the scientist and administrator are a new game's (the scientist's research bonus
+    /// included), as a player's new empire gets them.</summary>
+    public static Entity AddHumanFaction(Game game, string name, string abbreviation, int startingFunds,
+        string speciesId, string colonyId, StarSystem system, Entity body, bool startingPeople = false)
+    {
+        // Every id the founding takes comes from this game, whichever game was made last on this thread.
+        using var scope = game.EnterScope();
+        var data = game.StartingGameData;
+        if (!data.Species.TryGetValue(speciesId, out var speciesBlueprint)) throw new InvalidOperationException($"Unknown species '{speciesId}'.");
+        if (!data.Colonies.TryGetValue(colonyId, out var colonyBlueprint)) throw new InvalidOperationException($"Unknown colony '{colonyId}'.");
+
+        var faction = FactionFactory.CreateBasicFaction(game, name, abbreviation, startingFunds)
+            ?? throw new InvalidOperationException("Could not create the faction.");
+        faction.FactionOwnerID = faction.Id;
+        var info = (faction.TryGetDataBlob<FactionInfoDB>(out var addedInfo) ? addedInfo : throw new KeyNotFoundException(nameof(FactionInfoDB)));
+        info.KnownSystems.Add(system.ID);
+
+        var species = SpeciesFactory.CreateFromBlueprint(system, speciesBlueprint);
+        species.FactionOwnerID = faction.Id;
+        info.Species.Add(species);
+        SpeciesCargo.Register(info.Data, info.Species);
+
+        ColonyFactory.CreateFromBlueprint(game, faction, species, system, body, colonyBlueprint);
+        GeoSurveyLevels.GrantEarthCrustToStartingFactions(game);
+
+        if (startingPeople) CreateStartingPeople(game, system, faction);
+        else
+        {
+            CommanderFactory.Create(system, faction.Id, CommanderFactory.CreateScientist(game));
+            CommanderFactory.Create(system, faction.Id, CommanderFactory.CreateAdmin(game));
+        }
+
+        if (game.HasHumanFaction) game.AdditionalHumanFactionIds.Add(faction.Id);
+        else game.LocalHumanFactionId = faction.Id;
+        system.UpdateActivityState();
+        return faction;
     }
 }

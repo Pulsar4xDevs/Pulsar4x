@@ -20,6 +20,10 @@ namespace Pulsar4X.Client
         IntPtr _texture;
         bool _showLabels = true;
         string? _error;
+        // Set when the map shows a hosted game's SM snapshot (from the host console): it is not tied to the in-process SM mode,
+        // and its heading says what it is instead of "a generated star".
+        bool _standalone;
+        string? _heading;
 
         private SmSystemPreviewMapWindow() { }
 
@@ -31,10 +35,12 @@ namespace Pulsar4X.Client
         }
 
         /// <summary>Shows <paramref name="preview"/>, replacing whatever was shown.</summary>
-        internal void Show(SmSystemPreview preview)
+        internal void Show(SmSystemPreview preview, string? heading = null, bool standalone = false)
         {
             Close();
             _error = null;
+            _standalone = standalone;
+            _heading = heading;
             try
             {
                 _view = new SmPreviewMapView(preview, _uiState.UserOrbitSettingsMtx);
@@ -50,7 +56,7 @@ namespace Pulsar4X.Client
 
         internal override void Display()
         {
-            if (!IsActive || !_uiState.SMenabled)
+            if (!IsActive || (!_standalone && !_uiState.SMenabled))
             {
                 if (_view != null || _texture != IntPtr.Zero) Close();
                 IsActive = false;
@@ -86,8 +92,8 @@ namespace Pulsar4X.Client
 
             var preview = view.Preview;
             ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
-            ImGui.TextUnformatted("Star " + preview.StarId.ToString(CultureInfo.InvariantCulture) + " as it would be generated on "
-                + preview.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ". Throwaway: not part of the game, never saved.");
+            ImGui.TextUnformatted(_heading ?? ("Star " + preview.StarId.ToString(CultureInfo.InvariantCulture) + " as it would be generated on "
+                + preview.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ". Throwaway: not part of the game, never saved."));
             ImGui.PopStyleColor();
             if (ImGui.Button("Fit"))
                 view.Fit();

@@ -56,6 +56,7 @@ namespace Pulsar4X.Factions.Ai
         /// <summary>The faction runs a brain (and so <see cref="NpcGeoPlan"/> leaves its research and building alone).</summary>
         public static bool HasBrain(Game game, int factionId)
             => game.Settings.FactionAiEnabled
+               && !game.IsHumanFaction(factionId)
                && game.Factions.TryGetValue(factionId, out var faction)
                && faction.TryGetDataBlob<FactionAiDB>(out var db)
                && db.Kind != FactionAiProfileKind.Creature;
@@ -75,7 +76,7 @@ namespace Pulsar4X.Factions.Ai
         /// <summary>
         /// The profile a computer faction gets when the scenario names none: a chartered company is a Narrow Company, a large
         /// self-taxing colony (the Earth blocs) a Bureaucratic Bloc, any other colony owner a Luna-Ceres Economy, a faction with
-        /// ships only a Narrow Company. Null for the player, the space master, the Thrumbrood and factions that are not computer run.
+        /// ships only a Narrow Company. Null for a player (any human faction), the space master, the Thrumbrood and factions that are not computer run.
         /// </summary>
         public static FactionAiProfileKind? DefaultProfile(Game game, Entity faction)
         {
@@ -112,7 +113,8 @@ namespace Pulsar4X.Factions.Ai
             PirateSpawner.Tick(game, now);
             foreach (var id in game.Factions.Keys.OrderBy(k => k).ToList())
             {
-                if (!game.Factions.TryGetValue(id, out var faction) || !faction.IsValid
+                // A faction a human took over keeps its brain's memory, but the brain no longer runs.
+                if (game.IsHumanFaction(id) || !game.Factions.TryGetValue(id, out var faction) || !faction.IsValid
                     || !faction.TryGetDataBlob<FactionAiDB>(out var db) || db.Kind == FactionAiProfileKind.Creature
                     || (faction.TryGetDataBlob<FactionInfoDB>(out var fi) && fi.IsDormant))
                     continue;

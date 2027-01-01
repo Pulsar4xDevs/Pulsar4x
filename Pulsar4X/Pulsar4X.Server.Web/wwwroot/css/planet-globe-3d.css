@@ -1,0 +1,27 @@
+/* The 3D globe of a body (js/modules/planet-globe-3d.js), in the Colonies tab and the inspector. */
+
+.pg3d { margin: 0.5rem 0; }
+.pg3d-head { display: flex; align-items: center; gap: 0.5rem; }
+.pg3d-toggle { font-size: 0.8rem; padding: 0.15rem 0.6rem; border-radius: 999px; }
+.pg3d-toggle[aria-pressed="true"] { background: #1f6feb; border-color: #388bfd; color: #fff; }
+.pg3d-kind { font-size: 0.75rem; color: #8b949e; text-transform: uppercase; letter-spacing: 0.05em; }
+
+.pg3d-stage {
+  position: relative; height: 240px; margin-top: 0.4rem; overflow: hidden;
+  border: 1px solid #30363d; border-radius: 6px;
+  background: radial-gradient(ellipse at 30% 25%, #0d1726 0%, #05080d 70%);
+}
+.pg3d-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.pg3d-pins { cursor: grab; touch-action: none; }
+.pg3d-pins:active { cursor: grabbing; }
+
+.pg3d-controls { display: flex; align-items: center; gap: 0.35rem; margin-top: 0.3rem; flex-wrap: wrap; }
+.pg3d-btn { font-size: 0.75rem; padding: 0.1rem 0.5rem; }
+.pg3d-btn[aria-pressed="true"] { border-color: #388bfd; color: #79c0ff; }
+.pg3d-hint { margin-left: auto; font-size: 0.7rem; color: #6e7681; }
+
+.pg3d-badges { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: 0.3rem; }
+.pg3d-badge {
+  font-size: 0.7rem; font-variant-numeric: tabular-nums; padding: 0.05rem 0.4rem;
+  border: 1px solid #30363d; border-radius: 4px; background: #161b22; color: #c9d1d9;
+}

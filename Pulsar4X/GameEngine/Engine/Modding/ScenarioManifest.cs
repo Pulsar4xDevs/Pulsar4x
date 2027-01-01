@@ -53,6 +53,11 @@ namespace Pulsar4X.Modding
             public string? FactionName { get; set; }
             public string? FactionAbbreviation { get; set; }
 
+            /// <summary>Human factions founded beside the first player (a multiplayer start). Each gets the first
+            /// player's start: the same species, start colony on the same body, funds and starting people, and is a
+            /// joinable player slot when the game is hosted. Null or empty: a one-player start.</summary>
+            [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+            public List<ScenarioPlayer>? AdditionalPlayers { get; set; }
             /// <summary>
             /// Test starts: with end-of-life on, the doom asteroid hits the starting body this many days after the start
             /// (instead of the usual 50 years) and the player has already seen it. Null keeps the normal start.
@@ -131,6 +136,8 @@ namespace Pulsar4X.Modding
                         merged.FactionName = start.FactionName;
                     if (!string.IsNullOrEmpty(start.FactionAbbreviation))
                         merged.FactionAbbreviation = start.FactionAbbreviation;
+                    if (start.AdditionalPlayers != null)
+                        merged.AdditionalPlayers = start.AdditionalPlayers;
                     if (start.DoomAsteroidDays != null)
                         merged.DoomAsteroidDays = start.DoomAsteroidDays;
                     if (start.DoomAsteroidDiameterM != null)
@@ -155,6 +162,13 @@ namespace Pulsar4X.Modding
 
                 return merged;
             }
+        }
+
+        /// <summary>One of <see cref="ScenarioStart.AdditionalPlayers"/>: its faction name and abbreviation.</summary>
+        public class ScenarioPlayer
+        {
+            public string FactionName { get; set; }
+            public string FactionAbbreviation { get; set; }
         }
     }
 }

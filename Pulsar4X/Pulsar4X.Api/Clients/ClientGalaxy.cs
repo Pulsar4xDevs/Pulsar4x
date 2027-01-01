@@ -14,6 +14,7 @@ internal sealed class ClientGalaxy : IClientGalaxy
     private readonly List<FactionStanceRow> _stances = new();
     private readonly List<FreeAgentSnapshot> _freeAgents = new();
     private readonly List<LogEvent> _eventLog = new();
+    private readonly List<FactionOverview> _overviews = new();
 
     public TimeState Time { get; internal set; } = new(default, false, false, TimeSpan.FromHours(1), TimeSpan.FromSeconds(1));
 
@@ -32,10 +33,31 @@ internal sealed class ClientGalaxy : IClientGalaxy
     public IReadOnlyList<CommanderSnapshot> Commanders => _commanders;
 
     public IReadOnlyList<FactionStanceRow> Stances => _stances;
+    public PauseStatus? PauseStatus { get; internal set; }
+    public TimePolicy TimePolicy { get; internal set; } = new();
+    public SmConsentPolicy SmConsentPolicy { get; internal set; } = new();
+    public SmVoteStatus? SmVote { get; internal set; }
+    private readonly List<SmLogEntry> _smLog = new();
+    public IReadOnlyList<SmLogEntry> SmLog => _smLog;
+
+    // Lines arrive as a backlog then singles; a reconnect's backlog repeats some, so keep each sequence number once.
+    internal void AddSmLog(IEnumerable<SmLogEntry> entries)
+    {
+        foreach (var e in entries)
+            if (_smLog.Count == 0 || e.Sequence > _smLog[^1].Sequence) _smLog.Add(e);
+    }
 
     public IReadOnlyList<FreeAgentSnapshot> FreeAgents => _freeAgents;
 
     public IReadOnlyList<LogEvent> EventLog => _eventLog;
+
+    public IReadOnlyList<FactionOverview> FactionOverviews => _overviews;
+
+    internal void SetFactionOverviews(IEnumerable<FactionOverview> overviews)
+    {
+        _overviews.Clear();
+        _overviews.AddRange(overviews);
+    }
 
     public CommsSnapshot Comms { get; internal set; } = CommsSnapshot.Empty;
 
@@ -103,6 +125,7 @@ internal sealed class ClientGalaxy : IClientGalaxy
         _commanders.Clear();
         _stances.Clear();
         _eventLog.Clear();
+        _overviews.Clear();
         Faction = null;
         Research = null;
         ComponentDesigns = null;

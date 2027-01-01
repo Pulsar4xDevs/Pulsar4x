@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pulsar4X</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/css/ships-fleets.css">
+  <link rel="stylesheet" href="/css/colonies-economy.css">
+  <link rel="stylesheet" href="/css/designers.css">
+  <link rel="stylesheet" href="/css/viewer-3d.css">
+  <link rel="stylesheet" href="/css/combat-galaxy.css">
+  <link rel="stylesheet" href="/css/astrogation.css">
+  <link rel="stylesheet" href="/css/economy-visuals.css">
+  <link rel="stylesheet" href="/css/ux-tools.css">
+  <link rel="stylesheet" href="/css/system-map-3d.css">
+  <link rel="stylesheet" href="/css/galaxy-map-3d.css">
+  <link rel="stylesheet" href="/css/combat-tactical.css">
+  <link rel="stylesheet" href="/css/logistics-refit.css">
+  <link rel="stylesheet" href="/css/multiplayer-hud.css">
+  <link rel="stylesheet" href="/css/planet-globe-3d.css">
+  <link rel="stylesheet" href="/css/admin-drawer.css">
+  <link rel="stylesheet" href="/css/codex-tour.css">
+  <script type="module" src="/js/app.js"></script>
+</head>
+<body>
+  <main id="join">
+    <h1>Pulsar4X</h1>
+    <p id="join-game" class="dim"></p>
+    <p id="join-status" role="status"></p>
+    <section>
+      <h2>Factions</h2>
+      <p id="join-local" class="dim" hidden>You are on the server’s own machine, so you can play any of these without its token.</p>
+      <ul id="join-slots"></ul>
+    </section>
+    <p id="new-closed" class="dim" hidden></p>
+    <form id="new-form" hidden>
+      <h2 id="new-title">Start a new faction</h2>
+      <p id="new-where" class="dim">You begin with a colony in a star system nobody holds.</p>
+      <label id="new-name-label" for="new-name">Faction name</label>
+      <input id="new-name" maxlength="32" autocomplete="off">
+      <div id="new-empire-fields" hidden>
+        <label for="new-abbr">Abbreviation</label>
+        <input id="new-abbr" maxlength="6" autocomplete="off" placeholder="from the name">
+        <label for="new-species">Species</label>
+        <select id="new-species"></select>
+        <div id="new-premade-row" hidden>
+          <label for="new-premade">Start in</label>
+          <select id="new-premade"></select>
+        </div>
+      </div>
+      <button class="primary" type="submit">Found it</button>
+    </form>
+    <section id="new-seat" hidden>
+      <h2>Your faction is ready</h2>
+      <p>Keep these. They are the only way back to your faction, and are shown only now.</p>
+      <dl class="facts"><dt>Faction ID</dt><dd id="new-id"></dd><dt>Token</dt><dd id="new-token"></dd><dt>Star system</dt><dd id="new-system"></dd></dl>
+      <button id="new-play" class="primary">Play</button>
+    </section>
+    <form id="join-form">
+      <h2>Join with a token</h2>
+      <p class="dim">The host gives each player their faction’s ID and token.</p>
+      <label for="join-name">Your name</label>
+      <input id="join-name" maxlength="32" autocomplete="nickname" value="Player">
+      <label for="join-faction">Faction ID</label>
+      <input id="join-faction" type="number" min="0" inputmode="numeric">
+      <label for="join-token">Token</label>
+      <input id="join-token" type="password" autocomplete="off" spellcheck="false">
+      <button class="primary" type="submit">Join</button>
+    </form>
+  </main>
+
+  <div id="game" hidden>
+    <header id="top">
+      <div class="who"><strong id="faction"></strong><span id="funds"></span></div>
+      <div id="clock">
+        <span id="date" aria-label="Game date"></span>
+        <button id="play" class="primary">Play</button>
+        <button id="step">Step</button>
+        <span class="field"><label for="tick">Step size</label><select id="tick"></select></span>
+        <span class="field"><label for="pace">Speed</label><select id="pace"></select></span>
+        <button id="ready" class="primary" hidden>Ready to resume</button>
+        <button id="lock" class="primary" hidden>Orders done</button>
+        <span id="status" role="status"></span>
+      </div>
+      <button id="designers-open">Design</button>
+      <button id="codex-open" title="Codex: minerals, techs, components and rules (F1)">Codex</button>
+      <button id="leave">Leave</button>
+    </header>
+
+    <section id="designers" aria-label="Design" hidden></section>
+
+    <aside id="side">
+      <div role="tablist" aria-label="Panels">
+        <button role="tab" id="tab-fleets" data-tab="fleets" aria-controls="fleets">Fleets</button>
+        <button role="tab" id="tab-colonies" data-tab="colonies" aria-controls="colonies">Colonies</button>
+        <button role="tab" id="tab-ships" data-tab="ships" aria-controls="ships">Ships</button>
+        <button role="tab" id="tab-people" data-tab="people" aria-controls="people">People</button>
+        <button role="tab" id="tab-production" data-tab="production" aria-controls="production">Production</button>
+        <button role="tab" id="tab-research" data-tab="research" aria-controls="research">Research</button>
+        <button role="tab" id="tab-markets" data-tab="markets" aria-controls="markets">Markets</button>
+        <button role="tab" id="tab-finance" data-tab="finance" aria-controls="finance">Finance</button>
+      </div>
+      <div id="fleets" role="tabpanel" aria-labelledby="tab-fleets">
+        <div id="fleet-list" class="list"></div>
+        <div class="detail">
+          <p id="fleet-empty" class="empty">Choose a fleet or a ship to see its orders and give it new ones.</p>
+          <div id="order-form"></div>
+          <div id="fleet-detail"></div>
+          <div id="fleet-manage"></div>
+        </div>
+      </div>
+      <div id="colonies" role="tabpanel" aria-labelledby="tab-colonies" hidden>
+        <div id="colony-list" class="list"></div>
+        <div id="colony-detail" class="detail"></div>
+        <div id="colony-extra" class="detail"></div>
+      </div>
+      <div id="ships" role="tabpanel" aria-labelledby="tab-ships" hidden>
+        <div id="ship-list" class="list"></div>
+        <div id="ship-detail" class="detail"></div>
+      </div>
+      <div id="people" role="tabpanel" aria-labelledby="tab-people" hidden>
+        <div id="people-detail" class="detail"></div>
+      </div>
+      <div id="production" role="tabpanel" aria-labelledby="tab-production" class="ce-panel" hidden></div>
+      <div id="research" role="tabpanel" aria-labelledby="tab-research" class="ce-panel" hidden></div>
+      <div id="markets" role="tabpanel" aria-labelledby="tab-markets" class="ce-panel" hidden></div>
+      <div id="finance" role="tabpanel" aria-labelledby="tab-finance" class="ce-panel" hidden></div>
+    </aside>
+
+    <section id="centre" aria-label="System map">
+      <canvas id="map" tabindex="0" aria-label="System map. Arrow keys move it, plus and minus zoom, Home shows the whole system."></canvas>
+      <div id="map-tools">
+        <label for="system">System</label><select id="system"></select>
+        <span id="map-dim" class="m3d-toggle" role="group" aria-label="Map view"><button type="button" data-dim="2d" aria-pressed="true">2D</button><button type="button" data-dim="3d" aria-pressed="false">3D</button></span>
+        <button id="zoom-in" aria-label="Zoom in">+</button>
+        <button id="zoom-out" aria-label="Zoom out">−</button>
+        <button id="fit">Whole system</button>
+        <label class="check"><input id="minor" type="checkbox"> Asteroids and comets</label>
+        <span id="b4-tools"></span>
+      </div>
+      <div id="pick" role="status" hidden>Click a destination on the map. <button id="pick-stop">Never mind</button></div>
+      <div id="message" role="status" hidden></div>
+    </section>
+
+    <aside id="inspector" aria-label="Inspector" hidden></aside>
+
+    <section id="events" aria-label="Event log">
+      <header><h2>Events</h2><input id="log-filter" type="search" placeholder="Filter" aria-label="Filter events"></header>
+      <div id="log"></div>
+    </section>
+
+    <div id="b4-windows"></div>
+
+    <div id="vote" class="dialog" role="alertdialog" aria-labelledby="vote-text" hidden>
+      <p id="vote-text"></p>
+      <p class="buttons"><button id="vote-yes">Allow</button><button id="vote-no">Refuse</button></p>
+    </div>
+    <div id="missed" class="dialog" role="dialog" aria-labelledby="missed-title" hidden>
+      <h2 id="missed-title">While you were away</h2>
+      <div id="missed-text"></div>
+      <p class="buttons"><button id="missed-close" class="primary">Continue</button></p>
+    </div>
+    <div id="offline" class="dialog" role="alertdialog" aria-labelledby="offline-text" hidden>
+      <p id="offline-text"></p>
+      <p class="buttons"><button id="offline-now" class="primary" hidden>Play here instead</button><button id="offline-leave">Leave</button></p>
+    </div>
+  </div>
+</body>
+</html>
