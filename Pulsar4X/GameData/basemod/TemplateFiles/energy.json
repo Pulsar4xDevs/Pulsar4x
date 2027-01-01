@@ -1264,9 +1264,9 @@
           "Name": "Best Efficiency",
           "Better": "Higher",
           "Units": "%",
-          "DescriptionFormula": "'Absorption efficiency at peak wavelength'",
+          "DescriptionFormula": "'Absorption efficiency over the flat top of the band, never above 100 %'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "TechData('tech-panel-efficiency') * ((TechData('tech-panel-bandwidth') * 0.5) / PropertyValue('Bandwidth'))"
+          "PropertyFormula": "Min(100, 3.74 * TechData('tech-panel-efficiency') * ((TechData('tech-panel-bandwidth') * 0.5) / PropertyValue('Bandwidth')))"
         },
         {
           "Name": "Worst Efficiency",
@@ -1275,6 +1275,14 @@
           "DescriptionFormula": "'Absorption efficiency at bandwidth edges'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "PropertyValue('Best Efficiency') * 0.5"
+        },
+        {
+          "Name": "Flat Top",
+          "Better": "Higher",
+          "Units": "of the band",
+          "DescriptionFormula": "'Share of the band that works at the best efficiency; from there it falls to the worst efficiency at the edges. Half at first, and wider with each level of Solar Panel Efficiency.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "0.5 + 0.016 * TechLevel('tech-panel-efficiency')"
         },
         {
           "Name": "Area ",
@@ -1286,7 +1294,7 @@
         {
           "Name": "DB",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Ideal Absorption Wavelength'), PropertyValue('Bandwidth'), PropertyValue('Best Efficiency'), PropertyValue('Worst Efficiency'), PropertyValue('Area'))",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Ideal Absorption Wavelength'), PropertyValue('Bandwidth'), PropertyValue('Best Efficiency'), PropertyValue('Worst Efficiency'), PropertyValue('Area'), PropertyValue('Flat Top'))",
           "AttributeType": "Pulsar4X.Energy.EnergySolarGenerationAtb"
         },
         {
@@ -1985,9 +1993,9 @@
           "Name": "Best Efficiency",
           "Better": "Higher",
           "Units": "%",
-          "DescriptionFormula": "'Absorption efficiency at peak wavelength'",
+          "DescriptionFormula": "'Absorption efficiency over the flat top of the band, never above 100 %'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "TechData('tech-panel-efficiency') * ((TechData('tech-panel-bandwidth') * 0.5) / PropertyValue('Bandwidth'))"
+          "PropertyFormula": "Min(100, 2.03 * TechData('tech-panel-efficiency') * ((TechData('tech-panel-bandwidth') * 0.5) / PropertyValue('Bandwidth')))"
         },
         {
           "Name": "Worst Efficiency",
@@ -1998,10 +2006,18 @@
           "PropertyFormula": "PropertyValue('Best Efficiency') * 0.5"
         },
         {
+          "Name": "Flat Top",
+          "Better": "Higher",
+          "Units": "of the band",
+          "DescriptionFormula": "'Share of the band that works at the best efficiency; from there it falls to the worst efficiency at the edges. Half at first, and wider with each level of Solar Panel Efficiency.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "0.5 + 0.016 * TechLevel('tech-panel-efficiency')"
+        },
+        {
           "Name": "DB",
           "DescriptionFormula": "''",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Ideal Absorption Wavelength'), PropertyValue('Bandwidth'), PropertyValue('Best Efficiency'), PropertyValue('Worst Efficiency'), PropertyValue('Area'))",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Ideal Absorption Wavelength'), PropertyValue('Bandwidth'), PropertyValue('Best Efficiency'), PropertyValue('Worst Efficiency'), PropertyValue('Area'), PropertyValue('Flat Top'))",
           "AttributeType": "Pulsar4X.Energy.EnergySolarGenerationAtb"
         }
       ]
@@ -2154,7 +2170,7 @@
           "DescriptionFormula": "''",
           "GuiHint": "None",
           "GuiIsEnabledFormula": "if(PropertyValue('Power Source') = 'solar', true, false)",
-          "PropertyFormula": "AtbConstrArgs(550, 300, TechData('tech-panel-efficiency') * ((TechData('tech-panel-bandwidth') * 0.5) / 300), TechData('tech-panel-efficiency') * ((TechData('tech-panel-bandwidth') * 0.5) / 300) * 0.5, PropertyValue('Power Output') * 100)",
+          "PropertyFormula": "AtbConstrArgs(550, 300, Min(100, 2.03 * TechData('tech-panel-efficiency') * ((TechData('tech-panel-bandwidth') * 0.5) / 300)), Min(100, 2.03 * TechData('tech-panel-efficiency') * ((TechData('tech-panel-bandwidth') * 0.5) / 300)) * 0.5, PropertyValue('Power Output') * 100, 0.5 + 0.016 * TechLevel('tech-panel-efficiency'))",
           "AttributeType": "Pulsar4X.Energy.EnergySolarGenerationAtb"
         },
         {

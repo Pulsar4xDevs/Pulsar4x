@@ -1545,7 +1545,7 @@
     "Payload": {
       "UniqueID": "tech-panel-efficiency",
       "Name": "Solar Panel Efficiency",
-      "Description": "Improves the base absorption efficiency of solar panels. Feeds the Solar Array and the Solar Farm. Needs Electrical Engineering.",
+      "Description": "Improves the base absorption efficiency of solar panels, and the share of their band that works at the best efficiency: half at first, 90 % at the last level. Feeds the Solar Array and the Solar Farm. Needs Electrical Engineering.",
       "Category": "tech-category-power",
       "MaxLevel": 25,
       "DataFormula": "12.0 + [Level] * 3.0",

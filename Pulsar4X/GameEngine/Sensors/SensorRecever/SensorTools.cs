@@ -283,6 +283,24 @@ namespace Pulsar4X.Sensors
         }
 
         /// <summary>
+        /// The share of <paramref name="signal"/>'s power per nm at <paramref name="wavelength_nm"/>: the height of its triangle
+        /// (<see cref="EMWaveForm"/>) when the triangle's area is 1. Times its magnitude, W/m² per nm. <see cref="InBandShare"/>
+        /// is the area under this. 0 for a zero-width signal, which has no height.
+        /// </summary>
+        public static double SpectrumAt(EMWaveForm signal, double wavelength_nm)
+        {
+            double a = signal.WavelengthMin_nm;
+            double b = signal.WavelengthMax_nm;
+            if (wavelength_nm < a || wavelength_nm > b || b <= a)
+                return 0;
+            double c = Math.Clamp(signal.WavelengthAverage_nm, a, b);
+            double peak = 2 / (b - a);
+            if (wavelength_nm < c)
+                return peak * (wavelength_nm - a) / (c - a);
+            return wavelength_nm > c ? peak * (b - wavelength_nm) / (b - c) : peak;
+        }
+
+        /// <summary>
         /// The share, 0-1, of <paramref name="signal"/>'s power that falls between <paramref name="bandMin_nm"/> and
         /// <paramref name="bandMax_nm"/>. The waveform is a triangle (<see cref="EMWaveForm"/>): zero at its min and max,
         /// peaked at its average, so this is the triangle's area inside the band over its whole area. A zero-width signal is

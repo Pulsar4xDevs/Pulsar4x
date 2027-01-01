@@ -89,7 +89,7 @@ public class EnergyGenHotloopProcessor : IHotloopProcessor
             double panelAbsorbed = 0;
             // The panels' output is W: kW is / 1000.
             foreach (var attenuated in light)
-                panelAbsorbed += AbsorbedPower(panelAtb, attenuated) * 0.001; // Reuse/adapt DetectonQuality
+                panelAbsorbed += AbsorbedPower(panelAtb, attenuated) * 0.001;
             totalSolar += panelAbsorbed;
         }
         return totalSolar;
@@ -124,54 +124,52 @@ public class EnergyGenHotloopProcessor : IHotloopProcessor
     }
     
     /// <summary>
-    /// Calculates the absorbed power for a solar panel based on attenuated star emissions.
-    /// Adapts DetectonQuality logic: computes overlap, interpolates efficiency (higher better),
-    /// and multiplies attenuated magnitude by efficiency for absorbed kW.
+    /// What a panel makes of the light that reaches it: its area × the sum over the emissions of ∫ light(λ) × efficiency(λ) dλ.
+    /// The light is a triangle whose area is the emission's magnitude (<see cref="SensorTools.SpectrumAt"/>), the efficiency a
+    /// trapezium over the absorption band (<see cref="EnergySolarGenerationAtb.EfficiencyAt"/>).
     /// </summary>
-    /// <param name="panelAtb">The solar panel attribute with waveform and efficiencies.</param>
-    /// <param name="attenuatedSignal">Attenuated emissions from star (waveform to flux, W/m²).</param>
+    /// <param name="panelAtb">The solar panel.</param>
+    /// <param name="attenuatedEmissions">The light at the panel, W/m² for each waveform.</param>
     /// <returns>Total absorbed power in the flux's unit times m²: watts for W/m².</returns>
     public static double AbsorbedPower(EnergySolarGenerationAtb panelAtb, List<EMData> attenuatedEmissions)
     {
-            double totalAbsorbed = 0.0;
-
-            foreach (var emData in attenuatedEmissions)
-            {
-                EMWaveForm signalWave = emData.WaveForm;
-                double magnitude = emData.Magnitude;
-
-                // No overlap: skip
-                double minOverlap = Math.Max(signalWave.WavelengthMin_nm, panelAtb.AbsorptionWaveformCapability.WavelengthMin_nm);
-                double maxOverlap = Math.Min(signalWave.WavelengthMax_nm, panelAtb.AbsorptionWaveformCapability.WavelengthMax_nm);
-                if (minOverlap >= maxOverlap) continue;
-
-                // Overlap fraction
-                
-                double overlapWidth = maxOverlap - minOverlap;
-                double signalWidth = signalWave.WavelengthMax_nm - signalWave.WavelengthMin_nm;
-                double overlapFraction = overlapWidth / signalWidth;
-
-                // Falloff: normalized distance from panel peak (0 at peak, 1 at edges)
-                double panelPeak = panelAtb.AbsorptionWaveformCapability.WavelengthAverage_nm;
-                double overlapCenter = (minOverlap + maxOverlap) / 2.0;
-                double distFromPeak = Math.Abs(overlapCenter - panelPeak);
-                double halfBandwidth = (panelAtb.AbsorptionWaveformCapability.WavelengthMax_nm - panelAtb.AbsorptionWaveformCapability.WavelengthMin_nm) / 2.0;
-                double falloff = halfBandwidth > 0 ? distFromPeak / halfBandwidth : 0.0;
-                falloff = Math.Clamp(falloff, 0.0, 1.0);
-
-                // Interpolate efficiency: Best at peak (falloff=0), Worst at edges (falloff=1)
-                // Note: For efficiency (higher better), use (1 - falloff) weighting
-                double bestEffFrac = panelAtb.BestEfficiency * 0.01;
-                double worstEffFrac = panelAtb.WorstEfficiency * 0.01;
-                double interpolatedEff = bestEffFrac * (1 - falloff) + worstEffFrac * falloff;
-
-                // Absorbed: fraction of magnitude * efficiency
-                totalAbsorbed += magnitude * interpolatedEff;
-            }
-
-            return totalAbsorbed * panelAtb.Area_m2;
+        double totalAbsorbed = 0.0;
+        foreach (var emData in attenuatedEmissions)
+            totalAbsorbed += emData.Magnitude * AbsorbedShare(panelAtb, emData.WaveForm);
+        return totalAbsorbed * panelAtb.Area_m2;
     }
-    
 
+    /// <summary>
+    /// The share, 0-1, of <paramref name="light"/>'s power that the panel turns into electricity. Exact: both curves are
+    /// straight between their corners, so their product is a quadratic there, which two Gauss-Legendre points integrate
+    /// without error. They lie inside each piece, so the steps in efficiency at the band's edges do no harm.
+    /// </summary>
+    static double AbsorbedShare(EnergySolarGenerationAtb panel, EMWaveForm light)
+    {
+        // All the light at one wavelength.
+        if (light.WavelengthMax_nm <= light.WavelengthMin_nm)
+            return panel.EfficiencyAt(light.WavelengthMin_nm);
+
+        const double gaussPoint = 0.57735026918962576; // 1 / √3
+        var band = panel.AbsorptionWaveformCapability;
+        double from = Math.Max(light.WavelengthMin_nm, band.WavelengthMin_nm);
+        double end = Math.Min(light.WavelengthMax_nm, band.WavelengthMax_nm);
+        double share = 0;
+        while (from < end)
+        {
+            // The next corner of either curve.
+            double to = end;
+            if (light.WavelengthAverage_nm > from) to = Math.Min(to, light.WavelengthAverage_nm);
+            if (panel.FlatMin_nm > from) to = Math.Min(to, panel.FlatMin_nm);
+            if (panel.FlatMax_nm > from) to = Math.Min(to, panel.FlatMax_nm);
+
+            double middle = (from + to) / 2;
+            double half = (to - from) / 2;
+            double a = middle - half * gaussPoint;
+            double b = middle + half * gaussPoint;
+            share += half * (SensorTools.SpectrumAt(light, a) * panel.EfficiencyAt(a) + SensorTools.SpectrumAt(light, b) * panel.EfficiencyAt(b));
+            from = to;
+        }
+        return share;
+    }
 }
-

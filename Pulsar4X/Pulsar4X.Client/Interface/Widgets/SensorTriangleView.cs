@@ -100,9 +100,9 @@ namespace Pulsar4X.Client
     /// </summary>
     public static class SensorTriangleView
     {
-        static readonly uint FrameColour = ImGui.ColorConvertFloat4ToU32(new Vector4(0.5f, 0.5f, 0.5f, 1));
-        static readonly uint SensorColour = ImGui.ColorConvertFloat4ToU32(new Vector4(0.3f, 0.8f, 1f, 1));
-        static readonly uint SeenColour = ImGui.ColorConvertFloat4ToU32(new Vector4(0.3f, 1f, 0.3f, 1));
+        public static readonly uint FrameColour = ImGui.ColorConvertFloat4ToU32(new Vector4(0.5f, 0.5f, 0.5f, 1));
+        public static readonly uint SensorColour = ImGui.ColorConvertFloat4ToU32(new Vector4(0.3f, 0.8f, 1f, 1));
+        public static readonly uint SeenColour = ImGui.ColorConvertFloat4ToU32(new Vector4(0.3f, 1f, 0.3f, 1));
         static readonly uint UnseenColour = ImGui.ColorConvertFloat4ToU32(new Vector4(1f, 0.6f, 0.2f, 1));
         static readonly uint HighlightColour = ImGui.ColorConvertFloat4ToU32(new Vector4(1f, 1f, 0.75f, 1));
         static readonly uint HighlightFill = ImGui.ColorConvertFloat4ToU32(new Vector4(1f, 1f, 0.75f, 0.28f));

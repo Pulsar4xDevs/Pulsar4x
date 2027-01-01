@@ -69,6 +69,9 @@ namespace Pulsar4X.Client
         private (ComponentDesign design, int count)[] _solarPanelAsInstalled = Array.Empty<(ComponentDesign, int)>();
         private double _solarArea;
         private readonly SolarAt1AU _solar = new();
+        /// <summary>The solar graph's curves, and the panel, light and preset they were worked out for.</summary>
+        private SolarSpectrum? _solarSpectrum;
+        private (object? Panel, object? Light, int Preset) _solarSpectrumKey;
         // Per-option stats of each dropdown, by property name, with the inputs they were built for. Rebuilt when the
         // inputs change, not every frame (each option builds its own designer).
         private readonly Dictionary<string, (List<DesignerInput> Inputs, List<DesignerOptionStats> Options)> _optionStats = new();
@@ -425,6 +428,9 @@ namespace Pulsar4X.Client
             {
                 if (TargetBodyPreview.IsBodyDependent(_componentDesigner) && GuiPreviewAt(designInfo) is { } previewBody)
                     GuiPreviewRows(previewBody);
+                var panel = SolarAt1AU.LivePanel(_componentDesigner);
+                if (panel != null)
+                    GuiSolarGraph(panel, designInfo);
                 DisplayHelpers.Header("Statistics");
 
                 if(ImGui.BeginTable("DesignStatsTables", 2, Styles.TableFlags | ImGuiTableFlags.SizingStretchProp))
@@ -559,9 +565,8 @@ namespace Pulsar4X.Client
                         }
                     }
 
-                    var panel = SolarAt1AU.LivePanel(_componentDesigner);
                     if (panel != null)
-                        GuiSolarRows(panel, designInfo);
+                        GuiSolarRows();
                     // The template's rows give max jump mass and energy per tonne; this adds a jump at max hull.
                     foreach (var row in JumpDriveStats.ForComponent(JumpDriveStats.LiveDrive(_componentDesigner)))
                     {
@@ -688,10 +693,11 @@ namespace Pulsar4X.Client
         }
 
         /// <summary>
-        /// A solar panel's collector area and its output 1 AU from the reference star, worked out the way the ship
-        /// designer does for its fitted collectors, here for one panel.
+        /// Works out a solar panel's collector area and its output 1 AU from the reference star, the way the ship designer does
+        /// for its fitted collectors, here for one panel. Draws the star's light there (or the picked preset's), the panel's
+        /// efficiency and what it absorbs.
         /// </summary>
-        private void GuiSolarRows(EnergySolarGenerationAtb panel, FactionInfoDB designInfo)
+        private void GuiSolarGraph(EnergySolarGenerationAtb panel, FactionInfoDB designInfo)
         {
             bool changed = !ReferenceEquals(panel, _solarPanel);
             if (changed)
@@ -705,6 +711,18 @@ namespace Pulsar4X.Client
             var lifecycle = GameLifecycle.Instance;
             _solar.Refresh(lifecycle?.SelectedSystem, designInfo, lifecycle?.Faction?.Id ?? -1, _solarPanelAsInstalled, changed);
 
+            var key = ((object?)panel, (object?)_solar.Light, _lightPreset);
+            if (_solarSpectrum == null || key != _solarSpectrumKey)
+            {
+                _solarSpectrumKey = key;
+                _solarSpectrum = _solar.Spectrum(panel, PresetStar);
+            }
+            SolarSpectrumView.Draw("##solarSpectrum", _solarSpectrum);
+        }
+
+        /// <summary>The collector area and the output 1 AU from the reference star, as <see cref="GuiSolarGraph"/> worked them out.</summary>
+        private void GuiSolarRows()
+        {
             string areaTip = double.IsNaN(_solarArea)
                 ? "Invalid collector data or area overflow."
                 : "Area that converts sunlight. Zero when the panel has no efficiency or no absorption band.";
