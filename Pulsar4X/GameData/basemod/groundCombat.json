@@ -5812,6 +5812,7 @@
       "NeedsTech": "tech-spice-harvesting",
       "Kind": "Equipment",
       "MassKg": 4500,
+      "HarvestKgPerDay": 1000,
       "HitPoints": 40,
       "SizeM": [
         4,

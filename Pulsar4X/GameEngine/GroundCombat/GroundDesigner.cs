@@ -161,7 +161,7 @@ public static class GroundDesigner
                 return "An aircraft needs a gun, a rack for bombs, rockets or missiles, or cameras.";
             if ((flies || guns.Count == 0) && parts.FirstOrDefault(GroundGunMounts.IsSight) is { } sight)
                 return $"{sight.Name} is for the guns of a vehicle or a vessel. " + (flies ? "An aircraft has its own." : "Add a gun, or take it off.");
-            if (guns.Count == 0 && !flies && !cares && parts.All(p => ClashRunner.SuppliesOf(p) <= 0 && p.Seats == 0 && p.DeckKg <= 0 && !p.FuelForOthers))
+            if (guns.Count == 0 && !flies && !cares && parts.All(p => ClashRunner.SuppliesOf(p) <= 0 && p.Seats == 0 && p.DeckKg <= 0 && !p.FuelForOthers && p.HarvestKgPerDay <= 0))
                 return "It needs a gun, supplies, fuel for others, soldiers to carry, a vehicle deck, or the gear of a medic or a mechanic.";
             if (flies && guns.Count > air!.MostWeapons)
                 return $"An aircraft has room for {air.MostWeapons} guns and racks.";
