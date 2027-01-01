@@ -3773,6 +3773,8 @@ namespace Pulsar4X.Engine.Api
                 RecycleItems = owner ? RecycleItemCandidates(entity, factionInfo) : Array.Empty<RecycleCandidateView>(),
                 QueuedOutput = owner ? IndustryTools.QueuedSupply(entity, factionInfo) : new Dictionary<string, long>(),
                 Pads = pads,
+                RecentLaunchPads = entity.TryGetDataBlob<LaunchComplexDB>(out var launchRecord) ? launchRecord.RecentLaunchPads.ToArray() : Array.Empty<string>(),
+                Launches = entity.TryGetDataBlob<LaunchComplexDB>(out var launchCount) ? launchCount.Launches : 0,
                 LaunchLimit = LaunchLimitOf(entity),
                 SpaceportFuel = owner ? SpaceportFuelOf(entity) : null,
                 IndustryHeadId = headId,

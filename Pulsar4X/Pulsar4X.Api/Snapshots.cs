@@ -2804,6 +2804,12 @@ public sealed record IndustryView(IReadOnlyList<ProductionLineView> ProductionLi
     /// <summary>Ship launch pads on this colony: one per launch pad of each site-built Spaceport. Empty when the colony has none (a Prefab Spaceport moves cargo only).</summary>
     public IReadOnlyList<LaunchPadStateView> Pads { get; init; } = Array.Empty<LaunchPadStateView>();
 
+    /// <summary>Item 74: the pad key (<see cref="LaunchPadStateView.Id"/>) of each recent ship or yard hull launch, oldest first.</summary>
+    public IReadOnlyList<string> RecentLaunchPads { get; init; } = Array.Empty<string>();
+
+    /// <summary>How many ships and yard hulls have launched from this colony's pads.</summary>
+    public int Launches { get; init; }
+
     /// <summary>How heavy a ship the place can build and launch. Null on a ship that is not a station.</summary>
     public LaunchLimitView? LaunchLimit { get; init; }
 

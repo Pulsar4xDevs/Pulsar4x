@@ -1027,6 +1027,9 @@ namespace Pulsar4X.Client.Rendering
             if (ShipBuildScene.LaunchPhase(entity.Id, wall) is { } launch)
             {
                 var hull = DesignModel(client, launch.Run.DesignId)?.Fine;
+                // Item 74: the pad the engine launched this hull from, mapped onto the drawn pads (Pad 0 outside the slipway first).
+                if (ShipBuildScene.DrawnPadFor(layout, industry, launch.Run.PadKey) is { } assigned)
+                    pad = new ColonyPadAnchor(assigned.Position.X, assigned.Position.Y, pad.UpM, ColonyPadSource.SpaceportPad);
                 // Downrange is the pad's stored outward heading in the saved complex (over open country, away from town).
                 double heading = ShipBuildScene.DownrangeOf(layout, pad, yard);
                 DrawLaunch(camera, ground, hull, launch.Phase, centre, surface, yardPose, pad, heading,

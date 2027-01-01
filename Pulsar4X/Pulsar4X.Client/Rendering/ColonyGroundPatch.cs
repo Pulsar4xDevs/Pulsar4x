@@ -218,7 +218,7 @@ namespace Pulsar4X.Client.Rendering
         /// (<see cref="ColonyLotView.Solids"/>, the same the designer, the 3D layout and a siege have), in the colour and texture of the zone it
         /// stands for. One with no model (nothing to build it of yet) is a box of its footprint and height, as in the designer.
         /// </summary>
-        static void AddFacility(Draft draft, ColonyLotView lot, int copy, double cx, double cy, double headingRad, double floor)
+        static void AddFacility(Draft draft, ColonyLotView lot, int copy, double cx, double cy, double headingRad, double floor, bool skipSpaceportPads = false)
         {
             var (b, skin) = (draft.Mesh, draft.Skin);
             double cos = Math.Cos(headingRad), sin = Math.Sin(headingRad);
@@ -241,6 +241,9 @@ namespace Pulsar4X.Client.Rendering
                 if (!(rx > 0) || !(ry > 0) || n != pad && IsInsideAnother(lot.Solids, n))
                     continue;
                 var zone = lot.Zones[solid.Zone];
+                // Item 74: the spaceport model's pads swap ends when the complex is mirrored, so the launch pads are drawn from the saved pad list instead.
+                if (skipSpaceportPads && lot.Kind == "spaceport" && (zone.Id.Contains("pad", StringComparison.Ordinal) || zone.Id.Contains("launch-tower", StringComparison.Ordinal)))
+                    continue;
                 double ox = (solid.MinX + solid.MaxX) / 2, oy = (solid.MinY + solid.MaxY) / 2;
                 double x = cx + ox * cos - oy * sin, y = cy + ox * sin + oy * cos;
                 bool round = solid.Form is "Cylinder" or "Dome" or "Ellipsoid" or "Cone" or "Tower" || solid.Form is "Pit" or "Shaft" && zone.Op is "disc" or "bell";
