@@ -514,6 +514,11 @@ public static class ThrumbroodAI
             db.MoveNote = "no biomass to burn";
             return;
         }
+        if (drive.PowerDraw_kW > 0 && !(ThrumbroodOrgans.PowerThrottle(creature) > 0))
+        {
+            db.MoveNote = "no power for drive";
+            return;
+        }
         try
         {
             creature.Manager!.Game.OrderHandler.HandleOrder(ThrustToTargetCmd.CreateCommand(creature.FactionOwnerID, creature, creature.StarSysDateTime, target));

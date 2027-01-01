@@ -338,6 +338,12 @@ All placeholders, all in `ThrumbroodSettings` (per faction; the two pairs marked
 | `IonFuelBurn_kgPerSPerKg` | `0.000004` | core |
 | `IonFuelType` | `"thrumbrood-biomass"` | core |
 | `IonEfficiency` | `0.7` | core |
+| `DriveInitialMass_kg` | `20` | item 72 (1 Jan 2027) |
+| `SolarTargetOutput_kWPerKg` | `0.16` | item 72 (1 Jan 2027) |
+| `PlasmaExhaustVelocity_ms` | `18_000` | item 72 (1 Jan 2027) |
+| `PlasmaFuelBurn_kgPerSPerKg` | `0.000009` | item 72 (1 Jan 2027) |
+| `PlasmaFuelType` | `"thrumbrood-biomass"` | item 72 (1 Jan 2027) |
+| `PlasmaEfficiency` | `0.6` | item 72 (1 Jan 2027) |
 | `SensorArea_m2PerKg` | `0.05` | core |
 | `SensorSensitivity_W` | `8e-12` | core |
 | `SensorPeakWavelength_nm` | `600` | core |
@@ -398,8 +404,8 @@ All placeholders, all in `ThrumbroodSettings` (per faction; the two pairs marked
 | `ReactorOrganMinStage` | `5` | D |
 | `JumpOrgan_MaxMassPerKg` | `200` | D |
 | `JumpOrgan_EnergyPerTonne_kJ` | `1_000` | D |
-| `ReactorOrgan_kWPerKg` | `1` | D |
-| `ReactorOrgan_BiomassKgPerKWh` | `0.05` | D |
+| `ReactorOrgan_kWPerKg` | `10` | item 72 (1 Jan 2027) |
+| `ReactorOrgan_BiomassKgPerKWh` | `0.005` | item 72 (1 Jan 2027) |
 | `CombatPassFrequency` (static) | `TimeSpan.FromSeconds(5)` | E |
 | `CombatPassFirstRunOffset` (static) | `TimeSpan.FromSeconds(2)` | E |
 | `HuntMassRatio` | `1.0` | E |

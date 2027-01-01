@@ -217,10 +217,16 @@ namespace Pulsar4X.Movement
                 }
                 newtonMoveDB.ManuverDeltaV = newtonThrust.HeldBurn(newtonMoveDB.ManuverDeltaV);
 
+                // Item 72: Thrumbrood electric drives throttle Newtonian intercepts to their live power (solar + reactor).
+                // Normal ships are left unchanged here so their combat behavior is not altered without review.
+                double burnRate = newtonThrust.FuelBurnRate;
+                if (newtonThrust.PowerDraw_kW > 0 && entity.HasDataBlob<Pulsar4X.Thrumbrood.ThrumbroodDB>())
+                    burnRate *= Pulsar4X.Thrumbrood.ThrumbroodOrgans.PowerThrottle(entity);
+
                 var result = OrbitalMath.IntegrateOneStep(
                     positionDB.RelativePosition, newtonMoveDB.CurrentVector_ms, newtonMoveDB.ManuverDeltaV,
                     massTotal_Kg, parentMass_kg,
-                    newtonThrust.ExhaustVelocity, newtonThrust.FuelBurnRate, dryMass_Kg,
+                    newtonThrust.ExhaustVelocity, burnRate, dryMass_Kg,
                     timeStepInSeconds);
 
                 positionDB.RelativePosition = result.Position;
