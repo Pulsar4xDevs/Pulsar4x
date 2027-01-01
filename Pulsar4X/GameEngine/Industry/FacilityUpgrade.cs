@@ -227,7 +227,10 @@ public static class FacilityUpgrade
         }
         // The plot passes to the new instance last, all or nothing, so a failed swap leaves the old mapping.
         if (ok && ColonyLayouts.Saved(colony) is { } layout)
-            ok = ColonyComplexes.Upgrade(layout, lineId, fresh.UniqueID, fresh.Design.UniqueID, FacilityFootprints.Of(fresh.Design, colony.Manager?.Game?.StartingGameData)) == null;
+        {
+            var upData = colony.Manager?.Game?.StartingGameData;
+            ok = ColonyComplexes.Upgrade(layout, lineId, fresh.UniqueID, fresh.Design.UniqueID, FacilityFootprints.Of(fresh.Design, upData), FacilityFootprints.ShapeOf(fresh.Design, upData)) == null;
+        }
 
         if (!ok)
         {

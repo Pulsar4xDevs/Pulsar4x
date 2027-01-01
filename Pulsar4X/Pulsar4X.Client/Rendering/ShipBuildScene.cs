@@ -19,7 +19,7 @@ namespace Pulsar4X.Client.Rendering
     public static class ShipBuildScene
     {
         /// <summary>How long a drawn hull launch takes, wall seconds.</summary>
-        public const double LaunchSeconds = 20;
+        public const double LaunchSeconds = 28;
 
         /// <summary>With no lot after the Spaceport, how far east of the pad the cradle stands, metres.</summary>
         public const double YardFallbackEastM = 120;
@@ -63,20 +63,51 @@ namespace Pulsar4X.Client.Rendering
             return null;
         }
 
+        /// <summary>Where the shipyard's slipway stands and which way a finished hull rolls out of it.</summary>
+        public readonly record struct YardPose(ColonyPadAnchor Anchor, double SlipwayHeadingRad, double ExitHeadingRad, double ClearDistanceM);
+
         /// <summary>
-        /// Where the cradle stands on the ground: the first cell of the lot of the design built on the saved layout's shipyard plot
-        /// (<see cref="ColonyLayoutView.Saved"/>, never a lot picked by list order), at the pad's height; <see cref="YardFallbackEastM"/>
-        /// east of the pad with no built shipyard.
+        /// Where the cradle stands on the ground and how it is oriented: the saved layout's built shipyard plot's slipway centre and
+        /// rotated heading (nose pointing out the open -X end of the slipway, away from the fabrication hall). Falls back to the lot's
+        /// first cell when a synthetic view has no footprint centre, or <see cref="YardFallbackEastM"/> east of the pad with no built shipyard.
         /// </summary>
-        public static ColonyPadAnchor YardOf(ColonyLayoutView? view, ColonyPadAnchor pad)
+        public static YardPose YardPoseOf(ColonyLayoutView? view, ColonyPadAnchor pad)
         {
             var yard = view?.Saved?.Plots.Where(p => p.Role == "shipyard" && p.Status == "Built" && p.DesignId != null).OrderBy(p => p.Id, StringComparer.Ordinal).FirstOrDefault();
             if (view != null && yard != null)
-                foreach (var lot in view.Lots)
-                    if (lot.DesignId == yard.DesignId && lot.Cells.Count > 0)
-                        return new ColonyPadAnchor(lot.Cells[0].CentreX, lot.Cells[0].CentreY, pad.UpM, pad.Source);
-            return new ColonyPadAnchor(pad.EastM + YardFallbackEastM, pad.NorthM, pad.UpM, pad.Source);
+            {
+                var lot = view.Lots.FirstOrDefault(l => l.DesignId == yard.DesignId);
+                if (yard.FootprintCentre is { } fc)
+                {
+                    double heading = yard.HeadingRad;
+                    double cos = Math.Cos(heading), sin = Math.Sin(heading);
+                    double ox = -0.125 * yard.FootprintLengthM, oy = 0;
+                    if (lot != null)
+                    {
+                        var slip = lot.Solids.FirstOrDefault(s => s.Zone >= 0 && s.Zone < lot.Zones.Count
+                            && lot.Zones[s.Zone].Id.Contains("slipway", StringComparison.OrdinalIgnoreCase));
+                        if (slip != null)
+                        {
+                            ox = (slip.MinX + slip.MaxX) / 2;
+                            oy = (slip.MinY + slip.MaxY) / 2;
+                        }
+                    }
+                    double ex = fc.X + ox * cos - oy * sin;
+                    double ey = fc.Y + ox * sin + oy * cos;
+                    double clear = Math.Max(55, yard.FootprintLengthM * 0.52);
+                    return new YardPose(new ColonyPadAnchor(ex, ey, pad.UpM, pad.Source), heading, heading + Math.PI, clear);
+                }
+                if (lot != null && lot.Cells.Count > 0)
+                    return new YardPose(new ColonyPadAnchor(lot.Cells[0].CentreX, lot.Cells[0].CentreY, pad.UpM, pad.Source), yard.HeadingRad, yard.HeadingRad + Math.PI, 60);
+            }
+            return new YardPose(new ColonyPadAnchor(pad.EastM + YardFallbackEastM, pad.NorthM, pad.UpM, pad.Source), 0, Math.PI, 60);
         }
+
+        /// <summary>
+        /// Where the cradle stands on the ground: the saved layout's built shipyard slipway centre at the pad's height;
+        /// <see cref="YardFallbackEastM"/> east of the pad with no built shipyard.
+        /// </summary>
+        public static ColonyPadAnchor YardOf(ColonyLayoutView? view, ColonyPadAnchor pad) => YardPoseOf(view, pad).Anchor;
 
         /// <summary>
         /// The heading a launch leaves the pad on, radians counter-clockwise from east: the saved complex's first pad's stored downrange
