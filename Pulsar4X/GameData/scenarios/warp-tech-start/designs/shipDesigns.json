@@ -168,7 +168,8 @@
       "Name": "Starship",
       "Armor": {
         "Id": "stainless-steel-armor",
-        "Thickness": 12.75
+        "Thickness": 2,
+        "TopBottomThickness": 1
       },
       "Components": [
         { "Id": "default-design-passive-sensor-s50", "Amount": 1 },
