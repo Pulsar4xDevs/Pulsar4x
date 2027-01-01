@@ -642,6 +642,6 @@ public class CrossFactionHiringApiTests : ApiTestBase
         var result = _server.SubmitCommand(session, new DischargeCrewCommand(homeColony.Id, 1));
 
         Assert.That(result.Accepted, Is.False);
-        Assert.That(result.RejectionReason, Is.EqualTo("Faction does not control the commanded entity."));
+        Assert.That(result.RejectionReason, Is.EqualTo("Entity not found, or faction does not control the commanded entity."));
     }
 }
