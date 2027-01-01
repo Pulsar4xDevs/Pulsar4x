@@ -197,8 +197,12 @@ namespace Pulsar4X.Client
                 // Debug builds have the git hash displayed in the bottom left corner
                 compare = 1;
 #endif
+                // Settings is a single window with no child windows, so its rendered count matches the fallback below.
+                // Keep the title screen closed until Settings closes and brings it back itself.
+                bool settingsOpen = _state.WindowManager.TryGetUniqueWindow<SettingsWindow>(out var settingsWindow) && settingsWindow.GetActive();
+
                 // Open the main menu if no other windows are open
-                if(ImGui.GetIO().MetricsRenderWindows == compare)
+                if(!settingsOpen && ImGui.GetIO().MetricsRenderWindows == compare)
                     MainMenuItems.GetInstance().SetActive(true);
                 return;
             }
