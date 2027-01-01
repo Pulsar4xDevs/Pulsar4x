@@ -18,7 +18,7 @@ and "Quickstart" first, had no Resume at all, never said when the game was last 
   only when there is a save; then New game takes the lead.
 - New game, Quickstart, Load game: rows with a glyph, the name and one line on what each does. Load is faded with "No saves
   yet" when there are none.
-- Quiet links under them: Send feedback (F8 key cap), Discord, Exit. The version at the bottom right.
+- Quiet links under them: Send feedback (F8 key cap), Settings, Discord, Exit. Settings opens the same window as in a game (without the Game tab), so Experimental > Multiplayer can be switched on before a game is started; closing it returns to the title screen. The version at the bottom right.
 - Join server, Host a save and the Host Console, the multiplayer parts of New Game (scenarios with several players, autosave,
   hosting and the browser UI) and the running-server cards below show only when "Multiplayer" is on under Settings, Display &
   Interface, Experimental (`GameSettings.ShowMultiplayer`, off by default). Off, both menus are the single-player ones.

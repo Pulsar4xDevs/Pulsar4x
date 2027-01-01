@@ -191,6 +191,13 @@ namespace Pulsar4X.Client
                 SetActive(false);
             }
             lx += w1 + 8;
+            // Settings before a game exists too, so options such as Experimental > Multiplayer can be switched on from here.
+            if (Link("menu-settings", new Vector2(lx, y), Kit.Glyph.Gear, "Settings", "", out float wSettings))
+            {
+                SettingsWindow.GetInstance().OpenFromTitle();
+                SetActive(false);
+            }
+            lx += wSettings + 8;
             if (Link("menu-discord", new Vector2(lx, y), Kit.Glyph.Person, "Discord", "", out float w2))
                 OpenDiscord();
             lx += w2 + 8;

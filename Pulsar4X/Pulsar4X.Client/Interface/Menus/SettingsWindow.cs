@@ -25,6 +25,15 @@ namespace Pulsar4X.Client
         private bool _selectMapTab = false;
         private readonly SettingsAutoSave _autoSave;
 
+        /// <summary>Opened from the title screen: the title screen comes back when this closes, unless a game is loaded by then.</summary>
+        private bool _returnToTitle;
+
+        internal void OpenFromTitle()
+        {
+            _returnToTitle = true;
+            SetActive(true);
+        }
+
         internal void OpenOnMapTab()
         {
             _selectMapTab = true;
@@ -143,6 +152,13 @@ namespace Pulsar4X.Client
                 
                     }
                 }
+            }
+
+            if (!IsActive && _returnToTitle)
+            {
+                _returnToTitle = false;
+                if (!_uiState.IsGameLoaded)
+                    MainMenuItems.GetInstance().SetActive(true);
             }
 
             // Also when the window was just closed with a control still held. A dev autotest saves nothing.
