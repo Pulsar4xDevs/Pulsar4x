@@ -859,6 +859,15 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 
 ## Open
 
+### Close-up ships R3 leftovers: dorsal Command Room, the nose sensor in front of the deck, the nose pinch, supports through parts
+
+2027-01-01, branch `ada/item47r3-20270101` (`plans/close-up-ships-r3.md`). Not built in round 3, for want of time:
+
+1. A dorsal Command Room. `LayoutFace` and `ShapeFaces` have no Dorsal; the only top-of-hull mount is the scanners' spine mount (`SpineMount`, `LayoutSlotInput.Scanner`), which stands a part wholly outside the armour and turns its fore end straight up. A bridge on top wants its own mount: straddling the top armour, lying flat, placed by the solver on the spine, its hull plates left out on the map as `ShipMapModels.MeshOf` does now for a fore or side room, and its exposure in the damage scene as a straddler's.
+2. The sensor still sits in front of the observation deck: sensors default to the fore face (`LayoutStyle.SensorFace`), and `AutoLayoutSolver.PlaceExternals` scans the fore row from the centreline, so it lands on the deck's tip. If we move it, the scan could start beside the fore straddler, or a design with an external Command Room could mount its sensor dorsally by default; both move the sensor on every stock ship.
+3. The hull necks in fore of the Hardened Command Room and swells again round the nose sensor. The 3D hull there is the damage model's armour too (`ShipSceneCache.ShapedHull`: Wrap, Slopes, Mould), so smoothing it changes armour.
+4. `ShipSupports` struts (the damage scene's, with mass and strength) still cross parts in the designer here and there; only the view's spine truss is routed round the parts.
+
 ### A destroyed entity is in a save made before the next step of time
 
 2026-12-30, job rations-item. `Entity.Destroy` only tags; `EntityManager.RemoveTaggedEntitys` takes it away with the next pulse. A save in between keeps it, and after a load it is there again: an army that had just joined another (`Reinforcements.Order` with both at one place, then `Game.Save`) was back beside the one that has its groups. Seen in a test, before `GroundFuelTests.Rations_StayWithAnArmy_...` was made to sweep first; not tried in the game, where it would take an order and a save while time stands still. Saving could sweep first or leave out who is not `IsValid`.
