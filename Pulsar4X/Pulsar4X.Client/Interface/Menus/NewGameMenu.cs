@@ -451,12 +451,11 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
 
         DisplayGalaxyOptions();
 
-        string? autosaveError = null;
+        ImGui.NewLine();
+        DisplayHelpers.Header("AUTOSAVE");
+        string? autosaveError = AutosaveSettingsPanel.Draw(ref _autosaveEnabled, ref _autosaveDays, ref _autosaveCount);
         if (_uiState.GameSettings.ShowMultiplayer)
         {
-            ImGui.NewLine();
-            DisplayHelpers.Header("AUTOSAVE");
-            autosaveError = AutosaveSettingsPanel.Draw(ref _autosaveEnabled, ref _autosaveDays, ref _autosaveCount);
             ImGui.NewLine();
             DisplayHelpers.Header("MULTIPLAYER");
             ImGui.Checkbox("Host as a multiplayer server", ref _host);

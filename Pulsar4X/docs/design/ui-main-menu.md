@@ -19,9 +19,9 @@ and "Quickstart" first, had no Resume at all, never said when the game was last 
 - New game, Quickstart, Load game: rows with a glyph, the name and one line on what each does. Load is faded with "No saves
   yet" when there are none.
 - Quiet links under them: Send feedback (F8 key cap), Settings, Discord, Exit. Settings opens the same window as in a game (without the Game tab), so Experimental > Multiplayer can be switched on before a game is started; closing it returns to the title screen. The version at the bottom right.
-- Join server, Host a save and the Host Console, the multiplayer parts of New Game (scenarios with several players, autosave,
-  hosting and the browser UI) and the running-server cards below show only when "Multiplayer" is on under Settings, Display &
+- Join server, Host a save and the Host Console, the multiplayer parts of New Game (scenarios with several players, hosting and the browser UI) and the running-server cards below show only when "Multiplayer" is on under Settings, Display &
   Interface, Experimental (`GameSettings.ShowMultiplayer`, off by default). Off, both menus are the single-player ones.
+- The autosave options in New Game, and in Settings, Game, are always shown: local games autosave whether or not multiplayer is shown.
 - Right of the column, "Running on this computer": a card for each Pulsar4X.Server.Host running here (one started by
   hand, perhaps an old build). Found by the discovery file each server writes to `<LocalApplicationData>/Pulsar4X/servers/<pid>.json`
   (`ServerDiscovery`, Pulsar4X.Api), and on Linux by the /proc command line of a server too old to write one; rescanned

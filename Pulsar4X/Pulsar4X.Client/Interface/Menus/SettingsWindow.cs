@@ -383,7 +383,7 @@ namespace Pulsar4X.Client
                     settings.ShowMultiplayer = showMultiplayer;
                 }
                 if (ImGui.IsItemHovered())
-                    SetTooltipUnformatted("Adds hosting and joining servers to the menus and to New Game, with the Host Console, the browser UI and autosaves.\nUnfinished. A server that is already running goes on when this is switched off.");
+                    SetTooltipUnformatted("Adds hosting and joining servers to the menus and to New Game, with the Host Console and the browser UI.\nUnfinished. A server that is already running goes on when this is switched off.");
             }
         }
 
@@ -601,8 +601,6 @@ namespace Pulsar4X.Client
             if (ImGui.IsItemHovered())
                 SetTooltipUnformatted("On (default): every fight simulates gas and fire.\nOff: fights with no player ship skip it, which is faster.");
 
-            if (!_uiState.GameSettings.ShowMultiplayer && _uiState.Lifecycle?.IsRemote != true)
-                return;
             ImGui.Spacing();
             ImGui.Text("Autosave");
             ImGui.Separator();

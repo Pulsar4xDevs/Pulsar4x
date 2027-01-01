@@ -111,6 +111,20 @@ public class MultiFactionEarthPhase6Tests
     }
 
     [Test]
+    public void Bloc_TakenOverByAHuman_KeepsItsTaxIncome()
+    {
+        var amc = Named("Americas Compact");
+        _game.AdditionalHumanFactionIds.Add(amc.FactionOwnerID);
+        Assert.That(_game.IsHumanFaction(amc.FactionOwnerID), Is.True);
+        var t0 = amc.StarSysDateTime.Date;
+        var first = NextFirst(t0);
+        PayDaily(t0, first);
+        var tax = Lines(amc, TransactionCategory.Tax).Single();
+        Assert.That(tax.Amount, Is.GreaterThan(0));
+        Assert.That(tax.Amount, Is.EqualTo(FactionSpending.Residents(Info(amc)) * 5m));
+    }
+
+    [Test]
     public void CommuterWages_ArePaidIntoTheBlocsFunds()
     {
         var amc = Named("Americas Compact");

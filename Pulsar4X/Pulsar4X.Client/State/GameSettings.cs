@@ -86,8 +86,8 @@ namespace Pulsar4X.Client
 
         /// <summary>
         /// Shows the multiplayer parts of the client, which are still experimental: hosting and joining, the Host Console, the cards
-        /// of running servers and their browser UI, the multiplayer scenarios and hosting options of a new game, and the autosave
-        /// that came with them. Off leaves the single-player client, and local games do not autosave.
+        /// of running servers and their browser UI, and the multiplayer scenarios and hosting options of a new game. Off leaves the
+        /// single-player client. Autosave works either way.
         /// </summary>
         public bool ShowMultiplayer { get; set; } = false;
 

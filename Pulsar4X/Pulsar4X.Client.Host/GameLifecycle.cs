@@ -691,9 +691,6 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider, IColony
         _server?.Dispose();
         _game = game;
         _server = new EngineGameServer(game);
-        // Autosave belongs to the experimental multiplayer features: a local game takes none while they are hidden. Read live.
-        var heldByServer = game.Autosaver.SuspendWhen;
-        game.Autosaver.SuspendWhen = () => !_state.GameSettings.ShowMultiplayer || heldByServer?.Invoke() == true;
         _client = ClientFactory.CreateLocalClient(_server);
         _playerFaction = null;
         _remote = null;
