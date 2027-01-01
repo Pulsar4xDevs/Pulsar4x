@@ -240,7 +240,7 @@ namespace Pulsar4X.Client
             Kit.Tip("A rule's Make and Recycle are orders to the industry head; Buy and Sell to the market head. Without the head, they do nothing. Mines, farms and other producers that run on their own follow Make without a head.");
             ImGui.SameLine(0, 10);
 
-            int relocations = offices.Sum(o => o.Office.GetView<MarketView>()?.Goods.Count(g => g.Relocation) ?? 0);
+            int relocations = offices.Sum(o => o.Office.GetView<MigrationView>()?.Routes.Count ?? 0);
             int hauls = offices.Sum(o => o.Count) - relocations;
             if (Kit.StatTile("kpi-hauls", "Under way", hauls + relocations == 0 ? "nothing" : $"{hauls} {(hauls == 1 ? "haul" : "hauls")}",
                     relocations > 0 ? $"and {relocations} {(relocations == 1 ? "relocation" : "relocations")} of people" : "no relocations",
@@ -311,7 +311,7 @@ namespace Pulsar4X.Client
             return list;
         }
 
-        /// <summary>Every market office with relocations or hauls the faction can see: yours first, then other factions' that grant you trade.</summary>
+        /// <summary>Every colony with people waiting to move or hauls the faction can see: yours first, then other factions' that grant you trade.</summary>
         private static List<(string SystemId, EntitySnapshot Office, int Count)> HaulOffices(IClientGalaxy galaxy)
         {
             var list = new List<(string, EntitySnapshot, int)>();
@@ -322,7 +322,7 @@ namespace Pulsar4X.Client
                 foreach (var e in system.Entities)
                 {
                     if (e.Kind != BodyKind.Colony) continue;
-                    int relocations = e.GetView<MarketView>()?.Goods.Count(g => g.Relocation) ?? 0;
+                    int relocations = e.GetView<MigrationView>()?.Routes.Count ?? 0;
                     int hauls = e.GetView<IntelBookView>()?.Rows.Count(r => r.Kind == IntelKind.Haul) ?? 0;
                     if (relocations + hauls > 0)
                         list.Add((summary.SystemId, e, relocations + hauls));

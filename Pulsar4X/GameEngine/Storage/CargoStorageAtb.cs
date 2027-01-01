@@ -48,9 +48,11 @@ public class CargoStorageAtb : IComponentDesignAttribute
         }
     }
 
-    public void OnComponentUninstallation(Entity parentEntity, ComponentInstance componentInstance)
-    {
+    public void OnComponentUninstallation(Entity parentEntity, ComponentInstance componentInstance) { }
 
+    public void OnComponentRemoved(Entity parentEntity, ComponentInstance componentInstance)
+    {
+        StorageSpaceProcessor.ShrinkAfterHoldLost(parentEntity, StoreTypeID);
     }
 
     public string AtbName()

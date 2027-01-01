@@ -36,7 +36,7 @@ namespace Pulsar4X.Client
 
         private void GoodPage(List<Office> offices, Office office, string cargoId, IClientGalaxy galaxy)
         {
-            var good = office.Market.Goods.FirstOrDefault(g => g.CargoId == cargoId && !g.Relocation);
+            var good = office.Market.Goods.FirstOrDefault(g => g.CargoId == cargoId);
             string name = GoodName(office, cargoId);
             var system = galaxy.GetSystem(office.SystemId);
             DateTime now = system?.DateTime ?? DateTime.MinValue;

@@ -987,7 +987,7 @@ namespace Pulsar4X.Client
                     max > 0 && used / max > 0.95 ? Kit.Warning : Kit.Muted, () => StockPanel.GetInstance().Open(colony.Id)));
             }
             if (colony.GetView<MarketView>() is { } market)
-                tiles.Add(("fn-market", Kit.Glyph.Coins, "Market", $"{MarketTabDisplay.OfficeSlots(market)} of {market.Capacity} listed", Kit.Muted,
+                tiles.Add(("fn-market", Kit.Glyph.Coins, "Market", $"{market.Goods.Count} of {market.Capacity} listed", Kit.Muted,
                     () => MarketPanel.GetInstance().Open(colony.Id)));
             if (colony.GetView<ColonyView>() != null)
             {

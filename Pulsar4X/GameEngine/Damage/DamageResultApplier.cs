@@ -78,9 +78,8 @@ public static class DamageResultApplier
                 if (MagazineCookOff.Take(ship, component, Centres) is { } magazine)
                     (magazines ??= new List<MagazineCookOff.Pending>()).Add(magazine);
                 component.HealthPercent = 0;
-                ship.RemoveComponent(component);
                 // A destroyed hold takes its volume with it; what no longer fits is thrown clear as salvage crates.
-                Pulsar4X.Storage.StorageSpaceProcessor.ShrinkAfterHoldLost(ship, component);
+                ship.RemoveComponent(component);
                 destroyed++;
             }
         }

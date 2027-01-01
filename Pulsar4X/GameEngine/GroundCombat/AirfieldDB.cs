@@ -31,8 +31,10 @@ public class AirfieldAtb : IComponentDesignAttribute
             parentEntity.SetDataBlob(new AirfieldDB());
     }
 
+    public void OnComponentUninstallation(Entity parentEntity, ComponentInstance componentInstance) { }
+
     /// <summary>Air groups that have no stand any more stay on the ground, until there is one again or they are sent elsewhere.</summary>
-    public void OnComponentUninstallation(Entity parentEntity, ComponentInstance componentInstance)
+    public void OnComponentRemoved(Entity parentEntity, ComponentInstance componentInstance)
     {
         if (parentEntity.TryGetDataBlob<AirfieldDB>(out var airfield) && airfield.Groups.Count == 0 && Airfields.StandsOf(parentEntity) == 0)
             parentEntity.RemoveDataBlob<AirfieldDB>();

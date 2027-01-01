@@ -194,7 +194,7 @@ namespace Pulsar4X.Factions
                 {
                     foreach (var listing in book.Listings.Values)
                     {
-                        if (listing.Relocation || string.IsNullOrEmpty(listing.CargoId))
+                        if (string.IsNullOrEmpty(listing.CargoId))
                             continue;
                         if (listing.BuyQuantity > 0)
                         {
@@ -229,7 +229,7 @@ namespace Pulsar4X.Factions
                 {
                     foreach (var listing in npcBook.Listings.Values)
                     {
-                        if (listing.Relocation || listing.BuyQuantity <= 0 || string.IsNullOrEmpty(listing.CargoId))
+                        if (listing.BuyQuantity <= 0 || string.IsNullOrEmpty(listing.CargoId))
                             continue;
                         decimal seedAsk = EnergyPricing.SeedAsk(game, npcInfo, listing.CargoId);
                         if (seedAsk > 0 && listing.Bid > seedAsk)
@@ -248,7 +248,7 @@ namespace Pulsar4X.Factions
                 {
                     foreach (var listing in playerBook.Listings.Values)
                     {
-                        if (listing.Relocation || listing.BuyQuantity <= 0 || string.IsNullOrEmpty(listing.CargoId))
+                        if (listing.BuyQuantity <= 0 || string.IsNullOrEmpty(listing.CargoId))
                             continue;
                         decimal seedAsk = EnergyPricing.SeedAsk(game, playerInfo, listing.CargoId);
                         if (seedAsk > 0 && listing.Bid >= seedAsk)
@@ -917,7 +917,7 @@ namespace Pulsar4X.Factions
             double use = 0;
             foreach (var colony in Colonies(system))
             {
-                if (MarketBook.TryGet(colony, cargoId, out var listing) && !listing.Relocation)
+                if (MarketBook.TryGet(colony, cargoId, out var listing))
                     buy += Math.Max(0, listing.BuyQuantity);
                 if (colony.TryGetDataBlob<ColonyMarketPolicyDB>(out var policy)
                     && policy.Rows.TryGetValue(cargoId, out var row) && row.UsePerDay > 0)
@@ -1236,7 +1236,7 @@ namespace Pulsar4X.Factions
             {
                 if (seller.Id == buyer.Id || !FactionStanceRules.CanTrade(game, buyer.FactionOwnerID, seller.FactionOwnerID))
                     continue;
-                if (MarketBook.TryGet(seller, cargoId, out var sell) && !sell.Relocation
+                if (MarketBook.TryGet(seller, cargoId, out var sell)
                     && sell.SellQuantity > 0 && sell.Ask > 0
                     && (lowest <= 0 || sell.Ask < lowest))
                     lowest = sell.Ask;

@@ -45,7 +45,7 @@ Status: built 2026-12-20 on `ui-work`, **not played**. Same principles as Produc
   says each bound in words with who acts on it ("Idle: no industry head is seated here" in yellow), then the existing
   four-handle slider (every handle drags, seated head or not; the old tab disabled a handle without its head, which read
   as a broken slider), Type numbers (the typed editor) and Clear rule; Market listing. Then the other places that hold it.
-- **Hauls page**: a card per office (yours, then others' through a trade grant): relocations, migration, and each haul as
+- **Hauls page**: a card per office (yours, then others' through a trade grant): migration, and each haul as
   "from > to · fee · carried by ship" (yellow while waiting for a ship) with its buttons.
 
 The tutorial's ids are kept: `stock-location:<id>` on the chips, `stock-section:goods|hauls` on the switch, and

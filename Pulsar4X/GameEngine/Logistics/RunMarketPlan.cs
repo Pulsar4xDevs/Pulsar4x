@@ -118,7 +118,7 @@ public class RunMarketPlan : IGoalPlanner
                 Deficit = buyHold - stock,
                 Surplus = Math.Max(0, stock - sellHold),
                 Tier = SlotTier(managedEntity, row, cargoId),
-                Holder = MarketBook.TryGet(managedEntity, cargoId, out var standing) && !standing.Relocation,
+                Holder = MarketBook.TryGet(managedEntity, cargoId, out _),
             });
         }
         foreach (var item in ranked)
@@ -143,9 +143,9 @@ public class RunMarketPlan : IGoalPlanner
             return string.CompareOrdinal(a.CargoId, b.CargoId);
         });
 
-        // Listings no row here owns (none in practice) keep their slots; relocations never take one.
+        // Listings no row here owns (none in practice) keep their slots.
         int capacity = book.Capacity < 0 ? 0 : book.Capacity;
-        int free = capacity - book.Listings.Count(pair => !pair.Value.Relocation && !policy.Rows.ContainsKey(pair.Key));
+        int free = capacity - book.Listings.Count(pair => !policy.Rows.ContainsKey(pair.Key));
         var actions = new List<EntityAction>();
         var notes = new List<string>();
         RowWork? lastSeated = null;
@@ -178,7 +178,7 @@ public class RunMarketPlan : IGoalPlanner
                 }
                 else if (item.Holder)
                     ShipLogBook.NoteMarketChange(managedEntity, $"{NameOf(info, item.CargoId)} ({item.Row.SlotScore}) lost its slot{by}");
-                RemoveOwnListing(managedEntity, item.CargoId);
+                MarketBook.RemoveListing(managedEntity, item.CargoId);
                 notes.Add($"{item.CargoId} skipped for capacity");
                 continue;
             }
@@ -208,7 +208,7 @@ public class RunMarketPlan : IGoalPlanner
             if (empty)
             {
                 // Nothing to buy or sell: no listing, so the slot is free for a row that trades.
-                RemoveOwnListing(managedEntity, item.CargoId);
+                MarketBook.RemoveListing(managedEntity, item.CargoId);
                 item.Row.ListedSince = null;
                 item.Row.NoSlotSince = null;
                 continue;
@@ -273,13 +273,6 @@ public class RunMarketPlan : IGoalPlanner
     static string NameOf(FactionInfoDB? info, string cargoId)
         => info?.Data.CargoGoods.Contains(cargoId) == true && info.Data.CargoGoods.GetAny(cargoId) is { } good ? good.Name
             : info != null && info.IndustryDesigns.TryGetValue(cargoId, out var design) && design != null ? design.Name : cargoId;
-
-    /// <summary>Drops the colony's ordinary listing for the item (a relocation listing stays).</summary>
-    static void RemoveOwnListing(Entity colony, string cargoId)
-    {
-        if (MarketBook.TryGet(colony, cargoId, out var existing) && !existing.Relocation)
-            MarketBook.RemoveListing(colony, cargoId);
-    }
 
     static bool ListingMatches(Entity colony, MarketListing desired)
     {

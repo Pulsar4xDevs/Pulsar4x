@@ -254,7 +254,7 @@ public static class BlocDemand
             var offers = new List<(Entity seller, MarketListing listing)>();
             foreach (var seller in sellers)
             {
-                if (MarketBook.TryGet(seller, want.cargoId, out var sell) && !sell.Relocation
+                if (MarketBook.TryGet(seller, want.cargoId, out var sell)
                     && sell.SellQuantity > 0 && sell.Ask > 0 && sell.Ask <= want.bid)
                     offers.Add((seller, sell));
             }

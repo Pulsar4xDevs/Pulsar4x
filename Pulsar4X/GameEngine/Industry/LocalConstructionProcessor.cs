@@ -322,7 +322,6 @@ public class LocalConstructionProcessor : IFullRateHotloopProcessor
                 return false;
             }
             ship.RemoveComponent(part);
-            ShrinkShipStore(ship, part);
             removed.Add(part);
         }
 
@@ -508,18 +507,6 @@ public class LocalConstructionProcessor : IFullRateHotloopProcessor
                 yard.FactionOwnerID,
                 yard.Manager.ManagerID,
                 ship.Id));
-    }
-
-    /// <summary>A hold taken off a ship takes its volume with it (the hold was emptied first).</summary>
-    static void ShrinkShipStore(Entity ship, ComponentInstance part)
-    {
-        if (!part.Design.TryGetAttribute<CargoStorageAtb>(out var hold)
-            || !ship.TryGetDataBlob<CargoStorageDB>(out var cargo)
-            || !cargo.TypeStores.TryGetValue(hold.StoreTypeID, out var store))
-            return;
-        double cut = Math.Min(hold.MaxVolume, store.MaxVolume);
-        store.MaxVolume -= cut;
-        store.FreeVolume = Math.Max(0, store.FreeVolume - cut);
     }
 
     static void AdoptDesign(Entity yard, Entity ship, ShipRefitJob job)

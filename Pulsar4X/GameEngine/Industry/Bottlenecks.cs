@@ -126,7 +126,7 @@ public static class Bottlenecks
         long bestUnits = 0;
         foreach (var market in AllColonies(game))
         {
-            if (market.Id == colony.Id || !MarketBook.TryGet(market, good.UniqueID, out var listing) || listing.Relocation
+            if (market.Id == colony.Id || !MarketBook.TryGet(market, good.UniqueID, out var listing)
                 || listing.SellQuantity <= 0
                 || !FactionStanceRules.CanTrade(game, colony.FactionOwnerID, market.FactionOwnerID))
                 continue;

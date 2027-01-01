@@ -128,11 +128,7 @@ namespace Pulsar4X.Client
             Log(FormattableString.Invariant($"Transfer: {earth.GetName(player)} to {ship.GetName(player)}, {CargoTransferProcessor.CalcDVDifference_m(earth, ship):0} m/s"));
             if (earth.TryGetDataBlob<ComponentInstancesDB>(out var instances))
                 foreach (var port in instances.ComponentsByDesign.Values.SelectMany(l => l).Where(c => c.Design.HasAttribute<CargoTransferAtb>()).ToList())
-                {
                     earth.RemoveComponent(port);
-                    // RemoveComponent runs the hook before it takes the part out (agent-notes): recalculate again now it is gone.
-                    port.Design.GetAttribute<CargoTransferAtb>().OnComponentUninstallation(earth, port);
-                }
             Log("Removed Earth's Spaceport for the shot: " + (SurfaceLaunch.BlockedReason(earth, ship, player) ?? "(not blocked)"));
             if (!earth.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
             var item = cargoStorageDB.TypeStores.Values.SelectMany(t => t.CurrentStoreInUnits.Where(u => u.Value > 0)
