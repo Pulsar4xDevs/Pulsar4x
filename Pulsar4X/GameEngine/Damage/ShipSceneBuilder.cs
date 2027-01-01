@@ -41,7 +41,7 @@ namespace Pulsar4X.Damage;
 /// what the tanks and holds hold right now (their contents blocks, mass and blended material) are left out, so burning fuel
 /// or moving cargo does not invalidate a saved engine blob; the scene itself still carries the live contents.</para>
 /// </summary>
-public static class ShipSceneBuilder
+public static partial class ShipSceneBuilder
 {
     public const string PlanSliceId = "plan";
 
@@ -247,7 +247,8 @@ public static class ShipSceneBuilder
         var sunk = live.Where(l => ShipDesignLayout.SlotInput(l.SlotId, l.Design, data) is { DorsalMount: true, Scanner: false }).Select(l => l.SlotId).ToHashSet(StringComparer.Ordinal);
         HangSpinePanels(volumes, layout, hull, style.ApplyTo(LayoutSettings.Default).ExternalStandoffM, sunk);
         // Item 47 R5: after a dorsal Command Room is lifted onto the hull, wrap its internal block.
-        hull = WrapBridgeInternals(hull, layout, volumes, margin);
+        if (!posed)
+            hull = WrapBridgeInternals(hull, layout, volumes, margin);
         if (!posed)
             AddWarpRings(volumes, storedVolumes, hull, liveParts, layout.Slots.Where(s => s.Side == SlotSide.Outside).Select(s => s.SlotId).ToHashSet(StringComparer.Ordinal));
         if (support != null)
@@ -887,146 +888,6 @@ public static class ShipSceneBuilder
     /// and a nose sensor), raise each station and moulded ray to the smaller of the fullest sections before and after it so the
     /// nose runs cleanly without a waist. The pointed tip stays.
     /// </summary>
-    /// <summary>
-    /// Item 47 R5: wrap an exposed Command Room's internal block in the shared hull, and leave the raised cab proud.
-    /// The room is drawn low in its box (58% of the height); the cab stands on that roof, still inside the one solid.
-    /// A dorsal room sits on the hull, so the hull is raised over the room's footprint up to that roof, and the belly is
-    /// moulded back. A fore room's nose is already tall enough to bury the cab, so the roof over the internal block is
-    /// moulded down to the lowered roof, and the station is widened where the block's corners stick out.
-    /// </summary>
-    internal static HullBody3D WrapBridgeInternals(HullBody3D hull, ShipLayout layout, IReadOnlyList<ModuleVolume3D> volumes, double marginM)
-    {
-        if (hull.Stations.Count < 2)
-            return hull;
-        const double roomShare = 0.58;
-        var rooms = volumes.Where(v => v.Solid != null && v.ZoneId == "observation-deck").Select(v => v.SlotId).Distinct(StringComparer.Ordinal).ToList();
-        if (rooms.Count == 0)
-            return hull;
-        var st = hull.Stations.ToList();
-        int n = hull.Mould is { Count: > 0 } existing && existing[0].Count >= 4 ? existing[0].Count : MouldSides;
-        var mould = new List<double[]>();
-        for (int i = 0; i < st.Count; i++)
-        {
-            var row0 = new double[n];
-            for (int k = 0; k < n; k++)
-                row0[k] = hull.Mould is { Count: > 0 } m && i < m.Count && k < m[i].Count ? m[i][k] : 1.0;
-            mould.Add(row0);
-        }
-        bool changed = false;
-        foreach (var slotId in rooms)
-        {
-            var slot = layout.Find(slotId);
-            if (slot == null)
-                continue;
-            var solids = volumes.Where(v => v.SlotId == slotId && v.Solid != null).Select(v => v.Solid!).ToList();
-            if (solids.Count == 0)
-                continue;
-            double zMin = solids.Min(z => z.CenterM.Z - z.HeightM / 2);
-            double zMax = solids.Max(z => z.CenterM.Z + z.HeightM / 2);
-            double loweredRoof = zMin + roomShare * (zMax - zMin);
-            var inner = solids.Where(z => z.ZoneId != "observation-deck").ToList();
-            if (inner.Count == 0)
-                inner = solids;
-            double innerMinX = inner.Min(z => z.CenterM.X - z.LengthM / 2);
-            double innerMaxX = inner.Max(z => z.CenterM.X + z.LengthM / 2);
-            double roomMinX = solids.Min(z => z.CenterM.X - z.LengthM / 2);
-            double roomMaxX = solids.Max(z => z.CenterM.X + z.LengthM / 2);
-            double halfW = solids.Max(z => Math.Abs(z.CenterM.Y) + z.WidthM / 2);
-            bool dorsal = slot.Spine == Pulsar4X.Ships.Layout.SpineMount.Dorsal;
-            double cy = (slot.RectM.MinY + slot.RectM.MaxY) / 2;
-            bool side = !dorsal && Math.Abs(cy) > 0.6 * slot.RectM.Width / 2 + 0.5;
-            if (side)
-                continue;
-            if (dorsal)
-            {
-                double target = loweredRoof + marginM;
-                double x0 = roomMinX, x1 = roomMaxX;
-                void Ensure(double x)
-                {
-                    if (x <= st[0].XM || x >= st[^1].XM)
-                        return;
-                    int i = 1;
-                    while (i < st.Count - 1 && st[i].XM < x - 1e-6)
-                        i++;
-                    if (Math.Abs(st[i].XM - x) < 1e-4 || Math.Abs(st[i - 1].XM - x) < 1e-4)
-                        return;
-                    var (w, h) = HullHalvesAt(new HullBody3D(hull.LengthM, hull.BeamM, hull.DiameterM, st), x);
-                    st.Insert(i, new HullStation(x, w, h));
-                    var row = new double[n];
-                    for (int k = 0; k < n; k++)
-                        row[k] = mould[i][k];
-                    mould.Insert(i, row);
-                }
-                Ensure(x0);
-                Ensure(x1);
-                for (int i = 0; i < st.Count; i++)
-                {
-                    if (st[i].XM < x0 - 1e-4 || st[i].XM > x1 + 1e-4)
-                        continue;
-                    double oldH = st[i].HalfHeightM, oldW = st[i].HalfWidthM;
-                    if (oldH < 1e-6)
-                        continue;
-                    var top = HullSection.Point(hull with { Stations = st, Mould = mould }, i, Math.PI / 2);
-                    if (top.Z >= target - 1e-3 && oldW >= halfW + marginM - 1e-3)
-                        continue;
-                    // Existing mould may already pull the roof in: raise the station so the moulded roof still reaches the target.
-                    double topFactor = oldH > 1e-6 ? Math.Clamp(top.Z / oldH, 0.2, 1) : 1;
-                    double newH = Math.Max(oldH, target / topFactor);
-                    double newW = Math.Max(oldW, halfW + marginM);
-                    st[i] = st[i] with { HalfHeightM = newH, HalfWidthM = newW };
-                    for (int k = 0; k < n; k++)
-                    {
-                        double ang = 2 * Math.PI * k / n;
-                        double v = Math.Sin(ang);
-                        if (v < 0.15)
-                        {
-                            double keep = mould[i][k] * (v < -0.2 ? oldH / newH : oldW / newW);
-                            mould[i][k] = Math.Clamp(keep, 0.05, 1);
-                        }
-
-                    }
-                    changed = true;
-                }
-            }
-            else
-            {
-                double targetTop = loweredRoof + marginM;
-                double wantHalfW = halfW + marginM;
-                for (int i = 0; i < st.Count; i++)
-                {
-                    double x = st[i].XM;
-                    if (x < innerMinX - 1e-4 || x > innerMaxX + 1e-4)
-                        continue;
-                    if (st[i].HalfHeightM < 1e-6 || st[i].HalfWidthM < 1e-6)
-                        continue;
-                    if (st[i].HalfWidthM + 1e-6 < wantHalfW)
-                    {
-                        st[i] = st[i] with { HalfWidthM = wantHalfW };
-                        changed = true;
-                    }
-                    var top = HullSection.Point(hull with { Stations = st, Mould = mould }, i, Math.PI / 2);
-                    if (top.Z <= targetTop + 1e-3)
-                        continue;
-                    double scale = targetTop / top.Z;
-                    for (int k = 0; k < n; k++)
-                    {
-                        double ang = 2 * Math.PI * k / n;
-                        double v = Math.Sin(ang);
-                        if (v <= 0.05)
-                            continue;
-                        double w = Math.Clamp((v - 0.05) / 0.55, 0, 1);
-                        double f = 1 - w * (1 - scale);
-                        mould[i][k] = Math.Min(mould[i][k], Math.Clamp(f, 0.05, 1));
-                    }
-                    changed = true;
-                }
-            }
-        }
-        if (!changed)
-            return hull;
-        return hull with { Stations = st, Mould = mould.Select(r => (IReadOnlyList<double>)r).ToList() };
-    }
-
     internal static HullBody3D SmoothNose(HullBody3D hull)
     {
         if (hull.Stations.Count < 3 || hull.Faces != null)
