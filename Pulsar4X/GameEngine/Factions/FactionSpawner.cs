@@ -418,6 +418,7 @@ namespace Pulsar4X.Factions
                 Workforce.Ensure(colony);
                 Workforce.Recalc(colony, initial: true);
                 ReserveKitStores(colony, cargo, cargoId);
+                TrimFoundingListings(colony, info);
                 Pulsar4X.Energy.ColonyPowerProcessor.Recalc(colony);
                 Pulsar4X.Energy.ColonyPowerProcessor.FillBatteries(colony);
             }
@@ -1305,6 +1306,41 @@ namespace Pulsar4X.Factions
                     existing?.Min,
                     existing?.IndustryMax,
                     Math.Max(existing?.Max ?? 0, amount));
+            }
+        }
+
+        /// <summary>
+        /// The colony's market posts its first listings while the colony is being created, before the kit's reserve rules are
+        /// written. Bring those listings in line with the rules, so a buyer cannot take the starter stock before the next
+        /// market pass.
+        /// </summary>
+        static void TrimFoundingListings(Entity colony, FactionInfoDB info)
+        {
+            if (!colony.TryGetDataBlob<LogiBaseDB>(out var book))
+                return;
+            bool managed = GameEngine.People.MarketSeat.ManagesMarket(colony);
+            if (!managed)
+                return;
+            foreach (var (id, listing) in book.Listings.ToList())
+            {
+                if (listing.Relocation || listing.SellQuantity <= 0 || StockRules.Get(colony, id)?.Max is not long max)
+                    continue;
+                if (!info.Data.CargoGoods.Contains(id))
+                    continue;
+                var good = info.Data.CargoGoods.GetAny(id);
+                if (good == null)
+                    continue;
+                long allowed = Math.Max(0, MarketBook.Stock(colony, good) - max - StockRules.PendingRecycle(colony, id));
+                if (listing.SellQuantity <= allowed)
+                    continue;
+                listing.SellQuantity = allowed;
+                if (allowed == 0 && listing.BuyQuantity <= 0)
+                {
+                    MarketBook.RemoveListing(colony, id);
+                    if (colony.TryGetDataBlob<ColonyMarketPolicyDB>(out var policy) && policy.Rows.TryGetValue(id, out var row))
+                        row.ListedSince = null;
+                }
+                StockRules.NoteMarketActivity(colony, id, listing.BuyQuantity, allowed, colony.StarSysDateTime);
             }
         }
 
