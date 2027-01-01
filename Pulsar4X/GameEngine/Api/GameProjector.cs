@@ -499,6 +499,7 @@ namespace Pulsar4X.Engine.Api
                     {
                         Livery = LiveryOf(sh, e, f),
                         ReentryHeat = e.TryGetDataBlob<Pulsar4X.Movement.AerobrakeDB>(out var pass) ? Math.Round(pass.HeatShareAt(e.StarSysDateTime) * 20) / 20 : 0,
+                        HeadingRad = sh.HeadingRadians,
                     }
                 : null,
             (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<OfficerSeatsDB>(out var seats) && seats.Seats.Count > 0
@@ -1042,27 +1043,7 @@ namespace Pulsar4X.Engine.Api
         /// usable direction. SOI-parent frame, world axes, m/s.
         /// </summary>
         internal static Pulsar4X.Orbital.Vector3 NewtonSimpleBurnNow(Pulsar4X.Movement.NewtonSimpleMoveDB n, DateTime now)
-        {
-            if (n.IsComplete || n.IsFailed)
-                return Pulsar4X.Orbital.Vector3.Zero;
-            var start = Pulsar4X.Orbital.OrbitalMath.GetStateVectors3D(n.StartTrajectory, n.ActionOnDateTime);
-            var target = Pulsar4X.Orbital.OrbitalMath.GetStateVectors3D(n.TargetTrajectory, n.ActionOnDateTime);
-            var dv = target.velocity - start.velocity;
-            double r0 = Math.Sqrt(start.position.X * start.position.X + start.position.Y * start.position.Y);
-            var at = now > n.ActionOnDateTime ? now : n.ActionOnDateTime;
-            var position = Pulsar4X.Orbital.OrbitalMath.GetStateVectors(n.CurrentTrajectory, at).position;
-            double r1 = Math.Sqrt(position.X * position.X + position.Y * position.Y);
-            if (!double.IsFinite(dv.X) || !double.IsFinite(dv.Y) || !(r0 > 0))
-                return Pulsar4X.Orbital.Vector3.Zero;
-            if (!double.IsFinite(r1) || !(r1 > 0))
-                return dv;
-            // Radial and along-track parts at the node (along-track is radial turned a quarter anticlockwise)...
-            double ux = start.position.X / r0, uy = start.position.Y / r0;
-            double radial = dv.X * ux + dv.Y * uy, along = -dv.X * uy + dv.Y * ux;
-            // ...laid on the same axes where the ship is now.
-            double nx = position.X / r1, ny = position.Y / r1;
-            return new Pulsar4X.Orbital.Vector3(radial * nx - along * ny, radial * ny + along * nx, dv.Z);
-        }
+            => Pulsar4X.Movement.NewtonSimpleProcessor.BurnDirection(n, now);
 
         /// <summary>The body's surface inputs and premade pictures, and its rings: the blueprint's, else (a generated giant) rings
         /// from its surface seed now and then (map-zoom item 6).</summary>

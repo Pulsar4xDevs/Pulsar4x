@@ -175,6 +175,11 @@ namespace Pulsar4X.Movement
             db.DeltaVSpent += step.DeltaV;
             db.PropellantBurned_kg += step.PropellantKg;
             db.BurnSeconds += step.Seconds;
+            if (step.Seconds > 0)
+            {
+                double sign = (db.Sense >= 0 ? 1 : -1) * (db.TargetRadius_m >= start.Radius ? 1 : -1);
+                Pulsar4X.Damage.ShipFacing.SetHeading(entity, new Vector3(-Math.Sin(step.State.Angle) * sign, Math.Cos(step.State.Angle) * sign, 0));
+            }
             var tickStart = db.LastProcessDateTime;
             db.LastProcessDateTime = to;
             SetCircularOrbit(entity, db, to);

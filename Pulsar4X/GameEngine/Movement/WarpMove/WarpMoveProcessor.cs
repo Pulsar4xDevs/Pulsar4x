@@ -269,7 +269,13 @@ namespace Pulsar4X.Movement
                 moveDB._position = (Vector2)currentPositionMt;
                 Vector3 targetPosMt = moveDB.ExitPointAbsolute;
 
-                var currentVelocityMS = Vector3.Normalise(targetPosMt - currentPositionMt) * cruise.speed;
+                var warpDelta = targetPosMt - currentPositionMt;
+                var currentVelocityMS = Vector3.Normalise(warpDelta) * cruise.speed;
+                if (warpDelta.X * warpDelta.X + warpDelta.Y * warpDelta.Y > 0)
+                {
+                    moveDB.Heading_Radians = (float)Math.Atan2(warpDelta.Y, warpDelta.X);
+                    Pulsar4X.Damage.ShipFacing.SetHeading(entity, warpDelta);
+                }
 
                 moveDB.CurrentNonNewtonionVectorMS = currentVelocityMS;
                 moveDB.LastProcessDateTime = toDateTime;
