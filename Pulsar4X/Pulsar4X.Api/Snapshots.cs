@@ -1659,6 +1659,10 @@ public sealed record ShipView(
     /// 0 outside the air. Anyone who sees the ship sees it glow.</summary>
     public double ReentryHeat { get; init; }
 
+    /// <summary>The ship's stored nose heading in the map plane (radians from world +X, anticlockwise), or null before any
+    /// burn, warp, intercept or aerobraking pass has set it. Shared with damage (<c>ShipFacing</c>) and saved with the game.</summary>
+    public double? HeadingRad { get; init; }
+
     /// <summary>What its owner chose of its livery, its class's choices over its faction's. Null when nothing is chosen, or its colours
     /// are not known to the viewer (a contact not identified).</summary>
     public ShipLiverySpec? Livery { get; init; }

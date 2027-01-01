@@ -2437,7 +2437,8 @@ namespace Pulsar4X.Client
 
 
 
-            _armorMass = ShipDesign.ArmorMass(SelectedComponents, (_armor, _armorThickness), _factionInfoDB.Data.CargoGoods, ShipDesignLayout.DataFor(_factionInfoDB));
+            // Overlap audit M3: the armour mass of the working design's layout skin, as Recalculate works it out.
+            _armorMass = _workingDesign?.LayoutArmorMass(_factionInfoDB.Data.CargoGoods, ShipDesignLayout.DataFor(_factionInfoDB)) ?? 0;
             mass += (long)Math.Round(_armorMass);
             _supportMass = _workingDesign != null
                 ? ShipSupports.Of(_workingDesign, _workingDesign.Layout, _factionInfoDB.Data, ShipDesignLayout.DataFor(_factionInfoDB)).Sum(st => st.MassKg)

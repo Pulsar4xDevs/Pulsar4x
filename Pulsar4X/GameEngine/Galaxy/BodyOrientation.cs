@@ -23,9 +23,14 @@ namespace Pulsar4X.Galaxy
         {
             if (body.TryGetDataBlob<OrbitDB>(out var orbit) && orbit.SemiMajorAxis > 0 && orbit.Eccentricity < 1)
             {
+                if (orbit._cachedPoleAzimuth is { } cached)
+                    return cached;
                 var p = orbit.GetPosition(BodySpin.NorthernWinterSolstice);
-                if (double.IsFinite(p.X) && double.IsFinite(p.Y) && (p.X != 0 || p.Y != 0))
-                    return Math.Atan2(p.Y, p.X);
+                double az = double.IsFinite(p.X) && double.IsFinite(p.Y) && (p.X != 0 || p.Y != 0)
+                    ? Math.Atan2(p.Y, p.X)
+                    : 0;
+                orbit._cachedPoleAzimuth = az;
+                return az;
             }
             return 0;
         }
@@ -138,18 +143,26 @@ namespace Pulsar4X.Galaxy
         /// star to lock to.
         /// </summary>
         public static Vector3 InertialSpin(Entity body, DateTime at)
+            => InertialSpin(body, at, TurnAt(body, at));
+
+        /// <summary>Same as <see cref="InertialSpin(Entity, DateTime)"/>, reusing a <see cref="Turn"/> already computed for
+        /// <paramref name="body"/> at <paramref name="at"/>.</summary>
+        public static Vector3 InertialSpin(Entity body, DateTime at, Turn turn)
         {
-            if (SpinRate(body) == 0)
+            if (!body.TryGetDataBlob<SystemBodyInfoDB>(out var info) || !(info.LengthOfDay.TotalSeconds > 0))
                 return Vector3.Zero;
             const double dt = 60;
-            double s0 = Spin(body, at);
-            double s1 = Spin(body, at.AddSeconds(dt));
+            double s0 = turn.Spin;
+            var star1 = StarDirection(body, at.AddSeconds(dt));
+            double s1 = BodySpin.SpinAt(at.AddSeconds(dt), info.LengthOfDay.TotalSeconds, turn.Obliquity, turn.PoleAzimuth, star1.X, star1.Y, star1.Z);
             if (s0 == 0 && s1 == 0)
                 return Vector3.Zero;
+            var (px, py, pz) = BodySpin.Pole(turn.Obliquity, turn.PoleAzimuth);
+            var pole = new Vector3(px, py, pz);
             double rate = Math.IEEERemainder(s1 - s0, 2 * Math.PI) / dt;
             if (!double.IsFinite(rate))
-                return Pole(body) * SpinRate(body);
-            return Pole(body) * rate;
+                return pole * (2 * Math.PI / info.LengthOfDay.TotalSeconds);
+            return pole * rate;
         }
     }
 }

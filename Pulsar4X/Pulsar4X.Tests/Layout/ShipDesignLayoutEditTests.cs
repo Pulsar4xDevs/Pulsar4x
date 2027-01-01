@@ -174,8 +174,8 @@ public class ShipDesignLayoutEditTests
     public void ArmorMass_MatchesWhatRecalculateAdds()
     {
         var design = BigDesign();
-        Assert.That(ShipDesign.ArmorMass(design.Components, design.Armor, _info.Data.CargoGoods),
-            Is.EqualTo(ShipDesign.GetArmorMass(design.DamageProfileDB, _info.Data.CargoGoods)));
+        Assert.That(design.ArmorMassKg, Is.GreaterThan(0));
+        Assert.That(design.LayoutArmorMass(_info.Data.CargoGoods, Data), Is.EqualTo(design.ArmorMassKg).Within(1e-9));
     }
 
     [Test]

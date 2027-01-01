@@ -236,6 +236,8 @@ namespace Pulsar4X.Movement
                 _db.ActionOnDateTime = ActionOnDate;
                 _db.ManuverDeltaV = pralitiveDV;
                 _entityCommanding.SetDataBlob(_db);
+                if (ActionOnDate <= atDateTime)
+                    Pulsar4X.Damage.ShipFacing.SetHeading(_entityCommanding, pralitiveDV);
 
                 UpdateDetailString();
                 MarkRunning();
@@ -546,6 +548,7 @@ namespace Pulsar4X.Movement
                     steer += Vector3.Normalise(relativePosition) * Math.Sqrt(full * full - asked * asked);
             }
             _newtonMovedb.ManuverDeltaV = steer;
+            Pulsar4X.Damage.ShipFacing.SetHeading(_entityCommanding, steer);
             TimeToIntercept_s = burn.TimeToIntercept_s;
 
             _nextUpdate = atDateTime + TimeSpan.FromSeconds(interval);

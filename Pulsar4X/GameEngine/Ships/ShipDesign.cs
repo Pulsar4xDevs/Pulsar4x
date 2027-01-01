@@ -11,6 +11,7 @@ using Pulsar4X.Interfaces;
 using Pulsar4X.Extensions;
 using Pulsar4X.Factions;
 using Pulsar4X.Damage;
+using Pulsar4X.Damage.Abstractions;
 using Pulsar4X.Engine;
 using Pulsar4X.Modding;
 using Pulsar4X.Names;
@@ -552,16 +553,17 @@ namespace Pulsar4X.Ships
             }
             DamageProfileDB = new EntityDamageProfileDB(Components, Armor);
             var data = ShipDesignLayout.DataFor(faction);
-            var armorMass = GetArmorMass(DamageProfileDB, faction.Data.CargoGoods, data);
-            MassPerUnit += (long)Math.Round(armorMass);
-            if (Armor.type != null && armorMass > 0 && faction.Data.CargoGoods.GetAny(Armor.type.ResourceID) is { MassPerUnit: > 0 } armorResource)
-                MaterialCosts[Armor.type.ResourceID] = MaterialCosts.GetValueOrDefault(Armor.type.ResourceID)
-                                                       + (long)Math.Ceiling(armorMass / armorResource.MassPerUnit);
             LayoutFaction = faction;
             // A parts list changed on its own (a station built onto) takes its hull with it.
             if (Hull != null && data != null && Pulsar4X.Ships.Hulls.HullAssembly.Of(this, data) == null)
                 Hull = Pulsar4X.Ships.Hulls.HullEdits.Fitted(Hull, Components, data);
             RefreshLayout(data);
+            // Overlap audit M3: the armour's mass and material follow the layout's skin, the hull the damage scene and the views use.
+            ArmorMassKg = LayoutArmorMass(faction.Data.CargoGoods, data);
+            MassPerUnit += (long)Math.Round(ArmorMassKg);
+            if (Armor.type != null && ArmorMassKg > 0 && faction.Data.CargoGoods.GetAny(Armor.type.ResourceID) is { MassPerUnit: > 0 } armorResource)
+                MaterialCosts[Armor.type.ResourceID] = MaterialCosts.GetValueOrDefault(Armor.type.ResourceID)
+                                                       + (long)Math.Ceiling(ArmorMassKg / armorResource.MassPerUnit);
             // The structural supports follow the layout: their mass, and their material as a resource cost.
             SupportMassKg = ShipSupports.Of(this, Layout, faction.Data, data).Sum(s => s.MassKg);
             MassPerUnit += (long)Math.Round(SupportMassKg);
@@ -595,10 +597,79 @@ namespace Pulsar4X.Ships
             faction.IndustryDesigns[UniqueID] = this;
         }
 
-        /// <summary>The armour mass of a design with these components and armour, as <see cref="Recalculate"/> works it out.</summary>
-        public static double ArmorMass(List<(ComponentDesign design, int count)> components, (ArmorBlueprint type, float thickness) armor,
-            CargoDefinitionsLibrary cargoLibrary, ModDataStore? data = null)
-            => GetArmorMass(new EntityDamageProfileDB(components, armor), cargoLibrary, data);
+        /// <summary>The armour mass, kg, as <see cref="Recalculate"/> last worked it out from the layout's skin (part of <see cref="MassPerUnit"/>).</summary>
+        public double ArmorMassKg { get; private set; }
+
+        /// <summary>
+        /// Overlap audit M3: the armour's mass, kg: the area of the layout skin (the damage scene's hull body, <see cref="ShipScene.Hull"/>,
+        /// shaped round the parts with the armour standoff and the hull moulding) times the armour's thickness and its density
+        /// (<see cref="ArmorDensity"/>). 0 with no armour. Without the mod data (a remote client) the layout has no template shapes,
+        /// so the skin is the one that client lays out.
+        /// </summary>
+        public double LayoutArmorMass(CargoDefinitionsLibrary cargoLibrary, ModDataStore? data)
+        {
+            if (IsUnarmoured)
+                return 0;
+            var scene = ShipSceneBuilder.BuildForDesign(this, data ?? new ModDataStore());
+            if (scene?.Hull is not { Stations.Count: >= 2 } hull)
+                return 0;
+            double thicknessM = Math.Max(0, Armor.thickness) / 1000.0;
+            return HullSkinAreaM2(hull) * thicknessM * ArmorDensity(Armor.type, cargoLibrary, data);
+        }
+
+        /// <summary>
+        /// The outside area of a hull body, m²: the loft through its stations, each station its section
+        /// (<see cref="HullSection"/>: the style's shape, and the lateral moulding), with an end cap where an end is not a point.
+        /// The damage scene's hull, not the nose the map smooths for drawing (item 47 R3).
+        /// </summary>
+        public static double HullSkinAreaM2(HullBody3D hull)
+        {
+            var stations = hull.Stations;
+            if (stations.Count < 2)
+                return 0;
+            int sides = HullSection.Sides(hull, DesignModel3D.Segments);
+            var rings = new (double X, double Y, double Z)[stations.Count][];
+            for (int i = 0; i < stations.Count; i++)
+            {
+                rings[i] = new (double X, double Y, double Z)[sides];
+                for (int k = 0; k < sides; k++)
+                {
+                    var (y, z) = HullSection.Point(hull, i, 2 * Math.PI * k / sides);
+                    rings[i][k] = (stations[i].XM, y, z);
+                }
+            }
+            static double Triangle((double X, double Y, double Z) a, (double X, double Y, double Z) b, (double X, double Y, double Z) c)
+            {
+                double ux = b.X - a.X, uy = b.Y - a.Y, uz = b.Z - a.Z;
+                double vx = c.X - a.X, vy = c.Y - a.Y, vz = c.Z - a.Z;
+                double nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+                return Math.Sqrt(nx * nx + ny * ny + nz * nz) / 2;
+            }
+            double area = 0;
+            for (int i = 1; i < stations.Count; i++)
+            {
+                var p = rings[i - 1];
+                var r = rings[i];
+                for (int k = 0; k < sides; k++)
+                {
+                    int k1 = (k + 1) % sides;
+                    area += Triangle(p[k], r[k1], r[k]);
+                    area += Triangle(p[k], p[k1], r[k1]);
+                }
+            }
+            void Cap(int i)
+            {
+                var st = stations[i];
+                if (!(st.HalfWidthM > 1e-6 && st.HalfHeightM > 1e-6))
+                    return;
+                var centre = (st.XM, 0.0, 0.0);
+                for (int k = 0; k < sides; k++)
+                    area += Triangle(centre, rings[i][(k + 1) % sides], rings[i][k]);
+            }
+            Cap(0);
+            Cap(stations.Count - 1);
+            return area;
+        }
 
         /// <summary>
         /// The density armour mass is charged at, kg/m³: the density of the armour's PartMat (its own <see cref="ArmorBlueprint.PartMatUniqueID"/>,
@@ -611,35 +682,6 @@ namespace Pulsar4X.Ships
                 return partMat.Density;
             var resource = cargoLibrary.GetAny(armor.ResourceID);
             return resource.MassPerUnit / resource.VolumePerUnit;
-        }
-
-        public static double GetArmorMass(EntityDamageProfileDB damageProfile, CargoDefinitionsLibrary cargoLibrary, ModDataStore? data = null)
-        {
-            if (damageProfile.ArmorVertex.Count == 0)
-                return 0;
-            var armor = damageProfile.Armor;
-            double surfaceArea = 0;
-            (int x, int y) v1 = damageProfile.ArmorVertex[0];
-            for (int index = 1; index < damageProfile.ArmorVertex.Count; index++)
-            {
-                (int x, int y) v2 = damageProfile.ArmorVertex[index];
-
-                var r1 = v1.y; //radius of top
-                var r2 = v2.y; //radius of bottom
-                var h = v2.x - v1.x; //height
-                var c1 = 2* Math.PI * r1; //circumference of top
-                var c2 = 2 * Math.PI * r2; //circumference of bottom
-                var sl = Math.Sqrt(h * h + (r1 - r2) * (r1 - r2)); //slope of side
-
-                surfaceArea += 0.5 * sl * (c1 + c2);
-
-                v1 = v2;
-            }
-
-            var aden = ArmorDensity(armor.armorType, cargoLibrary, data);
-            var armorVolume = surfaceArea * armor.thickness * 0.001;
-            var armorMass = armorVolume * aden;
-            return armorMass;
         }
 
         /// <summary>
