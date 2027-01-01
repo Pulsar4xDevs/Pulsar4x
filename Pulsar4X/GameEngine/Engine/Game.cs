@@ -175,6 +175,28 @@ namespace Pulsar4X.Engine
             return false;
         }
 
+        /// <summary>
+        /// True when any faction in this game is human-controlled (<see cref="IsHumanFaction"/>). A headless game or a test
+        /// with no human keeps the rules that only make sense against a player (NPC wages, the faction brains) switched off.
+        /// </summary>
+        public bool HasHumanFaction
+        {
+            get
+            {
+                if (LocalHumanFactionId >= 0)
+                    return true;
+                foreach (var player in Players)
+                {
+                    if (player == SpaceMaster)
+                        continue;
+                    foreach (var (factionId, role) in player.AccessRoles)
+                        if (role != AccessRole.None && IsHumanFaction(factionId))
+                            return true;
+                }
+                return false;
+            }
+        }
+
         /// <summary>This game's own event bus. Not saved: subscribers attach again after a load.</summary>
         [JsonIgnore]
         public EventManager Events { get; } = new();

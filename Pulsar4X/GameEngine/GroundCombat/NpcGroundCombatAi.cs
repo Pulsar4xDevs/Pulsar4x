@@ -170,7 +170,7 @@ public static class NpcGroundCombatAi
 
     public static bool IsNpcGroundFaction(Game game, Entity faction)
     {
-        if (!faction.IsValid || faction.Id == game.LocalHumanFactionId || faction.Id == game.GameMasterFaction?.Id
+        if (!faction.IsValid || game.IsHumanFaction(faction.Id) || faction.Id == game.GameMasterFaction?.Id
             || faction.Id == Game.NeutralFactionId || faction.HasDataBlob<ThrumbroodFactionDB>())
             return false;
         return faction.TryGetDataBlob<FactionInfoDB>(out var info) && (info.AutoHires || info.NpcEconomy);

@@ -28,9 +28,9 @@ public static class FactionElimination
     {
         if (faction.Id == game.GameMasterFaction.Id || faction.Id == Game.NeutralFactionId)
             return true;
-        if (faction.Id == game.LocalHumanFactionId)
+        if (game.IsHumanFaction(faction.Id))
             return true;
-        // Player factions (including multiplayer human factions) do not auto-hire.
+        // Player factions do not auto-hire either.
         if (!info.AutoHires)
             return true;
         if (faction.HasDataBlob<ThrumbroodFactionDB>())

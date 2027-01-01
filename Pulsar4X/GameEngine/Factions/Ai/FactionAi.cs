@@ -79,7 +79,7 @@ namespace Pulsar4X.Factions.Ai
         /// </summary>
         public static FactionAiProfileKind? DefaultProfile(Game game, Entity faction)
         {
-            if (faction.Id == game.LocalHumanFactionId || faction.Id == game.GameMasterFaction?.Id)
+            if (game.IsHumanFaction(faction.Id) || faction.Id == game.GameMasterFaction?.Id)
                 return null;
             if (faction.HasDataBlob<ThrumbroodFactionDB>())
                 return null;
@@ -105,7 +105,7 @@ namespace Pulsar4X.Factions.Ai
         /// <summary>The brain's hook, after each step on the simulation thread.</summary>
         public static void Tick(Game game, DateTime now)
         {
-            if (game == null || !game.Settings.FactionAiEnabled || game.LocalHumanFactionId < 0)
+            if (game == null || !game.Settings.FactionAiEnabled || !game.HasHumanFaction)
                 return;
             AttachMissing(game);
             Pulsar4X.GroundCombat.NpcGroundCombatAi.Tick(game, now);

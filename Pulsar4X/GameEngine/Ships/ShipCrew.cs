@@ -324,14 +324,14 @@ namespace Pulsar4X.Ships
         // ---- phase 3: moving crew ----
 
         /// <summary>
-        /// Players' crew come from the colony's trained pool. A non-player faction (any faction other than
-        /// the local human one, when one is recorded) crews straight from the colony's population, with no
-        /// training. TODO(crew): an AI crew course, so NPCs train crew like the player.
+        /// Players' crew come from the colony's trained pool. A non-player faction (any faction that is not
+        /// human, <see cref="Game.IsHumanFaction"/>, in a game that has a human faction) crews straight from the
+        /// colony's population, with no training. TODO(crew): an AI crew course, so NPCs train crew like the player.
         /// </summary>
         public static bool CrewsFromPopulation(Entity colony)
         {
             var game = colony.Manager?.Game;
-            return game != null && game.LocalHumanFactionId >= 0 && colony.FactionOwnerID != game.LocalHumanFactionId;
+            return game != null && game.HasHumanFaction && !game.IsHumanFaction(colony.FactionOwnerID);
         }
 
         /// <summary>Takes up to <paramref name="count"/> crew from the colony: its pool, or its population for an NPC.</summary>

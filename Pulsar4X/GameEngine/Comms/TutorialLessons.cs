@@ -111,7 +111,7 @@ public static class TutorialLessons
     /// </summary>
     static bool AskForFluidLessonAlreadyUp(Entity faction)
     {
-        if (faction.Manager?.Game is not { } game || game.LocalHumanFactionId != faction.Id)
+        if (faction.Manager?.Game is not { } game || !game.IsHumanFaction(faction.Id))
             return false;
         if (faction.TryGetDataBlob<FactionCommsDB>(out var existing) && existing.Lessons.ContainsKey(FluidTanks.Id))
             return false;
