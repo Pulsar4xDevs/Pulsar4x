@@ -406,7 +406,7 @@ public static class MovePlanner
             return false;
         }
 
-        bool warp = ship.HasDataBlob<WarpAbilityDB>();
+        bool warp = ship.TryGetDataBlob<WarpAbilityDB>(out var warpDB) && warpDB.MaxSpeed > 0;
         bool newt = ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrust) && thrust.ThrustInNewtons > 0;
 
         reason = warp || newt ? string.Empty : "no warp drive and no reaction drive";

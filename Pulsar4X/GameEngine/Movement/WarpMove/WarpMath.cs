@@ -20,15 +20,9 @@ public static class WarpMath
     /// <param name="ship"></param>
     public static void CalcMaxWarpAndEnergyUsage(Entity ship)
     {
-        Dictionary<string, double> totalFuelUsage = new Dictionary<string, double>();
-        if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var instancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
-        double totalEnginePower = instancesDB.GetTotalEnginePower(out totalFuelUsage);
-
-        //Note: TN aurora uses the TCS for max speed calcs.
-        if (!ship.TryGetDataBlob<WarpAbilityDB>(out var warpDB)) throw new KeyNotFoundException(nameof(WarpAbilityDB));
-        warpDB.TotalWarpPower = totalEnginePower;
-        //propulsionDB.FuelUsePerKM = totalFuelUsage;
-        // MaxSpeed is derived from TotalWarpPower and the dry mass; nothing to store.
+        if (!ship.HasDataBlob<ComponentInstancesDB>()) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        if (!ship.HasDataBlob<WarpAbilityDB>()) throw new KeyNotFoundException(nameof(WarpAbilityDB));
+        WarpDriveAtb.Recalc(ship);
     }
 
     /// <summary>

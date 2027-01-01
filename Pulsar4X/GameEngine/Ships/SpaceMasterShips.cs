@@ -425,6 +425,7 @@ public class SpaceMasterEditShipOrder : EntityAction
             if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var instances)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
             foreach (var component in instances.AllComponents.Values)
                 component.HealthPercent = Math.Clamp(health, 0f, 1f);
+            ReCalcProcessor.ReCalcAbilities(ship);
             done.Add($"component health {health:P0}");
         }
 

@@ -280,6 +280,7 @@ namespace Pulsar4X.Movement
                 // Should have been caught at plan time by MovePlanner, but an action can outlive
                 // the components that made it possible (battle damage, refit).
                 if (!_entityCommanding.TryGetDataBlob<WarpAbilityDB>(out var warpDB)
+                    || warpDB.MaxSpeed <= 0
                     || !_entityCommanding.TryGetDataBlob<EnergyGenAbilityDB>(out var powerDB))
                 {
                     Fail("No working warp drive");

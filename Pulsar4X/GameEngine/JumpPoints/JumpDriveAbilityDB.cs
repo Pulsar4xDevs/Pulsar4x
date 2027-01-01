@@ -24,6 +24,10 @@ public class JumpDriveAbilityDB : BaseDataBlob, IAbilityDescription
     [JsonProperty]
     public double EnergyPerTonne_kJ { get; internal set; }
 
+    /// <summary>True once populated from installed <see cref="JumpDriveAtb"/> components.</summary>
+    [JsonProperty]
+    internal bool FromComponents;
+
     public JumpDriveAbilityDB()
     {
     }
@@ -40,6 +44,7 @@ public class JumpDriveAbilityDB : BaseDataBlob, IAbilityDescription
         MaxJumpMass_kg = db.MaxJumpMass_kg;
         EnergyType = db.EnergyType;
         EnergyPerTonne_kJ = db.EnergyPerTonne_kJ;
+        FromComponents = db.FromComponents;
     }
 
     public override object Clone()

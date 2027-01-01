@@ -75,29 +75,9 @@ public static class ThrumbroodOrgans
         RefreshThrust(creature);
     }
 
-    /// <summary>
-    /// Sets the creature's thrust ability to the sum of its installed drive organs. The engine's thrust attribute adds its
-    /// thrust at install and takes nothing off at uninstall (Movement code, left as it is for every other ship), so a resized,
-    /// lost or regrown drive organ would otherwise keep, or double, the thrust it grew in with. Worked out from the parts, so
-    /// nothing is counted twice however often it runs. Fuel and Δv are left to the engine.
-    /// </summary>
+    /// <summary>Recomputes the creature's thrust ability through the shared <see cref="NewtonionThrustAtb.Recalc"/>.</summary>
     internal static void RefreshThrust(Entity creature)
-    {
-        if (!creature.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrust) || !creature.TryGetDataBlob<ComponentInstancesDB>(out var instances))
-            return;
-        double burn = 0, newtons = 0, power = 0;
-        if (instances.TryGetComponentsByAttribute<NewtonionThrustAtb>(out var drives))
-            foreach (var drive in drives)
-            {
-                var atb = drive.Design.GetAttribute<NewtonionThrustAtb>();
-                burn += atb.FuelBurnRate;
-                newtons += atb.ExhaustVelocity * atb.FuelBurnRate;
-                power += atb.PowerDraw_kW;
-            }
-        thrust.FuelBurnRate = burn;
-        thrust.ThrustInNewtons = newtons;
-        thrust.PowerDraw_kW = power;
-    }
+        => NewtonionThrustAtb.Recalc(creature);
 
     /// <summary>
     /// Marks <see cref="ThrumbroodOrgan.Lost"/> every organ that had a component which is no longer on the creature (shot off).
@@ -390,20 +370,11 @@ public static class ThrumbroodOrgans
     }
 
     /// <summary>
-    /// Item 72: share of nameplate thrust (0..1) the creature's live power plant can supply right now (solar at current distance
-    /// plus reactor organ while biomass is in the hold, minus other must-run loads). Matches <see cref="LowThrustSpiralProcessor"/>.
+    /// Share of nameplate thrust (0..1) the creature's live power plant can supply right now, via the shared
+    /// <see cref="NewtonionMovementProcessor.PowerThrottle"/>.
     /// </summary>
     public static double PowerThrottle(Entity creature)
-    {
-        if (!creature.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrust) || !(thrust.PowerDraw_kW > 0))
-            return 1;
-        if (!creature.TryGetDataBlob<EnergyGenAbilityDB>(out var energy) || energy.EnergyType == null)
-            return 0;
-        double spiralDemand = creature.TryGetDataBlob<LowThrustSpiralDB>(out var spiral) ? spiral.DriveDemand_kW : 0;
-        double others = Math.Max(0, energy.Demand - spiralDemand);
-        double available = Math.Max(0, energy.TotalOutputMax - others);
-        return Math.Clamp(available / thrust.PowerDraw_kW, 0, 1);
-    }
+        => NewtonionMovementProcessor.PowerThrottle(creature);
 
     /// <summary>Total bite of the creature's installed mandibles, kg a day.</summary>
     public static double BitePerDay(Entity creature)

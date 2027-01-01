@@ -19,6 +19,9 @@ namespace Pulsar4X.Movement
         public double FuelBurnRate = 0;
         /// <summary>Nameplate electrical draw while thrusting, in kW. 0 when the engines have no Power Draw.</summary>
         public double PowerDraw_kW = 0;
+        /// <summary>True once populated from installed <see cref="NewtonionThrustAtb"/> components, so recounting knows to zero it when all drives are lost.</summary>
+        [JsonProperty]
+        internal bool FromComponents;
         public double TotalFuel_kg { get; private set; }
 
         /// <summary>
@@ -134,6 +137,7 @@ namespace Pulsar4X.Movement
             FuelType = db.FuelType;
             FuelBurnRate = db.FuelBurnRate;
             PowerDraw_kW = db.PowerDraw_kW;
+            FromComponents = db.FromComponents;
             CanThrottle = db.CanThrottle;
             Ignited = db.Ignited;
             BurnDirection = db.BurnDirection;
