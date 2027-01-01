@@ -890,9 +890,17 @@ Fixed 2027-01-01, overlap audit M1. `KnownFactions` is deleted. `FactionKnowledg
 
 2026-12-30, job real-materials. A good that a colony needs for a job, with no `Buy` row in its start, gets an automatic bid of half the seed ask, and other blocs ask the whole. So in Warp Tech Sino-Pacific never gets chromium or hydrocarbons, and its stainless steel, plastic and armour steel jobs wait for ever (what it sells comes from its `Sell` rows). A colony also stops selling the inputs of a job that is stuck like this.
 
-### A Ground Training Base trains without power or staff
+### A Ground Training Base trains without power or staff (fixed)
 
-2026-12-30, seen while checking the Hostile Neighbour start. `GroundTraining.RunDays` looks only at places, the target and civilians, so a base that is short of power or staff trains at full speed. It does draw its 10 kW and count its 20 staff. Known from reading the code, not tried. A fix would change every scenario.
+2027-01-01, overlap audit M6. `GroundTraining.Efficiency` scales each base by the supply of its own power tier (Control), the staff share of the tier it is booked in (Control) and `ColonyNeeds.OutputFactor` (mood and occupation), as industry, mines and labs are. Players and computer factions alike.
+
+### A Ground Training Base that is switched off still trains and houses
+
+2027-01-01, seen in overlap audit M6. `Workforce.Recalc` and the power demand leave out a base with `IsEnabled` false, but its row stays in `GroundTrainingDB.Bases`, so `GroundTraining.RunDays` still counts its places, and with no demand left in its tiers it does so at the full share. We could skip such a base as `GroundSurveyProcessor.StationEfficiency` does. Known from reading the code, not tried.
+
+### AntiMissileTests.EnemyPointDefence_IgnoresInterceptors fails
+
+2027-01-01, seen in overlap audit M5. Adding the point defence mount to the enemy's ship throws in `CargoMath.GetMassStored`, called from `CargoTransferProcessor.UpdateMassFuelAndDeltaV`: the enemy faction's `CargoGoods` has no entry for its engine's fuel, and the null goes on unchecked. The racks are not on that path. We could unlock the fuel for the test's enemy, or skip the fuel mass when the good is unknown.
 
 ### GroundBattle3DTests.SectionsInTransports_AreShownOnlyOnceTheyGetOut_AndComeOutBesideThem fails (fixed)
 
