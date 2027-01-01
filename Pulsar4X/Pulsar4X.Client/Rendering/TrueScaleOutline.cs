@@ -225,6 +225,8 @@ namespace Pulsar4X.Client.Rendering
         {
             if (CommandedOf(e, now) is { } commanded)
                 return commanded;
+            if (e.GetView<ShipView>()?.HeadingRad is { } stored && double.IsFinite(stored))
+                return stored;
             if (e.GetView<NewtonMoveView>() is { } nm)
             {
                 var v = nm.CurrentVectorMps;

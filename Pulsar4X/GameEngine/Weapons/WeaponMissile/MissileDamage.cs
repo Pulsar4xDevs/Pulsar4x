@@ -138,9 +138,9 @@ namespace Pulsar4X.Weapons
             return info.MissileDesigns.TryGetValue(guidance.DesignId, out var design) ? design : null;
         }
 
-        /// <summary>The missile's frame: nose along its facing (<see cref="MissileGuidanceDB.Facing"/>).</summary>
+        /// <summary>The missile's frame: nose along its facing (<see cref="MissileGuidanceDB.Facing"/>), via <see cref="ShipFacing.GetFacing"/>.</summary>
         public static ShipFacing FacingOf(Entity missile)
-            => new(missile.TryGetDataBlob<MissileGuidanceDB>(out var g) ? g.Facing : Vector3.UnitX, ShipFacing.FacingSource.Burn);
+            => ShipFacing.GetFacing(missile, missile.Manager != null ? missile.StarSysDateTime : default);
 
         /// <summary>
         /// A point defence round of <paramref name="mount"/> striking <paramref name="missile"/>, in the missile's frame. The missile is at

@@ -247,13 +247,18 @@ public static class GroundArmies
     }
 
     /// <summary>Puts the positions of a system's armies and battles where they are at a time, as the colonies' are.</summary>
-    internal static void RefreshPositions(EntityManager manager, DateTime at)
+    internal static void RefreshPositions(EntityManager manager, DateTime at, Dictionary<Entity, BodyOrientation.Turn>? turns = null)
     {
         void Put(Entity entity, RoutePoint place)
         {
             var position = entity.Need<PositionDB>();
             if (position.Parent is { IsValid: true } body)
-                position.RelativePosition = ColonySites.UpAt(body, place.LatitudeDeg, place.LongitudeDeg, at) * RadiusM(body);
+            {
+                turns ??= new();
+                if (!turns.TryGetValue(body, out var turn))
+                    turns[body] = turn = BodyOrientation.TurnAt(body, at);
+                position.RelativePosition = turn.SiteUp(place.LatitudeDeg, place.LongitudeDeg) * RadiusM(body);
+            }
         }
         foreach (var entity in manager.GetAllEntitiesWithDataBlob<ArmyDB>())
             Put(entity, entity.Need<ArmyDB>().PlaceAt(at, RulesOf(manager.Game), RadiusM(BodyOf(entity))));

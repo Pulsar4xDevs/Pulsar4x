@@ -217,6 +217,9 @@ namespace Pulsar4X.Movement
                 }
                 newtonMoveDB.ManuverDeltaV = newtonThrust.HeldBurn(newtonMoveDB.ManuverDeltaV);
 
+                if (newtonMoveDB.ManuverDeltaV.X * newtonMoveDB.ManuverDeltaV.X + newtonMoveDB.ManuverDeltaV.Y * newtonMoveDB.ManuverDeltaV.Y > 0)
+                    Pulsar4X.Damage.ShipFacing.SetHeading(entity, newtonMoveDB.ManuverDeltaV);
+
                 // Electric drives (PowerDraw_kW > 0) throttle to the ship's live power plant output beyond other must-run loads,
                 // scaling thrust and fuel burn together so exhaust velocity stays unchanged. Chemical/NTR drives (PowerDraw_kW == 0) are unaffected.
                 double burnRate = newtonThrust.FuelBurnRate;
