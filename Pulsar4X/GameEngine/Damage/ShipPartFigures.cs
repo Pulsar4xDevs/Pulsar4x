@@ -308,8 +308,9 @@ namespace Pulsar4X.Damage
                     case "gantry-frame": Frame(z); break;
                     case "stores": Capacitors(z); break;
                     case "truss": OpenFrame(z); break;
+                    case "pressure-hull" when Has("observation-deck"): CommandRoom(z); break;
                     case "pressure-hull": Habitat(z, Has("bridge")); break;
-                    case "observation-deck": ObservationDeck(z); break;
+                    case "observation-deck": ObservationDeck(Lowered(z)); break;
                     case "blast-shell": BlastShell(z); break;
 
                     case "nozzle" or "magnetic-nozzle": Nozzle(z); break;
@@ -773,6 +774,51 @@ namespace Pulsar4X.Damage
                         Panel(z, x - wide, x + wide, row - degrees - 1.6f * fa, row - degrees, 0.92f, sill, ShipPartPaint.SidePale);
                     }
                 }
+            }
+
+            /// <summary>How much of a Command Room's height its room and deck take, below the control tower on its roof.</summary>
+            const float RoomShare = 0.58f;
+
+            /// <summary>A zone of a Command Room as low in its box as the room stands under the tower (<see cref="RoomShare"/>).</summary>
+            static Zone Lowered(Zone z)
+                => new(z.Id, z.Solid with { HeightM = z.H * RoomShare }, z.X, z.Y, z.Z - z.H * (1 - RoomShare) / 2);
+
+            /// <summary>
+            /// Item 47 R3: a Command Room: the room low in its box (the habitat, its bridge windows forward), and a control tower standing on
+            /// its roof over the bridge: a short stalk, a cab glazed all round under a roof that overhangs it, and a mast with a beacon.
+            /// All of it is inside the room's own box, so the damage model's solid is the room and the tower alike.
+            /// </summary>
+            void CommandRoom(Zone z)
+            {
+                var room = Lowered(z);
+                Habitat(room, true);
+                var bridge = _zones.FirstOrDefault(o => o.Id == "bridge") ?? z;
+                float top = z.Z + z.H / 2, roof = room.Z + room.H / 2, up = top - roof;
+                float x = bridge.X, l = Math.Min(bridge.L, 0.45f * z.L), w = z.W;
+                // The stalk, then the cab on it: its floor, its glass in panes with a gap (a post) between each, and the core behind the
+                // glass in the room's colour, which the map sorts behind the panes.
+                float stalk = roof + 0.2f * up, floor = stalk + 0.08f * up, lid = top - 0.14f * up;
+                Block(x, z.Y, (roof + stalk) / 2, 0.55f * l, 0.38f * w, stalk - roof, ShipPartPaint.SideDark);
+                Block(x, z.Y, (stalk + floor) / 2, 0.92f * l, 0.66f * w, floor - stalk, ShipPartPaint.Metal);
+                Block(x, z.Y, (floor + lid) / 2, 0.84f * l, 0.58f * w, lid - floor, ShipPartPaint.Side);
+                float cabL = 0.9f * l, cabW = 0.64f * w, glass = 0.025f * Math.Min(cabL, cabW);
+                int along = _fine ? 4 : 2, across = _fine ? 3 : 2;
+                for (int i = 0; i < along; i++)
+                {
+                    float px = x - cabL / 2 + cabL * (i + 0.5f) / along, pl = cabL / along - 0.12f * cabL / along;
+                    foreach (int side in new[] { -1, 1 })
+                        Block(px, z.Y + side * (cabW / 2 - glass / 2), (floor + lid) / 2, pl, glass, 0.86f * (lid - floor), i % 2 == 1 ? ShipPartPaint.Lit : ShipPartPaint.Glass);
+                }
+                for (int j = 0; j < across; j++)
+                {
+                    float py = z.Y - cabW / 2 + cabW * (j + 0.5f) / across, pw = cabW / across - 0.12f * cabW / across;
+                    foreach (int end in new[] { -1, 1 })
+                        Block(x + end * (cabL / 2 - glass / 2), py, (floor + lid) / 2, glass, pw, 0.86f * (lid - floor), j % 2 == 0 ? ShipPartPaint.Lit : ShipPartPaint.Glass);
+                }
+                // The roof, a little wider than the cab, and the mast with its beacon.
+                Block(x, z.Y, lid + 0.03f * up, 0.96f * l, 0.68f * w, 0.06f * up, ShipPartPaint.SideDark);
+                Rod(new Vector3(x - 0.25f * l, z.Y, lid + 0.1f * up), new Vector3(x - 0.25f * l, z.Y, top - 0.04f * up), 0.05f * l, 0.03f * l, ShipPartPaint.Metal, 5);
+                Block(x - 0.25f * l, z.Y, top - 0.03f * up, 0.06f * l, 0.06f * l, 0.06f * up, ShipPartPaint.Lit);
             }
 
             /// <summary>

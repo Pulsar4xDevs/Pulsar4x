@@ -1576,7 +1576,7 @@
       "Shape": {
         "Envelope": {
           "Aspect": 2.0,
-          "Height": 0.7
+          "Height": 0.95
         },
         "Placement": {
           "Exposure": "External",
