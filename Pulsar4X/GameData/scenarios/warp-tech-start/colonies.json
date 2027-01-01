@@ -1045,6 +1045,8 @@
         "default-design-alcubierre-500",
         "default-design-reactor-3t",
         "default-design-reactor-7t",
+        "default-design-reactor-10t",
+        "default-design_solarpanel",
         "default-design-ground-training-base"
       ],
       "ShipDesigns": [
