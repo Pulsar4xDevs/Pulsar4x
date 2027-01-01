@@ -427,6 +427,39 @@ namespace Pulsar4X.Ships
         public static double LifeSupportNeed(Entity ship)
             => ship.TryGetDataBlob<ShipCrewDB>(out var db) ? (db.Aboard + PassengersAboard(ship)) * KWPerCrew(ship) : 0;
 
+        /// <summary>
+        /// Passenger berths in a design's passenger quarters: the passenger-storage volume over
+        /// <see cref="SpeciesCargo.VolumePerPerson"/>, summed over the parts.
+        /// </summary>
+        public static long PassengerBerths(IEnumerable<(ComponentDesign design, int count)> components)
+        {
+            double volume = 0;
+            foreach (var (design, count) in components ?? Enumerable.Empty<(ComponentDesign, int)>())
+            {
+                if (design != null && count > 0 && design.TryGetAttribute<CargoStorageAtb>(out var store)
+                    && store.StoreTypeID == SpeciesCargo.CargoType)
+                    volume += store.MaxVolume * count;
+            }
+            return volume > 0 ? (long)Math.Floor(volume / SpeciesCargo.VolumePerPerson + 1e-6) : 0;
+        }
+
+        /// <summary>
+        /// People a design's life support is sized for when the ship is full: the crew the bunks can house
+        /// (<see cref="CrewSplit.Capacity"/>), the captain when the bridge has an officer slot, and every passenger berth.
+        /// 0 for an automated design (no bridge), which has no crew tracking and books no life support.
+        /// The designer row and the design warp warnings use this, so they count the same people as play
+        /// (<see cref="LifeSupportNeed"/>: crew and captain aboard plus passengers).
+        /// </summary>
+        public static long DesignLifeSupportPeople(IEnumerable<(ComponentDesign design, int count)> components)
+        {
+            var list = (components ?? Enumerable.Empty<(ComponentDesign, int)>()).ToList();
+            var split = Split(list);
+            if (split.Automated)
+                return 0;
+            long captain = split.OfficerSlots >= 1 ? 1 : 0;
+            return split.Capacity + captain + PassengerBerths(list);
+        }
+
         /// <summary>Life support booked into the ship's must-run demand, kW (0 for a ship with no plant).</summary>
         public static double LifeSupport(Entity ship)
             => ship != null && ship.TryGetDataBlob<ShipCrewDB>(out var db) ? db.LifeSupport_kW : 0;

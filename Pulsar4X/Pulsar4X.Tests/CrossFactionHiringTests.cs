@@ -230,15 +230,16 @@ public class CrossFactionHiringTests
     {
         var game = NewGame(106);
         var (home, homeColony, hirer, _) = Pair(game, FactionStance.Friendly);
-        Info(hirer).Stances.Remove(home.Id); // the home faction likes us, but we have never met it
+        Info(hirer).Stances.Remove(home.Id); // neither side has dealt with the other, and we hold no contact
+        Info(home).Stances.Remove(hirer.Id);
         var candidate = RollAndAge(homeColony)[0];
 
         Assert.That(Recruitment.Knows(hirer, home.Id), Is.False);
         Assert.That(Recruitment.ForeignCandidates(hirer), Is.Empty);
         Assert.That(Recruitment.Hire(hirer, homeColony, candidate.Id, EngineHireRole.Administrator, out _, out _), Does.StartWith("We do not know"));
 
-        Info(hirer).KnownFactions.Add(home);
-        Assert.That(Recruitment.ForeignCandidates(hirer).Select(c => c.candidate), Does.Contain(candidate), "known through KnownFactions");
+        Info(home).Stances[hirer.Id] = FactionStance.Friendly; // the other side's stance toward us makes it known
+        Assert.That(Recruitment.ForeignCandidates(hirer).Select(c => c.candidate), Does.Contain(candidate), "known through the home faction's stance toward us");
     }
 
     // Administrators and lab technicians.

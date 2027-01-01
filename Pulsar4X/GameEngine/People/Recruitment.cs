@@ -228,31 +228,12 @@ namespace Pulsar4X.People
         }
 
         /// <summary>
-        /// Whether <paramref name="hirer"/> knows the other faction: it is in <see cref="FactionInfoDB.KnownFactions"/>,
-        /// the hirer has set a stance or a grant toward it, or the hirer holds a sensor contact on something it owns.
-        /// Only the hirer's own records count. What the other faction thinks of the hirer does not make it known.
+        /// Whether <paramref name="hirer"/> knows the other faction, by the shared rule
+        /// (<see cref="Pulsar4X.Factions.FactionKnowledge.KnowsFaction(Entity, int)"/>): either side has stored a stance
+        /// or a grant toward the other, or the hirer holds a sensor contact on something the other owns.
         /// </summary>
         public static bool Knows(Entity hirer, int otherFactionId)
-        {
-            if (!hirer.TryGetDataBlob<FactionInfoDB>(out var info))
-                return false;
-            foreach (var known in info.KnownFactions)
-            {
-                if (known.Id == otherFactionId)
-                    return true;
-            }
-            if (info.Stances != null && info.Stances.ContainsKey(otherFactionId))
-                return true;
-            if (info.Grants != null && info.Grants.ContainsKey(otherFactionId))
-                return true;
-            foreach (var contact in info.SensorContacts.Values)
-            {
-                var target = contact?.ActualEntity;
-                if (target != null && target.IsValid && target.FactionOwnerID == otherFactionId)
-                    return true;
-            }
-            return false;
-        }
+            => Pulsar4X.Factions.FactionKnowledge.KnowsFaction(hirer, otherFactionId);
 
         /// <summary>
         /// The fee for hiring one of <paramref name="home"/>'s candidates. It follows only the home faction's stance

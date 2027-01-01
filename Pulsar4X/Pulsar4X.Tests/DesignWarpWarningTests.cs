@@ -123,7 +123,7 @@ public class DesignWarpWarningTests
         var parts = Tanker(drives: 1, reactors: 1, batteries: 4);
         double output = parts.Where(p => p.design.HasAttribute<EnergyGenerationAtb>()).Sum(p => p.design.GetAttribute<EnergyGenerationAtb>().PowerOutputMax * p.count);
         double sustain = parts.Where(p => p.design.HasAttribute<WarpDriveAtb>()).Sum(p => p.design.GetAttribute<WarpDriveAtb>().BubbleSustainCost * p.count);
-        int crew = ShipCrew.Split(parts).Capacity;
+        int crew = (int)ShipCrew.DesignLifeSupportPeople(parts);
         Assume.That(crew, Is.GreaterThan(0));
         double kWPerCrew = 1.5 * (output - sustain) / crew;
         Assert.That(output, Is.GreaterThan(sustain));
@@ -196,7 +196,7 @@ public class DesignWarpWarningTests
         var parts = Tanker(drives: 1, reactors: 1, batteries: 4);
         double output = parts.Where(p => p.design.HasAttribute<EnergyGenerationAtb>()).Sum(p => p.design.GetAttribute<EnergyGenerationAtb>().PowerOutputMax * p.count);
         double sustain = parts.Where(p => p.design.HasAttribute<WarpDriveAtb>()).Sum(p => p.design.GetAttribute<WarpDriveAtb>().BubbleSustainCost * p.count);
-        int crew = ShipCrew.Split(parts).Capacity;
+        int crew = (int)ShipCrew.DesignLifeSupportPeople(parts);
         Assume.That(crew, Is.GreaterThan(0));
         double kWPerCrew = 1.5 * (output - sustain) / crew;   // as in LifeSupport_CountsInTheSustainCheck: it overflows at factor 1
         double fits = (output - sustain) / (crew * kWPerCrew) * 0.9;
