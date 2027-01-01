@@ -1619,9 +1619,12 @@ public sealed record ShipView(
     double AverageComponentHealth = 1,
     int OperationalComponents = 0,
     int TotalComponents = 0,
-    /// <summary>0 when the ship has no armor.</summary>
+    /// <summary>The sides' (belt's) armour; 0 when they have none.</summary>
     double ArmorThicknessMm = 0) : IComponentView
 {
+    /// <summary>The top and bottom's armour, mm; 0 when they have none.</summary>
+    public double ArmorTopBottomMm { get; init; }
+
     /// <summary>The id of the design the ship was built from (<see cref="ShipDesignSummary.Id"/>). Empty for another faction's ship.</summary>
     public string DesignId { get; init; } = "";
 

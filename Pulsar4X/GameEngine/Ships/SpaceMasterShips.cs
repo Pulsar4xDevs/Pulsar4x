@@ -186,7 +186,7 @@ public static class SpaceMasterShips
             designer.Name = part.Name;
             components.Add((designer.CreateDesign(game.GameMasterFaction), count));
         }
-        return new ShipDesign(sm, design.Name + " (SM)", components, design.Armor, station: design.Station);
+        return new ShipDesign(sm, design.Name + " (SM)", components, design.Armor, station: design.Station, armorTopBottom: design.ArmorTopBottom);
     }
 
     /// <summary>A copy of the owner's data with its techs at <paramref name="preset"/> and then <paramref name="levels"/>; the owner's own data is not touched.</summary>

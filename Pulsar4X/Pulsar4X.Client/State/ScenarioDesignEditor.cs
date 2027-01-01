@@ -89,6 +89,7 @@ public static class ScenarioDesignEditor
             Name = keepId ? source.Name : source.Name + " (copy)",
             ArmorId = source.ArmorId,
             ArmorThickness = source.ArmorThickness,
+            ArmorTopBottomThickness = source.ArmorTopBottomThickness,
             Tanker = source.Tanker,
             Components = source.Components.Select(c => new DesignAmountDraft { Id = c.Id, Amount = c.Amount }).ToList(),
         };

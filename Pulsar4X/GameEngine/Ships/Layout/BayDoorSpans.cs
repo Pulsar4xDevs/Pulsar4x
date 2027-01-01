@@ -50,12 +50,13 @@ public sealed record BayDoorSpan(string SlotId, string ZoneId, double MinX, doub
 }
 
 /// <summary>
-/// Bay doors through the armour (job bay-doors-1218): which parts' doors open onto the hull, where the armour is cut for them (in the
-/// plan, the damage scene's plates, the designer's 2D outline and 3D skin alike), and where no outer part may stand.
+/// Bay doors through the armour (job bay-doors-1218): which parts' doors open onto the hull, where the hull's skin opens for them (in the
+/// designer's 2D outline and 3D skin), and where no outer part may stand.
 /// <para>A door opens when its part lies on the hull's side there: the armour outline beside the door (where it is nearest, of
 /// a few points along it) is no further out from its outer face than the bulkhead gap and <see cref="ReachM"/> (the armour between). A part turned across the ship or set
-/// at a free angle has no door that opens. Over an open door's span the armour is cut away on its side, whatever the edges there
-/// are: straight along the ship, slanted, or the many short edges of a curve.</para>
+/// at a free angle has no door that opens. Over a door's span the skin is cut away on its side, whatever the edges there
+/// are: straight along the ship, slanted, or the many short edges of a curve. The door itself is an armour plate, closed: in the damage
+/// scene it is a plate of its own over that span, of the armour's material and the thickness of the panel it is in (<see cref="Pieces"/>).</para>
 /// </summary>
 public static class BayDoorSpans
 {
@@ -161,14 +162,18 @@ public static class BayDoorSpans
         return best;
     }
 
-    /// <summary>
-    /// The stretches of the outline edge <paramref name="p"/>→<paramref name="q"/> that stand, as shares of it from p (0) to q (1),
-    /// in order: all of it but where it lies over an open door on the door's side (its X inside the door's span). An edge across
-    /// the ship (no X extent) or across the centreline stays whole.
-    /// </summary>
+    /// <summary>The stretches of the outline edge <paramref name="p"/>→<paramref name="q"/> with no door over them (<see cref="Pieces"/>).</summary>
     public static List<(double From, double To)> Stretches(Vec2 p, Vec2 q, IReadOnlyList<BayDoorSpan> doors)
+        => Pieces(p, q, doors).Where(s => !s.Door).Select(s => (s.From, s.To)).ToList();
+
+    /// <summary>
+    /// The outline edge <paramref name="p"/>→<paramref name="q"/> in pieces, as shares of it from p (0) to q (1), in order: a door where
+    /// it lies over one on the door's side (its X inside the door's span), else hull. Together they are the whole edge. An edge across
+    /// the ship (no X extent) or across the centreline is one piece of hull.
+    /// </summary>
+    public static List<(double From, double To, bool Door)> Pieces(Vec2 p, Vec2 q, IReadOnlyList<BayDoorSpan> doors)
     {
-        var whole = new List<(double, double)> { (0, 1) };
+        var whole = new List<(double, double, bool)> { (0, 1, false) };
         double dx = q.X - p.X;
         if (doors.Count == 0 || Math.Abs(dx) < 1e-9)
             return whole;
@@ -186,16 +191,23 @@ public static class BayDoorSpans
         }
         if (cuts.Count == 0)
             return whole;
-        var pieces = new List<(double, double)>();
+        var pieces = new List<(double, double, bool)>();
         double at = 0;
         foreach (var (a, b) in cuts.OrderBy(c => c.A))
         {
             if (a > at + 1e-9)
-                pieces.Add((at, a));
-            at = Math.Max(at, b);
+            {
+                pieces.Add((at, a, false));
+                at = a;
+            }
+            if (b > at + 1e-9)
+            {
+                pieces.Add((at, b, true));
+                at = b;
+            }
         }
         if (at < 1 - 1e-9)
-            pieces.Add((at, 1));
+            pieces.Add((at, 1, false));
         return pieces;
     }
 

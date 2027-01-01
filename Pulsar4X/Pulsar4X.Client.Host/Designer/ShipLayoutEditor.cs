@@ -310,7 +310,7 @@ namespace Pulsar4X.Client
         readonly Model3DSelection _selection3D = new();
         ReplayModel3D? _model3D;
         ShipLayout? _model3DLayout;
-        (string? ArmorId, float Thickness) _model3DArmor;
+        (string? ArmorId, float Thickness, float TopBottomMm) _model3DArmor;
         string? _model3DDesignId;
 
         // Zoom and pan of the plan on top of the fit; panning is under way from a drag of empty space or the middle button.
@@ -599,7 +599,7 @@ namespace Pulsar4X.Client
                 ImGui.TextDisabled("No game data: the 3D view needs the component shapes.");
                 return;
             }
-            var armor = (design.Armor.type?.UniqueID, design.Armor.thickness);
+            var armor = (design.Armor.type?.UniqueID, design.Armor.thickness, design.ArmorTopBottomMm);
             bool otherDesign = _model3DDesignId != design.UniqueID;
             if (_model3D == null || !ReferenceEquals(_model3DLayout, layout) || armor != _model3DArmor || otherDesign)
             {

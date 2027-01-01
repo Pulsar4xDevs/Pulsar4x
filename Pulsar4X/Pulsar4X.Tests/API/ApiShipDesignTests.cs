@@ -86,7 +86,7 @@ namespace Pulsar4X.Tests
 
             var update = _server.SubmitCommand(session, new SaveShipDesignCommand(
                 session.FactionId, design.UniqueID, "Test Class II",
-                new[] { new ShipComponentCount(componentId, 4) }, armorId, 5, IsObsolete: false));
+                new[] { new ShipComponentCount(componentId, 4) }, armorId, 5, IsObsolete: false, ArmorTopBottom: 2));
             Assert.That(update.Accepted, Is.True, update.RejectionReason);
 
             Assert.That(info.ShipDesigns.Values.Count(d => d.Name.StartsWith("Test Class")), Is.EqualTo(1),
@@ -94,6 +94,7 @@ namespace Pulsar4X.Tests
             var updated = info.ShipDesigns[design.UniqueID];
             Assert.That(updated.Name, Is.EqualTo("Test Class II"));
             Assert.That(updated.Components.Single().count, Is.EqualTo(4));
+            Assert.That((updated.Armor.thickness, updated.ArmorTopBottomMm), Is.EqualTo((5f, 2f)));
             Assert.That(updated.MassPerUnit, Is.GreaterThan(design.MassPerUnit / 2), "mass recalculated from new counts");
         }
 

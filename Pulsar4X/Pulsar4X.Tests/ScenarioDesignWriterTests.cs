@@ -131,6 +131,7 @@ public class ScenarioDesignWriterTests
         var ship = (JObject)ReadInstructions(Path.Combine(folder, "shipDesigns.json")).Single();
         Assert.That((string?)ship["Payload"]!["UniqueID"], Is.EqualTo(ShipId));
         Assert.That(ship["Payload"]!["Components"]!.Select(c => (string?)c["Id"]), Does.Contain(BunkId));
+        Assert.That(ship["Payload"]!["Armor"]!["TopBottomThickness"], Is.Null, "as thick as the sides: not written");
 
         // The colony is a whole copy of the base entry, so the loader keeps its funds and flags.
         var colony = ReadInstructions(Path.Combine(folder, "colonies.json")).Single()["Payload"]!;
@@ -183,6 +184,7 @@ public class ScenarioDesignWriterTests
 
         var modStore = GameSetup.LoadModStore(ModPaths, ModPaths, null, manifestPath);
         Assert.That(modStore.ComponentDesigns[BunkId].TemplateId, Is.EqualTo("crew-quarters"));
+        Assert.That(modStore.ShipDesigns[ShipId].Armor.TopBottomThickness, Is.Null, "left out of the file: as thick as the sides");
         var catalog = GameLifecycle.BuildCatalog(modStore);
         var request = NewGameRequests.FromDefaultStart(catalog, ModPaths, "Bunk Corp", "BC", 12345678, manifestPath);
 
