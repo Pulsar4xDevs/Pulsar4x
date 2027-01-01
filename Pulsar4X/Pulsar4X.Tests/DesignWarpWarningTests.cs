@@ -98,9 +98,11 @@ public class DesignWarpWarningTests
         var warnings = WarpMath.DesignWarpWarnings(Tanker(drives: 8, reactors: 1, batteries: 6));
         Assert.That(warnings, Has.Count.EqualTo(1));
         // Crew plan phase 4: the sustain line counts the crew's life support (1 kW per crew at tech 0).
-        Assert.That(warnings[0], Does.StartWith("Can't warp: bubble sustain"));
-        Assert.That(warnings[0], Does.Contain("plus life support"));
-        Assert.That(warnings[0], Does.Contain("plant makes"));
+        // Item 73: the power warning is a ledger: needed, supply, then the shortfall.
+        Assert.That(warnings[0], Does.StartWith("Can't warp: power shortfall"));
+        Assert.That(warnings[0], Does.Contain("Life support"));
+        Assert.That(warnings[0], Does.Contain("Plant"));
+        Assert.That(warnings[0], Does.Contain("Shortfall"));
     }
 
     [Test]
@@ -131,7 +133,7 @@ public class DesignWarpWarningTests
         Assert.That(WarpMath.DesignWarpWarnings(parts, kWPerCrew: 0.5 * (output - sustain) / crew), Is.Empty, "life support inside the spare output");
         var warnings = WarpMath.DesignWarpWarnings(parts, kWPerCrew: kWPerCrew);
         Assert.That(warnings, Has.Count.EqualTo(1));
-        Assert.That(warnings[0], Does.Contain("plus life support"));
+        Assert.That(warnings[0], Does.Contain("Life support"));
     }
 
     // ---- mixed warp tiers (two-tier warp, 24 Dec 2026) ----

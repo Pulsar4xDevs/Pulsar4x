@@ -45,7 +45,8 @@
         { "Id": "default-design-alcubierre-500", "Amount": 4 },
         { "Id": "default-design-jump-drive-1k", "Amount": 1 },
         { "Id": "default-design-battery-2t", "Amount": 3 },
-        { "Id": "default-design-reactor-7t", "Amount": 1 },
+        { "Id": "default-design-reactor-10t", "Amount": 1 },
+        { "Id": "default-design_solarpanel", "Amount": 3 },
         { "Id": "default-design-raptor", "Amount": 2 }
       ]
     }
@@ -321,7 +322,7 @@
         { "Id": "default-design-passive-sensor-s50", "Amount": 1 },
         { "Id": "default-design-thermal-sensor-t10", "Amount": 1 },
         { "Id": "default-design-battery-25kg", "Amount": 1 },
-        { "Id": "default-design_solarpanel", "Amount": 2 },
+        { "Id": "default-design_solarpanel", "Amount": 3 },
         { "Id": "default-design_solarpanel-half", "Amount": 2 }
       ]
     }

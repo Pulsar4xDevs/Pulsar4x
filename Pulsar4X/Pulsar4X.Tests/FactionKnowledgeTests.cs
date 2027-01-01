@@ -46,13 +46,13 @@ public class FactionKnowledgeTests : ApiTestBase
     }
 
     [Test]
-    public void TheirStanceTowardUs_MakesThemKnown()
+    public void TheirStanceTowardUs_DoesNotMakeThemKnown()
     {
         var session = Connect();
         int otherId = OtherFactionId(session.FactionId);
         Info(otherId).Stances[session.FactionId] = FactionStance.Hostile;
-        AssertBoth(session.FactionId, otherId, true, "their stance toward us");
-        Assert.That(FactionKnowledge.KnowsFaction(_game.Factions[otherId], session.FactionId), Is.True, "and the other way");
+        AssertBoth(session.FactionId, otherId, false, "their stance toward us only");
+        AssertBoth(otherId, session.FactionId, true, "their own stance toward us makes us known to them");
     }
 
     [Test]

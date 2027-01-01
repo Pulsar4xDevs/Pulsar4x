@@ -84,7 +84,7 @@ public class StockWarpSpeedTests
     [Test]
     public void StockWarpDesigns_OpenTheirBubbles_AndPassTheDesigner()
     {
-        var (_, player) = Start();
+        var (game, player) = Start();
         if (!player.TryGetDataBlob<FactionInfoDB>(out var faction)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         Assert.Multiple(() =>
         {
@@ -93,7 +93,10 @@ public class StockWarpSpeedTests
             double power = design.Components.Where(c => c.design.TryGetAttribute<WarpDriveAtb>(out _)).Sum(c => c.design.GetAttribute<WarpDriveAtb>().WarpPower * c.count);
             double creation = design.Components.Where(c => c.design.TryGetAttribute<WarpDriveAtb>(out _)).Sum(c => c.design.GetAttribute<WarpDriveAtb>().BubbleCreationCost * c.count);
             double speed = WarpMath.MaxSpeedCalc(power, design.MassPerUnit);
-            var warnings = WarpMath.DesignWarpWarnings(design.Components);
+            // Item 73: the designer's check counts solar at 1 AU from the system's main star.
+            double solar = Pulsar4X.Client.SolarAt1AU.AtDistance(Pulsar4X.Client.SolarAt1AU.MainStar(game.Systems.Single(s => s.ID == "system-sol"))!,
+                Pulsar4X.Orbital.UniversalConstants.Units.MetersPerAu, design.Components);
+            var warnings = WarpMath.DesignWarpWarnings(design.Components, solarKW: double.IsFinite(solar) ? solar : 0);
             TestContext.Out.WriteLine($"{design.Name}: dry {design.MassPerUnit / 1000:N1} t, open {speed / 1000:N0} km/s, bubble {creation / 1e6:N2} GJ {string.Join(" ", warnings)}");
             Assert.That(warnings.Where(w => w.StartsWith("Can't warp")), Is.Empty, design.Name);
             Assert.That(speed, Is.InRange(800e3, 2_500e3), design.Name + " open-space speed");

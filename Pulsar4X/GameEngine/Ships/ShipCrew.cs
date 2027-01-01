@@ -451,13 +451,31 @@ namespace Pulsar4X.Ships
         /// (<see cref="LifeSupportNeed"/>: crew and captain aboard plus passengers).
         /// </summary>
         public static long DesignLifeSupportPeople(IEnumerable<(ComponentDesign design, int count)> components)
+            => DesignFullLifeSupportPeople(components);
+
+        /// <summary>
+        /// People on the "Life support (crew)" line: the crew the design requires plus the captain when the bridge has an
+        /// officer slot. Not the full bunks, and not cut to the bunks when they are short. 0 for an automated design.
+        /// </summary>
+        public static long DesignCrewLifeSupportPeople(IEnumerable<(ComponentDesign design, int count)> components)
         {
-            var list = (components ?? Enumerable.Empty<(ComponentDesign, int)>()).ToList();
-            var split = Split(list);
+            var split = Split(components ?? Enumerable.Empty<(ComponentDesign, int)>());
             if (split.Automated)
                 return 0;
-            long captain = split.OfficerSlots >= 1 ? 1 : 0;
-            return split.Capacity + captain + PassengerBerths(list);
+            return split.Required + (split.OfficerSlots >= 1 ? 1 : 0);
+        }
+
+        /// <summary>
+        /// People on the "Life support (full)" line: the needed crew and captain (<see cref="DesignCrewLifeSupportPeople"/>)
+        /// plus every passenger berth. The design warp check sizes life support by this.
+        /// </summary>
+        public static long DesignFullLifeSupportPeople(IEnumerable<(ComponentDesign design, int count)> components)
+        {
+            var list = (components ?? Enumerable.Empty<(ComponentDesign, int)>()).ToList();
+            long crew = DesignCrewLifeSupportPeople(list);
+            if (crew == 0 && Split(list).Automated)
+                return 0;
+            return crew + PassengerBerths(list);
         }
 
         /// <summary>Life support booked into the ship's must-run demand, kW (0 for a ship with no plant).</summary>

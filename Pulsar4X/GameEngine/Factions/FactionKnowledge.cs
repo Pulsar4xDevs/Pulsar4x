@@ -5,8 +5,9 @@ namespace Pulsar4X.Factions;
 /// <summary>
 /// The one rule for whether a faction knows another faction. Used by the diplomacy list
 /// (<c>GameProjector.ProjectStances</c>) and by foreign hiring (<c>Recruitment.Knows</c>).
-/// A faction knows another when either side has stored a stance or a grant toward the other,
-/// or when it holds a sensor contact on something the other owns.
+/// A faction knows another when it has stored a stance toward it, when either side has stored a grant
+/// toward the other, or when it holds a sensor contact on something the other owns. A stance stored only
+/// by the other side does not make them known.
 /// </summary>
 public static class FactionKnowledge
 {
@@ -42,13 +43,10 @@ public static class FactionKnowledge
                 }
             }
         }
-        if (theirs != null)
-        {
-            if (theirs.Stances != null && theirs.Stances.ContainsKey(viewerFactionId))
-                return true;
-            if (theirs.Grants != null && theirs.Grants.ContainsKey(viewerFactionId))
-                return true;
-        }
+        // A stance the other side set toward us does not make them known (answer A1, 1 Jan 2027): it would give
+        // away a faction we have never dealt with or seen. A grant from them still counts.
+        if (theirs != null && theirs.Grants != null && theirs.Grants.ContainsKey(viewerFactionId))
+            return true;
         return false;
     }
 }
