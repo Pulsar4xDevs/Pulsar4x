@@ -246,6 +246,19 @@
             "WoodsSpeed": 0.3,
             "RoadSpeed": 1.2,
             "ClimbSlowdown": 6
+          },
+          "Burrower": {
+            "GroundSpeed": {
+              "Lowland": 0.05,
+              "Regolith": 0.05,
+              "Sand": 1,
+              "Rock": 0.05,
+              "Ice": 0.05,
+              "SeaIce": 0.05
+            },
+            "WoodsSpeed": 0.05,
+            "RoadSpeed": 0.05,
+            "ClimbSlowdown": 3
           }
         },
         "DigBeatsPerLevel": 6,
@@ -300,6 +313,27 @@
           "HungryDays": 3,
           "AmmoShare": 0.1,
           "CutOffWithinM": 500
+        },
+        "Burrow": {
+          "Grounds": [
+            "Sand"
+          ],
+          "LeastDepthM": 1,
+          "LeastCells": 40,
+          "SurfacePace": 0.1,
+          "HearsM": 6000,
+          "StillHeardShare": 0.6,
+          "ReachM": 60,
+          "UpMinutes": 3,
+          "BetweenMinutes": 12,
+          "TakesChance": 0.85,
+          "CrushShare": 0.25,
+          "SuppressionM": 200,
+          "Suppression": 50,
+          "MostMeals": 4,
+          "DustM": 12,
+          "DustSeenM": 4000,
+          "RefugeM": 400
         },
         "PinFromM": 500,
         "VehiclePinFromM": 1200,
@@ -5864,53 +5898,497 @@
     "Type": "GroundRound",
     "Payload": {
       "UniqueID": "round-sandworm-maw",
-      "Name": "Sandworm Crushing Maw",
+      "Name": "Sandworm jaws",
       "CalibreMm": 120,
       "MassKg": 25,
       "CartridgeKg": 25,
       "MuzzleSpeedMs": 420,
       "DragCoefficient": 0.35,
-      "Material": "hard-steel",
-      "SuppressionShare": 0.6
+      "Material": "thrumbrood-chitin",
+      "Jaws": true
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "sandworm-body",
+      "Name": "Sandworm hide",
+      "NeedsTech": "tech-spice-harvesting",
+      "Superseded": true,
+      "Kind": "Hull",
+      "MassKg": 34000000,
+      "LeastBlastKg": 2,
+      "Hull": {
+        "Stations": [
+          {
+            "XM": -105,
+            "HalfWidthM": 1.5,
+            "HalfHeightM": 1.5
+          },
+          {
+            "XM": -98,
+            "HalfWidthM": 3.5,
+            "HalfHeightM": 3.5
+          },
+          {
+            "XM": -75,
+            "HalfWidthM": 6.5,
+            "HalfHeightM": 6.5
+          },
+          {
+            "XM": -45,
+            "HalfWidthM": 9,
+            "HalfHeightM": 9
+          },
+          {
+            "XM": -15,
+            "HalfWidthM": 10.5,
+            "HalfHeightM": 10.5
+          },
+          {
+            "XM": 30,
+            "HalfWidthM": 11,
+            "HalfHeightM": 11
+          },
+          {
+            "XM": 75,
+            "HalfWidthM": 11,
+            "HalfHeightM": 11
+          },
+          {
+            "XM": 90,
+            "HalfWidthM": 10.5,
+            "HalfHeightM": 10.5
+          },
+          {
+            "XM": 99,
+            "HalfWidthM": 9.5,
+            "HalfHeightM": 9.5
+          },
+          {
+            "XM": 105,
+            "HalfWidthM": 8,
+            "HalfHeightM": 8
+          }
+        ],
+        "Layers": [
+          {
+            "Zones": [
+              "Bow",
+              "Stern",
+              "Broadside",
+              "Dorsal",
+              "Ventral"
+            ],
+            "Material": "thrumbrood-chitin",
+            "ThicknessMm": 500
+          }
+        ],
+        "Bays": [
+          {
+            "Id": "head",
+            "Accepts": [
+              "Gun"
+            ],
+            "CentreM": [
+              97.5,
+              0,
+              0
+            ],
+            "SizeM": [
+              12,
+              12,
+              12
+            ]
+          },
+          {
+            "Id": "segment-1",
+            "Accepts": [
+              "RunningGear"
+            ],
+            "CentreM": [
+              82.5,
+              0,
+              -2.5
+            ],
+            "SizeM": [
+              13,
+              13,
+              8
+            ]
+          },
+          {
+            "Id": "segment-2",
+            "Accepts": [
+              "RunningGear"
+            ],
+            "CentreM": [
+              67.5,
+              0,
+              -2.5
+            ],
+            "SizeM": [
+              13,
+              13,
+              8
+            ]
+          },
+          {
+            "Id": "segment-3",
+            "Accepts": [
+              "RunningGear"
+            ],
+            "CentreM": [
+              52.5,
+              0,
+              -2.5
+            ],
+            "SizeM": [
+              13,
+              13,
+              8
+            ]
+          },
+          {
+            "Id": "segment-4",
+            "Accepts": [
+              "RunningGear"
+            ],
+            "CentreM": [
+              37.5,
+              0,
+              -2.5
+            ],
+            "SizeM": [
+              13,
+              13,
+              8
+            ]
+          },
+          {
+            "Id": "segment-5",
+            "Accepts": [
+              "RunningGear"
+            ],
+            "CentreM": [
+              22.5,
+              0,
+              -2.5
+            ],
+            "SizeM": [
+              13,
+              13,
+              8
+            ]
+          },
+          {
+            "Id": "segment-6",
+            "Accepts": [
+              "RunningGear"
+            ],
+            "CentreM": [
+              7.5,
+              0,
+              -2.5
+            ],
+            "SizeM": [
+              13,
+              13,
+              8
+            ]
+          },
+          {
+            "Id": "segment-7",
+            "Accepts": [
+              "RunningGear"
+            ],
+            "CentreM": [
+              -7.5,
+              0,
+              -2.5
+            ],
+            "SizeM": [
+              13,
+              13,
+              8
+            ]
+          },
+          {
+            "Id": "segment-8",
+            "Accepts": [
+              "RunningGear"
+            ],
+            "CentreM": [
+              -22.5,
+              0,
+              -2.5
+            ],
+            "SizeM": [
+              13,
+              13,
+              8
+            ]
+          },
+          {
+            "Id": "segment-9",
+            "Accepts": [
+              "RunningGear"
+            ],
+            "CentreM": [
+              -37.5,
+              0,
+              -0.5
+            ],
+            "SizeM": [
+              13,
+              6,
+              4
+            ]
+          },
+          {
+            "Id": "segment-10",
+            "Accepts": [
+              "RunningGear"
+            ],
+            "CentreM": [
+              -52.5,
+              0,
+              -0.5
+            ],
+            "SizeM": [
+              13,
+              6,
+              4
+            ]
+          },
+          {
+            "Id": "segment-11",
+            "Accepts": [
+              "RunningGear"
+            ],
+            "CentreM": [
+              -67.5,
+              0,
+              -0.5
+            ],
+            "SizeM": [
+              13,
+              6,
+              4
+            ]
+          },
+          {
+            "Id": "segment-12",
+            "Accepts": [
+              "RunningGear"
+            ],
+            "CentreM": [
+              -82.5,
+              0,
+              -0.5
+            ],
+            "SizeM": [
+              13,
+              6,
+              4
+            ]
+          },
+          {
+            "Id": "ganglion-1",
+            "Accepts": [
+              "Nerve"
+            ],
+            "CentreM": [
+              82.5,
+              0,
+              4.0
+            ],
+            "SizeM": [
+              10,
+              3,
+              3
+            ]
+          },
+          {
+            "Id": "ganglion-2",
+            "Accepts": [
+              "Nerve"
+            ],
+            "CentreM": [
+              52.5,
+              0,
+              4.0
+            ],
+            "SizeM": [
+              10,
+              3,
+              3
+            ]
+          },
+          {
+            "Id": "ganglion-3",
+            "Accepts": [
+              "Nerve"
+            ],
+            "CentreM": [
+              7.5,
+              0,
+              4.0
+            ],
+            "SizeM": [
+              10,
+              3,
+              3
+            ]
+          },
+          {
+            "Id": "ganglion-4",
+            "Accepts": [
+              "Nerve"
+            ],
+            "CentreM": [
+              -22.5,
+              0,
+              4.0
+            ],
+            "SizeM": [
+              10,
+              3,
+              3
+            ]
+          },
+          {
+            "Id": "ganglion-5",
+            "Accepts": [
+              "Nerve"
+            ],
+            "CentreM": [
+              -52.5,
+              0,
+              3.2
+            ],
+            "SizeM": [
+              10,
+              3,
+              3
+            ]
+          },
+          {
+            "Id": "furnace",
+            "Accepts": [
+              "Engine"
+            ],
+            "CentreM": [
+              22.5,
+              0,
+              5
+            ],
+            "SizeM": [
+              10,
+              8,
+              5
+            ]
+          }
+        ]
+      }
     }
   },
   {
     "Type": "GroundComponent",
     "Payload": {
       "UniqueID": "sandworm-maws",
-      "Name": "Sandworm Maws",
+      "Name": "Sandworm maw",
       "NeedsTech": "tech-spice-harvesting",
+      "Superseded": true,
       "Kind": "Gun",
-      "MassKg": 2500,
-      "HitPoints": 80,
+      "MassKg": 1500000,
+      "HitPoints": 1500,
       "SizeM": [
-        2.5,
-        1.8,
-        1.8
+        12,
+        11,
+        10
       ],
-      "Material": "steel",
+      "Material": "thrumbrood-chitin",
       "Round": "round-sandworm-maw",
-      "RangeM": 180,
-      "RoundsPerMinute": 6
+      "RangeM": 60,
+      "EngulfM": 14
     }
   },
   {
     "Type": "GroundComponent",
     "Payload": {
-      "UniqueID": "sandworm-gullet",
-      "Name": "Sandworm Strike Reserve",
+      "UniqueID": "sandworm-ring",
+      "Name": "Sandworm ring segment",
       "NeedsTech": "tech-spice-harvesting",
-      "Kind": "Ammunition",
-      "MassKg": 800,
-      "HitPoints": 40,
+      "Superseded": true,
+      "Kind": "RunningGear",
+      "Mobility": "Burrower",
+      "PaceShare": 5,
+      "MassKg": 1400000,
+      "HitPoints": 2200,
       "SizeM": [
-        1.5,
-        1.2,
-        1.2
+        13,
+        13,
+        8
       ],
-      "Material": "steel",
-      "Round": "round-sandworm-maw",
-      "Rounds": 60
+      "Material": "thrumbrood-tissue"
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "sandworm-tail-ring",
+      "Name": "Sandworm tail segment",
+      "NeedsTech": "tech-spice-harvesting",
+      "Superseded": true,
+      "Kind": "RunningGear",
+      "Mobility": "Burrower",
+      "PaceShare": 5,
+      "MassKg": 330000,
+      "HitPoints": 1300,
+      "SizeM": [
+        13,
+        6,
+        4
+      ],
+      "Material": "thrumbrood-tissue"
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "sandworm-ganglion",
+      "Name": "Sandworm nerve ganglion",
+      "NeedsTech": "tech-spice-harvesting",
+      "Superseded": true,
+      "Kind": "Nerve",
+      "MassKg": 95000,
+      "HitPoints": 400,
+      "SizeM": [
+        10,
+        3,
+        3
+      ],
+      "Material": "thrumbrood-tissue"
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "sandworm-furnace",
+      "Name": "Sandworm furnace",
+      "NeedsTech": "tech-spice-harvesting",
+      "Superseded": true,
+      "Kind": "Engine",
+      "MassKg": 420000,
+      "HitPoints": 1200,
+      "SizeM": [
+        10,
+        8,
+        5
+      ],
+      "Material": "thrumbrood-tissue",
+      "HaulsKg": 60000000
     }
   },
   {
@@ -5919,27 +6397,27 @@
       "UniqueID": "sandworm",
       "Name": "Arrakis Sandworm",
       "Components": [
+        "sandworm-body",
         "sandworm-maws",
-        "sandworm-gullet",
-        "crewman",
-        "crewman",
-        "tank-engine",
-        "large-fuel-tank",
-        "tank-track",
-        "tank-track"
-      ],
-      "CustomHull": {
-        "Spec": {
-          "Engine": "Rear",
-          "Material": "steel",
-          "FrontMm": 30,
-          "SidesMm": 22,
-          "RearMm": 18,
-          "RoofMm": 20,
-          "BellyMm": 35,
-          "FrontSlopeDeg": 25
-        }
-      }
+        "sandworm-ring",
+        "sandworm-ring",
+        "sandworm-ring",
+        "sandworm-ring",
+        "sandworm-ring",
+        "sandworm-ring",
+        "sandworm-ring",
+        "sandworm-ring",
+        "sandworm-tail-ring",
+        "sandworm-tail-ring",
+        "sandworm-tail-ring",
+        "sandworm-tail-ring",
+        "sandworm-ganglion",
+        "sandworm-ganglion",
+        "sandworm-ganglion",
+        "sandworm-ganglion",
+        "sandworm-ganglion",
+        "sandworm-furnace"
+      ]
     }
   },
   {

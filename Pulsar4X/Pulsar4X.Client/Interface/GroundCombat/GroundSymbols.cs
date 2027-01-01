@@ -25,6 +25,7 @@ internal static class GroundSymbols
         GroundUnitKind.Carrier => "armoured troop carriers",
         GroundUnitKind.TroopTruck => "troop trucks",
         GroundUnitKind.AntiAir => "anti-aircraft",
+        GroundUnitKind.Sandworm => "sandworm",
         _ => "supply",
     };
 
@@ -97,6 +98,15 @@ internal static class GroundSymbols
             // A dome over what it guards.
             case GroundUnitKind.AntiAir:
                 dl.AddBezierQuadratic(new Vector2(min.X, max.Y), new Vector2(c.X, min.Y - half.Y * 0.6f), max, line, 1.8f * scale, 20);
+                break;
+            // A body that winds, with an open mouth.
+            case GroundUnitKind.Sandworm:
+                for (int i = 0; i < 2; i++)
+                {
+                    float x = c.X + (i - 0.9f) * 0.62f * half.X;
+                    dl.AddBezierQuadratic(new Vector2(x, c.Y), new Vector2(x + 0.31f * half.X, c.Y + (i == 0 ? -1.1f : 1.1f) * half.Y), new Vector2(x + 0.62f * half.X, c.Y), line, 2.4f * scale, 10);
+                }
+                dl.AddCircle(new Vector2(c.X + 0.68f * half.X, c.Y), 0.26f * half.Y, line, 10, 1.6f * scale);
                 break;
         }
     }

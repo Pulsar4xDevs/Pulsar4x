@@ -113,6 +113,7 @@ internal sealed partial class GroundCombatProjector
                     Counts(groups),
                     groups.Where(g => !g.Surrendered).Sum(g => g.Members.Sum(m => m.Count) - g.CountWithAny(GroundCondition.Out)), groups.Sum(g => g.Members.Sum(m => m.Count)))
                 {
+                    Sandworm = groups.Length > 0 && groups.All(g => g.IsSandworm(_game.GroundCombat.Runner)),
                     KmPerDay = GroundTransports.KmPerDay(groups, data, rules), OnFoot = groups.Select(g => GroundTransports.MarchOf(g, data)).Sum(m => m.OnFoot + m.SoldiersAmongVehicles), Seats = groups.Sum(g => GroundTransports.SeatsOf(g, data)),
                     FactionId = entity.FactionOwnerID, Yours = entity.FactionOwnerID == factionId, Mission = MissionOf(entity, army, body), GarrisonId = garrisonId, Station = station, Defence = DefenceOf(entity, army, battle.Db, system.StarSysDateTime), Marching = army.Marching,
                     GoalLatitudeDeg = (army.GoesOnTo ?? goal).LatitudeDeg, GoalLongitudeDeg = (army.GoesOnTo ?? goal).LongitudeDeg,
@@ -435,7 +436,7 @@ internal sealed partial class GroundCombatProjector
     static GroundUnitKind KindOf(IReadOnlyCollection<GroupMembers> members, ClashRunner runner)
     {
         var most = runner.PieceOf(members.GroupBy(m => m.DesignId).OrderByDescending(m => m.Sum(x => x.Count)).ThenBy(m => m.Key, StringComparer.Ordinal).First().Key);
-        return most.Supports ? GroundUnitKind.Supply : most.IsAntiAir ? GroundUnitKind.AntiAir : ClashState.IsArtillery(members.Select(m => (runner.PieceOf(m.DesignId), m.Count))) ? GroundUnitKind.Artillery : most.IsPerson ? GroundPowerArmour.Is(runner.Data.GroundDesigns[most.Id], runner.Data) ? GroundUnitKind.PowerArmour : GroundUnitKind.Infantry
+        return most.Burrows ? GroundUnitKind.Sandworm : most.Supports ? GroundUnitKind.Supply : most.IsAntiAir ? GroundUnitKind.AntiAir : ClashState.IsArtillery(members.Select(m => (runner.PieceOf(m.DesignId), m.Count))) ? GroundUnitKind.Artillery : most.IsPerson ? GroundPowerArmour.Is(runner.Data.GroundDesigns[most.Id], runner.Data) ? GroundUnitKind.PowerArmour : GroundUnitKind.Infantry
             : most.Seats > 0 ? most.Weapons.Count == 0 ? GroundUnitKind.TroopTruck : GroundUnitKind.Carrier : most.Weapons.Count == 0 ? GroundUnitKind.Supply
             : most.Driven ? GroundUnitKind.Armour : GroundUnitKind.AntiTank;
     }
@@ -451,8 +452,7 @@ internal sealed partial class GroundCombatProjector
         var names = ClashLog.Names(report, data);
         var frames = ClashPlayback.Frames(report, runner.Clash.Beats);
         var places = frames[0].Select((g, i) => (g.State.Id, i)).ToDictionary(g => g.Id, g => g.i);
-        bool Person(string design) => data.GroundDesigns[design].Species != "";
-        string Condition(GroupMembers m) => m.Condition == GroundCondition.NoEffect ? "fit" : ClashLog.Words(m.Condition, Person(m.DesignId));
+        string Condition(GroupMembers m) => m.Condition == GroundCondition.NoEffect ? "fit" : ClashLog.Words(m.Condition, m.DesignId, data);
         string Ammo(string what) => what == ClashRunner.Supplies ? "supply points" : what == ClashRunner.Fuel ? "kg of fuel" : what == ClashRunner.CargoFuel ? "kg of fuel for others" : what == ClashRunner.Rations ? "kg of rations" : data.GroundRounds[what].Name;
         var motions = ClashPlayback.Motions(frames);
         // Those who were in it, each with the edge it came over.
@@ -461,15 +461,15 @@ internal sealed partial class GroundCombatProjector
         static int Fit(PlaybackGroup g) => g.State.Members.Sum(m => m.Count) - g.State.CountWithAny(GroundCondition.Out);
         GroundGroupFrame Frame(PlaybackGroup g, IReadOnlyList<PlaybackGroup> all) => new(g.State.PositionM.X, g.State.PositionM.Y, g.State.FacingDeg, g.OnMap, g.Spotted, g.State.Withdrawn,
             Fit(g), g.State.Suppression, g.State.Morale, g.State.DugIn, g.State.Mood.ToString().ToLowerInvariant(),
-            g.State.Surrendered ? "has surrendered" : g.RidesIn < 0 ? Doing(g.State.Action, g.Drill) : "rides in " + names[g.RidesIn], g.State.Members.Select(m => new GroundCountView($"{data.GroundDesigns[m.DesignId].Name}, {Condition(m)}", m.Count)).ToList(),
+            g.State.Surrendered ? "has surrendered" : g.Buried ? "goes under the sand" : g.RidesIn < 0 ? Doing(g.State.Action, g.Drill) : "rides in " + names[g.RidesIn], g.State.Members.Select(m => new GroundCountView($"{data.GroundDesigns[m.DesignId].Name}, {Condition(m)}", m.Count)).ToList(),
             g.State.Ammo.Select(a => new GroundCountView(Ammo(a.Key), a.Value)).ToList())
-            { FoundAt = g.FoundAt, RidesIn = g.RidesIn < 0 ? -1 : places[g.RidesIn], Surrendered = g.State.Surrendered, Passengers = all.Where(o => o.RidesIn == g.State.Id).Sum(Fit) };
+            { FoundAt = g.FoundAt, RidesIn = g.RidesIn < 0 ? -1 : places[g.RidesIn], Surrendered = g.State.Surrendered, Buried = g.Buried, Passengers = all.Where(o => o.RidesIn == g.State.Id).Sum(Fit) };
 
         var events = report.Events;
         GroundLogHit Hit(int index)
         {
             var hit = (MemberHit)events[index];
-            return new GroundLogHit(index, $"{data.GroundDesigns[hit.DesignId].Name}: {ClashLog.Words(hit.After & ~hit.Before, Person(hit.DesignId))}", hit.After != hit.Before, hit.Shot is { Shot: >= 0 });
+            return new GroundLogHit(index, $"{data.GroundDesigns[hit.DesignId].Name}: {ClashLog.Words(hit.After & ~hit.Before, hit.DesignId, data)}", hit.After != hit.Before, hit.Shot is { Shot: >= 0 });
         }
         var ground = battle.Terrain;
         var (air, sorties) = SortiesOf(report, places);
@@ -481,20 +481,63 @@ internal sealed partial class GroundCombatProjector
             report.ObjectiveM.X, report.ObjectiveM.Y, runner.Clash.ObjectiveRadiusM, runner.Clash.SuppressedAt, runner.Clash.PinnedAt, runner.Clash.DugInArcDeg,
             frames[0].Select(g => new GroundGroupView(g.State.Id, names[g.State.Id], data.GroundGroups[g.State.GroupDesignId].Name, g.Side, KindOf(g.State.Members, runner), g.State.Members.Sum(m => m.Count))
                 { Home = armies.FindIndex(a => a.Number == g.State.Id / 1000), Observer = g.State.Members.Any(m => runner.PieceOf(m.DesignId).Observer), Seats = GroundTransports.SeatsOf(g.State, data),
-                    Afloat = AfloatOf(g.State.Members, runner), DraftM = g.State.Members.Max(m => runner.PieceOf(m.DesignId).DraftM) }).ToList(),
+                    Afloat = AfloatOf(g.State.Members, runner), DraftM = g.State.Members.Max(m => runner.PieceOf(m.DesignId).DraftM),
+                    Beast = BeastOf(g.State, runner, report) }).ToList(),
             frames.Select((f, n) => (IReadOnlyList<GroundGroupFrame>)f.Select((g, i) => Frame(g, f) with { Motion = n == 0 ? GroundMotion.None : motions[n - 1][i] }).ToList()).ToList(),
             events.OfType<GroupFired>().Select(f => new GroundFireView(f.Beat, places[f.GroupId], places[f.TargetId], f.Rounds, f.Hits) { BeamShare = f.BeamShare, FromAbove = f.Aspect == GroundAspect.Roof }).ToList(),
             events.OfType<StrikeLanded>().Select(s => new GroundStrikeView(s.Beat, s.Landing.AtM.X, s.Landing.AtM.Y, s.Landing.LethalRadiusM, s.Landing.SuppressionRadiusM)
                 { Observer = OnGround(s.Landing.ObserverId, places), AirObserver = InAir(s.Landing.ObserverId, report), Profile = s.Landing.Profile }).ToList(),
-            ClashLog.Lines(report, data).Select(l => new GroundLogLine(l.Beat, l.GroupId < 0 ? -1 : places[l.GroupId], events[l.Event] switch { GroupFired f => places[f.TargetId], GroupShelled s => places[s.TargetId], SortieAttacked s => places[s.TargetId], _ => -1 }, l.Text, l.Hits.Select(Hit).ToList())).ToList(), "")
+            ClashLog.Lines(report, data).Select(l => new GroundLogLine(l.Beat, l.GroupId < 0 ? -1 : places[l.GroupId], events[l.Event] switch { GroupFired f => places[f.TargetId], GroupShelled s => places[s.TargetId], SortieAttacked s => places[s.TargetId], GroupSurfaced s => places[s.TargetId], GroupEngulfed s => places[s.TargetId], _ => -1 }, l.Text, l.Hits.Select(Hit).ToList())).ToList(), "")
         {
             Type = TypeOf(battle), Homes = homes, Air = air, Sorties = sorties,
             Report = AfterActionReport.OfBattle(new[] { report }, battle.SideNames, armyNames, data, battle.Winner, clash == battle.Reports.Count - 1 ? laidDown : null),
             BattleReport = AfterActionReport.OfBattle(battle.Reports.ToArray(), battle.SideNames, armyNames, data, battle.Winner, laidDown),
+            Breaches = BreachesOf(report, places),
             Smoke = events.OfType<SmokeOnField>().Select(s => new GroundSmokeView(s.Beat, s.Cells, s.Levels) { BlocksThermal = s.BlocksThermal }).ToList(),
             Shelling = events.OfType<GroupShelled>().Select(s => new GroundShellingView(s.Beat, places[s.GroupId], places[s.TargetId], s.Rounds, s.Hits, OnGround(s.ObserverId, places),
                 s.LandedM.Select(p => (p.X, p.Y)).ToList(), s.LethalRadiusM, s.SuppressionRadiusM) { AirObserver = InAir(s.ObserverId, report) }).ToList(),
         };
+    }
+
+    /// <summary>The body of a sandworm, a ring for each of its segments; null for everything else.</summary>
+    static GroundBeastView? BeastOf(GroupState g, ClashRunner runner, ClashReport report)
+    {
+        var design = g.Members.Select(m => m.DesignId).FirstOrDefault(d => runner.PieceOf(d).Burrows);
+        if (design == null)
+            return null;
+        var shape = GroundSceneBuilder.Unhashed(runner.Data.GroundDesigns[design], runner.Data).Scene.Hull!.Stations;
+        double front = shape[^1].XM;
+        return new GroundBeastView(front - shape[0].XM, runner.Data.GroundDesigns[design].PartsIn(runner.Data).Count(p => p.Kind == Blueprints.GroundComponentKind.RunningGear),
+            shape.Reverse().Select(s => new GroundGirthView(front - s.XM, (s.HalfWidthM + s.HalfHeightM) / 2)).ToList()) { Way = WayOf(g.Id, report) };
+    }
+
+    /// <summary>The way of a sandworm. In a step in which it comes up, it got there by then.</summary>
+    static List<(double At, double XM, double YM)> WayOf(int groupId, ClashReport report)
+    {
+        var way = new List<(double, double, double)>();
+        foreach (var moved in report.Events.OfType<GroupMoved>())
+            if (moved.GroupId == groupId && moved.Way is { } points)
+            {
+                double from = points[0].At, to = points[^1].At;
+                var up = report.Events.OfType<GroupSurfaced>().FirstOrDefault(u => u.GroupId == groupId && u.Beat == moved.Beat && u.At > from && u.At < to);
+                double share = up == null ? 1 : (up.At - from) / (to - from);
+                way.AddRange(points.Select(p => (moved.Beat + from + (p.At - from) * share, p.PlaceM.X, p.PlaceM.Y)));
+            }
+        return way;
+    }
+
+    /// <summary>When each sandworm was on top of the sand, in beats from the start of the clash.</summary>
+    static List<GroundBreachView> BreachesOf(ClashReport report, IReadOnlyDictionary<int, int> places)
+    {
+        var breaches = new List<GroundBreachView>();
+        for (int i = 0; i < report.Events.Count; i++)
+            if (report.Events[i] is GroupSurfaced up)
+            {
+                var down = report.Events.Skip(i + 1).OfType<GroupDived>().FirstOrDefault(d => d.GroupId == up.GroupId);
+                breaches.Add(new GroundBreachView(places[up.GroupId], places[up.TargetId], up.Beat + up.At, down == null ? double.PositiveInfinity : down.Beat + down.At, up.AtM.X, up.AtM.Y,
+                    report.Events.Skip(i + 1).TakeWhile(e => e.Beat == up.Beat).OfType<GroupEngulfed>().Where(e => e.GroupId == up.GroupId).Sum(e => e.Swallowed + e.Crushed)));
+            }
+        return breaches;
     }
 
     static string Doing(GroupAction action, GroupDrill drill) => drill switch
@@ -517,6 +560,7 @@ internal sealed partial class GroundCombatProjector
         GroupAction.FetchSupplies => "falls back to resupply",
         GroupAction.GoToSupplies => "goes to a truck for ammunition",
         GroupAction.Refill => "goes back to be refilled",
+        GroupAction.SeekRock => "runs for the rock",
         GroupAction.HoldBack => "holds back behind the line",
         GroupAction.FallBack => "falls back out of the enemy's reach",
         GroupAction.MoveUp => "moves up behind the line",
@@ -540,14 +584,14 @@ internal sealed partial class GroundCombatProjector
         var flight = ClashAir.IsAir(hit.ByGroupId) ? report.Air.First(a => a.Id == -hit.ByGroupId) : null;
         var fire = hit.ByGroupId < 0 ? null : (GroupFired)report.Events[ClashLog.Lines(report, data).First(l => l.Hits.Contains(hitEvent)).Event];
         var design = data.GroundDesigns[hit.DesignId];
-        bool person = design.Species != "", fragment = hit.Shot!.RoundId != hit.RoundId;
+        bool fragment = hit.Shot!.RoundId != hit.RoundId;
         var shooter = flight?.Start ?? report.Sides.SelectMany(s => s.Start).FirstOrDefault(g => g.Id == hit.ByGroupId);
         // The log says which group fired which round; in it, those who have a gun for that round.
         string weapon = shooter == null ? report.Events.Take(hitEvent).OfType<StrikeLanded>().Last().Landing.What : string.Join(" or ", shooter.Members.Select(m => m.DesignId).Distinct().SelectMany(d => runner.PieceOf(d).Weapons.Where(w => w.Shells.Any(s => s.Round.UniqueID == hit.RoundId))
             .Select(w => $"{w.Gun.Name} of {data.GroundDesigns[d].Name}")));
         string from = hit.Shot.Aspect switch { GroundAspect.Front => "from the front", GroundAspect.Side => "from the side", GroundAspect.Roof => "from above", _ => "from behind" }
             + (hit.Shot.Exposure == GroundExposure.HullDown ? ", only its upper part showing" : "");
-        string Words(GroundCondition c) => ClashLog.Words(c, person);
+        string Words(GroundCondition c) => ClashLog.Words(c, hit.DesignId, data);
         string Condition(GroundCondition c) => c == GroundCondition.NoEffect ? "fit" : Words(c);
         return new GroundHitView(battleId, clash, hitEvent, record.GameTime, flight != null ? flight.Name : shooter == null ? report.Sides[-1 - hit.ByGroupId].Name : names[hit.ByGroupId], weapon, design.Name, names[hit.GroupId],
             data.GroundRounds[hit.Shot.RoundId].Name, fire?.RangeM ?? 0, from, shot.BearingDeg, shot.ElevationDeg, fragment || fire == null ? shot.SpeedMs : fire.ImpactSpeedMs, shot.SpeedMs, shot.Seed, shot.Result.EngineId,

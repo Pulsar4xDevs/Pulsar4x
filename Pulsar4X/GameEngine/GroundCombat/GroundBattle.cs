@@ -804,7 +804,7 @@ public sealed class GroundBattle
                     int here = Terrain.CellAt(at[x.GroupId]);
                     Terrain.Trench[here] = Math.Max(Terrain.Trench[here], (int)(x.DugIn + 1e-6));
                     break;
-                case MemberHit x when GroundConditions.IsLost(x.After) && !GroundConditions.IsLost(x.Before) && !runner.PieceOf(x.DesignId).IsPerson:
+                case MemberHit x when GroundConditions.IsLost(x.After) && !GroundConditions.IsLost(x.Before) && runner.PieceOf(x.DesignId) is { IsPerson: false, Burrows: false }:
                     int wreck = Terrain.CellAt(at[x.GroupId]);
                     if (Terrain.Afloat(at[x.GroupId], runner.PieceOf(x.DesignId).Mobility == GroundMobility.Boat))
                         break;

@@ -178,7 +178,7 @@ internal sealed class ArmyMarks
         {
             var army = mark.Track.Army;
             dl.AddRectFilled(mark.Centre - _half - new Vector2(2), mark.Centre + _half + new Vector2(2), rim, 2);
-            GroundSymbols.Draw(dl, mark.Centre, GroundUnitKind.Infantry, Side(army.Yours), alpha, IconScale);
+            GroundSymbols.Draw(dl, mark.Centre, army.Sandworm ? GroundUnitKind.Sandworm : GroundUnitKind.Infantry, Side(army.Yours), alpha, IconScale);
             if (army.Id == picked)
                 dl.AddRect(mark.Centre - _half - new Vector2(3), mark.Centre + _half + new Vector2(3), Kit.U32(Kit.Alpha(Kit.Text, alpha)), 3, ImDrawFlags.None, 1.5f);
             bool stays = !army.Marching;

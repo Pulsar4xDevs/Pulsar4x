@@ -59,7 +59,7 @@ public class GroundKitStockTests
     [Category("FastCheck")]
     public void EveryGunAndEngine_HasATemplate_AndNothingElseHas()
         => Assert.That(_data.GroundComponents.Values.Where(c => c.Template != "").Select(c => c.UniqueID), Is.EquivalentTo(Stock).And.EquivalentTo(
-            _data.GroundComponents.Values.Where(c => c.Kind is GroundComponentKind.Gun or GroundComponentKind.Engine && c.UniqueID != "sandworm-maws").Select(c => c.UniqueID)));
+            _data.GroundComponents.Values.Where(c => c.Kind is GroundComponentKind.Gun or GroundComponentKind.Engine && c.UniqueID is not ("sandworm-maws" or "sandworm-furnace")).Select(c => c.UniqueID)));
 
     [TestCaseSource(nameof(Stock))]
     [Category("FastCheck")]
@@ -129,7 +129,9 @@ public class GroundKitStockTests
         foreach (var design in data.GroundDesigns.Values)
         {
             Assert.That(design.Components.Distinct(), Is.SubsetOf(data.GroundComponents.Keys), design.UniqueID);
-            Assert.That(GroundDesigner.Problem(design, 1, data), Is.Null, design.UniqueID);
+            // A sandworm is an animal, and nobody can design one.
+            if (design.UniqueID != SpiceHarvesting.WormDesignId)
+                Assert.That(GroundDesigner.Problem(design, 1, data), Is.Null, design.UniqueID);
         }
         Assert.That(data.GroundComponents["coaxial-machine-gun"].Secondary, Is.True);
         Assert.That(data.GroundComponents["guided-missile-launcher"].Profiles.Count, Is.EqualTo(3));

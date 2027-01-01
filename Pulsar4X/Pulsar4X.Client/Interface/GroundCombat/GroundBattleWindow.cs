@@ -359,6 +359,11 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
                 dl.AddCircleFilled(really, 3, line);
             }
         }
+        foreach (var (at, age) in player.Wormsign())
+            dl.AddCircleFilled(At(at.XM, at.YM), (1.5f + 4 * age) * MathF.Min(2, _zoom), Kit.U32(new Vector4(0.86f, 0.72f, 0.48f, 0.55f * (1 - age))), 10);
+        foreach (var breach in clash.Breaches)
+            if (player.At >= breach.From && player.At < Math.Min(breach.To, breach.From + 1))
+                dl.AddCircle(At(breach.XM, breach.YM), 8 + 30 * (float)(player.At - breach.From), Kit.U32(new Vector4(0.95f, 0.80f, 0.5f, 1 - (float)(player.At - breach.From))), 28, 3);
         // The way each has come, and where it is going.
         var ways = new Dictionary<int, Vector2>();
         foreach (var g in shown)
@@ -792,6 +797,8 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
                     Kit.Label("The field in 3D");
                     Kit.Wrapped("The ring round a group has its side's colour, and an arrow shows where it goes. A bank of earth before it is how well it is dug in. Soldiers who lie down are pinned, and a burnt hull is a vehicle that was knocked out.", Kit.Muted, Kit.SmallPx);
                     Kit.Wrapped("A pink missile from orbit noses over and falls on a roof: a top attack. A blue one comes straight down and throws up a pillar of earth: a bunker buster. A yellow one that climbs and dives was fired from the ground. A red beam is a laser, and dims where smoke lies in its way.", Kit.Muted, Kit.SmallPx);
+                    if (clash.Breaches.Count > 0 || clash.Groups.Any(g => g.Beast != null))
+                        Kit.Wrapped("A ridge that runs through the sand, with dust over it, is a sandworm on its way. Nobody can shoot at it until it comes up.", Kit.Muted, Kit.SmallPx);
                     Kit.Wrapped("A round mark under a group is a hit: click it to fire that shot again. Click a group to see how it is.", Kit.Muted, Kit.SmallPx);
                 }
                 Kit.Label("The symbols");

@@ -39,9 +39,19 @@ public sealed class GroundClashPlayer
     /// <summary>By frame and group, the last frame up to then in which the enemy knew where the group was, or found it in the beat before, or -1.</summary>
     readonly int[][] _lastSpotted;
 
+    /// <summary>By group, for a sandworm the places that it went through, by when it was there in beats; null for everybody else. Between two frames it can come up somewhere and go down again.</summary>
+    readonly List<(double At, Vector2 PlaceM)>?[] _ways;
+
     public GroundClashPlayer(GroundClashView clash)
     {
         Clash = clash;
+        _ways = clash.Groups.Select((g, i) => g.Beast == null ? null
+            : clash.Frames.Select((f, beat) => (At: (double)beat, Frame: f[i])).Where(f => f.Frame.OnMap).Select(f => (f.At, PlaceM: new Vector2((float)f.Frame.XM, (float)f.Frame.YM)))
+                .Concat(g.Beast.Way.Select(p => (p.At, PlaceM: new Vector2((float)p.XM, (float)p.YM))))
+                .Concat(clash.Breaches.Where(b => b.Group == i).SelectMany(b => new[] { b.From, Math.Min(b.To, clash.Beats) }.Select(at => (At: at, PlaceM: new Vector2((float)b.XM, (float)b.YM)))))
+                .OrderBy(p => p.At).ToList()).ToArray();
+        // A clash can have more groups in its frames than it describes.
+        Array.Resize(ref _ways, Math.Max(_ways.Length, clash.Frames.Select(f => f.Count).DefaultIfEmpty(0).Max()));
         _lastSpotted = new int[clash.Frames.Count][];
         for (int frame = 0; frame < _lastSpotted.Length; frame++)
             _lastSpotted[frame] = clash.Frames[frame].Select((g, i) => g.Spotted || g.FoundAt != null ? frame : frame > 0 ? _lastSpotted[frame - 1][i] : -1).ToArray();
@@ -111,9 +121,74 @@ public sealed class GroundClashPlayer
         return seen < 0 ? null : (seen, false);
     }
 
-    /// <summary>An enemy that nobody sees in a beat, or not yet where the playhead is in it.</summary>
+    /// <summary>The time at which a sandworm lies on the sand, when that is now; null when it does not.</summary>
+    public GroundBreachView? Breach(int group, double at) => Clash.Breaches.FirstOrDefault(b => b.Group == group && at >= b.From && at < b.To);
+
+    /// <summary>Where a sandworm is at some moment.</summary>
+    public Vector2 WormAt(int group, double at)
+    {
+        var way = _ways[group]!;
+        int next = way.FindIndex(p => p.At > at);
+        if (next <= 0)
+            return next < 0 ? way[^1].PlaceM : way[0].PlaceM;
+        var (from, to) = (way[next - 1], way[next]);
+        return Vector2.Lerp(from.PlaceM, to.PlaceM, (float)((at - from.At) / (to.At - from.At)));
+    }
+
+    /// <summary>The body of a sandworm as it lies along the way that it came: the places at these distances behind its head, which are in order. Before its way begins it lies straight.</summary>
+    public Vector2[] WormLies(int group, double at, IReadOnlyList<double> behindM)
+    {
+        var way = _ways[group]!;
+        var head = WormAt(group, at);
+        var back = -Ahead(group, at);
+        var lies = new Vector2[behindM.Count];
+        int knot = way.FindLastIndex(p => p.At < at);
+        double gone = 0;
+        for (int i = 0; i < lies.Length; i++)
+        {
+            while (knot >= 0 && gone + Vector2.Distance(head, way[knot].PlaceM) is var there && there < behindM[i])
+            {
+                if (there > gone)
+                    back = Vector2.Normalize(way[knot].PlaceM - head);
+                (head, gone) = (way[knot].PlaceM, there);
+                knot--;
+            }
+            var to = knot >= 0 && Vector2.Distance(head, way[knot].PlaceM) > 1e-3f ? Vector2.Normalize(way[knot].PlaceM - head) : back;
+            lies[i] = head + to * (float)(behindM[i] - gone);
+        }
+        return lies;
+    }
+
+    /// <summary>The way a sandworm last went, of length 1.</summary>
+    public Vector2 Ahead(int group, double at)
+    {
+        var way = _ways[group]!;
+        var now = WormAt(group, at);
+        for (int i = way.FindLastIndex(p => p.At < at); i >= 0; i--)
+            if (Vector2.Distance(now, way[i].PlaceM) > 1)
+                return Vector2.Normalize(now - way[i].PlaceM);
+        double facing = Clash.Frames[0][group].FacingDeg * Math.PI / 180;
+        return new Vector2((float)Math.Cos(facing), (float)Math.Sin(facing));
+    }
+
+    /// <summary>A sandworm goes under the sand at a moment.</summary>
+    public bool Burrows(int group, double at)
+        => _ways[group] is { Count: > 0 } way && at >= way[0].At && at <= way[^1].At && Breach(group, at) == null && (Clash.Frames[(int)at][group].Buried || Clash.Frames[Math.Min((int)at + 1, Clash.Beats)][group].Buried);
+
+    /// <summary>The dust over the sandworms that are on their way under the sand, where each puff of it rose, and how old that is, 0 to 1. Everybody sees it, whoever they look on with.</summary>
+    public IEnumerable<((double XM, double YM) At, float Age)> Wormsign()
+    {
+        const double every = 0.02, lasts = 0.9;
+        for (int group = 0; group < _ways.Length; group++)
+            if (_ways[group] != null)
+                for (double at = Math.Floor(At / every) * every; at > Math.Max(0, At - lasts); at -= every)
+                    if (Burrows(group, at) && WormAt(group, at) is var place && Vector2.Distance(place, WormAt(group, at - every / 2)) > 0.5f)
+                        yield return ((place.X, place.Y), (float)((At - at) / lasts));
+    }
+
+    /// <summary>An enemy that nobody sees in a beat, or not yet where the playhead is in it. A sandworm is seen for as long as it is out of the sand.</summary>
     public bool Hidden(int group, int beat)
-        => IsEnemy(group) && !Clash.Frames[beat][group].Spotted
+        => IsEnemy(group) && (_ways[group] != null && Burrows(group, At) || _ways[group] == null || Breach(group, At) == null) && !Clash.Frames[beat][group].Spotted
             && (beat >= Clash.Beats || Clash.Frames[beat + 1][group] is var next && (next.FoundAt is { } found ? At - beat < found : !next.Spotted));
 
     /// <summary>The state of a group at the last whole beat, or when it was last seen; null when it had not been seen yet.</summary>
@@ -136,6 +211,13 @@ public sealed class GroundClashPlayer
         var trail = new List<(double, double, GroundMotion)>(beats + 2);
         if (shown.LastSeen)
             return trail;
+        // A sandworm's goes round the rocks, and its enemies have only its dust.
+        if (_ways[shown.Index] is { } way)
+        {
+            if (!IsEnemy(shown.Index))
+                trail.AddRange(way.Where(p => p.At >= At - beats && p.At < At).Select(p => ((double)p.PlaceM.X, (double)p.PlaceM.Y, GroundMotion.Advancing)).Append((shown.XM, shown.YM, GroundMotion.Advancing)));
+            return trail;
+        }
         for (int frame = Math.Max(0, (int)At - beats); frame <= (int)At; frame++)
         {
             var g = Clash.Frames[frame][shown.Index];
@@ -164,7 +246,12 @@ public sealed class GroundClashPlayer
             if (Known(i) is not { } known)
                 continue;
             GroundGroupFrame a = now[i], b = next[i];
-            if (!known.InSight)
+            if (known.InSight && a.OnMap && _ways[i] != null)
+            {
+                var (place, ahead) = (WormAt(i, At), Ahead(i, At));
+                shown.Add(new ShownGroup(i, a, place.X, place.Y, Math.Atan2(ahead.Y, ahead.X) * 180 / Math.PI, b.OnMap ? 1 : (float)(1 - share)));
+            }
+            else if (!known.InSight)
             {
                 var last = Clash.Frames[known.Frame][i];
                 if (last.OnMap)
@@ -235,7 +322,7 @@ public sealed class GroundClashPlayer
     }
 
     /// <summary>An enemy that is out of sight in a beat, all of it.</summary>
-    public bool Unseen(int group, int beat) => IsEnemy(group) && !Clash.Frames[beat][group].Spotted && !Clash.Frames[beat + 1][group].Spotted && Clash.Frames[beat + 1][group].FoundAt == null;
+    public bool Unseen(int group, int beat) => IsEnemy(group) && !Clash.Breaches.Any(b => b.Group == group && b.From < beat + 1 && b.To > beat) && !Clash.Frames[beat][group].Spotted && !Clash.Frames[beat + 1][group].Spotted && Clash.Frames[beat + 1][group].FoundAt == null;
 
     /// <summary>What the log says in a line, or null when the side that looks on knows nothing of it.</summary>
     public string? LineText(GroundLogLine line)

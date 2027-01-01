@@ -129,6 +129,8 @@ public enum GroundPartKind
     FuelTank,
     /// <summary>What gives an electric motor its power.</summary>
     PowerSupply,
+    /// <summary>What a beast has in place of a crew.</summary>
+    Nerve,
 }
 
 /// <summary>What kind of engine a component is. The first three drive vehicles and turn propellers; the others are for aircraft.</summary>
@@ -526,6 +528,8 @@ public sealed record GroundAmmoPackView(string Id, string Name, string Round, in
 public sealed record GroundArmyView(int Id, string Name, int BodyId, string BodyName, double LatitudeDeg, double LongitudeDeg, int BattleId, GroundPosture Posture, string Doing,
     IReadOnlyList<GroundCountView> Groups, int Fit, int Strength)
 {
+    /// <summary>It is no army at all, but a sandworm.</summary>
+    public bool Sandworm { get; init; }
     /// <summary>While it musters: when it is ready.</summary>
     public DateTime? ReadyAt { get; init; }
     /// <summary>The colony it is fighting in, or -1.</summary>
@@ -758,6 +762,9 @@ public sealed record GroundClashView(int BattleId, int Clash, DateTime Opened, d
 
     /// <summary>The smoke that lies on the field at the end of a beat; no entry for a beat without any.</summary>
     public IReadOnlyList<GroundSmokeView> Smoke { get; init; } = Array.Empty<GroundSmokeView>();
+
+    /// <summary>When sandworms were on top of the sand, in the order in which they came up.</summary>
+    public IReadOnlyList<GroundBreachView> Breaches { get; init; } = Array.Empty<GroundBreachView>();
 }
 
 /// <summary>One side of a fight in the after-action report: its groups, those who did the most first, then its strikes from orbit, or who stayed out of it.</summary>
@@ -880,7 +887,26 @@ public enum GroundUnitKind
     /// <summary>With guns or missiles for aircraft.</summary>
     AntiAir,
     PowerArmour,
+    /// <summary>A beast of Arrakis that goes under the sand.</summary>
+    Sandworm,
 }
+
+/// <summary>The body of a sandworm.</summary>
+/// <param name="Rings">How many segments it has, one behind the other, with a joint between each two.</param>
+/// <param name="Girth">From the mouth to the tail.</param>
+public sealed record GroundBeastView(double LengthM, int Rings, IReadOnlyList<GroundGirthView> Girth)
+{
+    /// <summary>Where it began, turned and ended each time that it moved, in order, with the time in beats from the start of the clash.</summary>
+    public IReadOnlyList<(double At, double XM, double YM)> Way { get; init; } = Array.Empty<(double, double, double)>();
+}
+
+/// <summary>Half of how thick a body is, so far behind its front.</summary>
+public readonly record struct GroundGirthView(double BehindM, double RadiusM);
+
+/// <summary>A sandworm on top of the sand: where it came up, at which group, and from when to when, in beats from the start of the clash.</summary>
+/// <param name="To">Endless when it did not go down again.</param>
+/// <param name="Taken">How many it swallowed and crushed.</param>
+public sealed record GroundBreachView(int Group, int Target, double From, double To, double XM, double YM, int Taken);
 
 /// <summary>How a group goes on water.</summary>
 public enum GroundAfloat
@@ -905,6 +931,8 @@ public sealed record GroundGroupView(int Id, string Name, string Design, int Sid
     public GroundAfloat Afloat { get; init; }
     /// <summary>How deep its deepest vessel or vehicle lies in the water; 0 for what does not float.</summary>
     public double DraftM { get; init; }
+    /// <summary>For a sandworm, its body.</summary>
+    public GroundBeastView? Beast { get; init; }
 }
 
 /// <summary>A group at one moment.</summary>
@@ -918,6 +946,8 @@ public sealed record GroundGroupFrame(double XM, double YM, double FacingDeg, bo
 {
     /// <summary>What it did in the beat that ends with this frame.</summary>
     public GroundMotion Motion { get; init; }
+    /// <summary>A sandworm that is under the sand: only its dust is to be seen.</summary>
+    public bool Buried { get; init; }
     /// <summary>It has laid down its arms, and is out of the fight where it stands.</summary>
     public bool Surrendered { get; init; }
     /// <summary>The transport it sits in, by its place in <see cref="GroundClashView.Groups"/>, or -1. It is not on the map then.</summary>

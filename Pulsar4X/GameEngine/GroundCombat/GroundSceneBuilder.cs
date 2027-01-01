@@ -165,6 +165,8 @@ public static class GroundSceneBuilder
                 GroundComponentKind.Equipment when c.SupplyPoints <= 0 => (GroundPartRole.Minor, ModuleRole.Sensor, BlockContents.Machinery),
                 // Supplies are mostly ammunition, and go off like it.
                 GroundComponentKind.Ammunition or GroundComponentKind.Equipment => (GroundPartRole.Ammunition, ModuleRole.Magazine, BlockContents.Explosive),
+                // A beast is dead without them, as a vehicle is without its crew.
+                GroundComponentKind.Nerve => (GroundPartRole.Crew, ModuleRole.Crew, BlockContents.Structure),
                 GroundComponentKind.Crew => (GroundPartRole.Crew, ModuleRole.Crew, BlockContents.Crew),
                 GroundComponentKind.Cargo => (GroundPartRole.Minor, ModuleRole.Cargo, BlockContents.Cargo),
                 GroundComponentKind.Sensor => (GroundPartRole.Minor, ModuleRole.Sensor, BlockContents.Machinery),

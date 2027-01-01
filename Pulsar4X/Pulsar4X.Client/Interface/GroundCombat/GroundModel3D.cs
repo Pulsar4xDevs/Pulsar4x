@@ -28,7 +28,8 @@ internal sealed partial class GroundModel3D
     public static readonly GroundModel3D Tank = MakeTank(GroundPaint.Side, GroundPaint.SideDark, 0), Wreck = MakeTank(GroundPaint.Burnt, GroundPaint.Burnt, 0.7f),
         Carrier = MakeCarrier(), Truck = MakeTruck(), AntiTankGun = MakeAntiTankGun(), Howitzer = MakeHowitzer(), Rifleman = MakeSoldier(null), PowerArmour = MakeTrooper(), Observer = MakeSoldier(GroundPaint.Glass),
         MissileTeam = MakeMissileTeam(), LaserTeam = MakeLaserTeam(), AntiAirGun = MakeAntiAir(false), AntiAirMissiles = MakeAntiAir(true), Jet = MakeJet(), Fighter = MakeFighter(false), ScoutJet = MakeFighter(true), Rotorcraft = MakeRotorcraft(), Gunship = MakeGunship(),
-        PatrolBoat = MakePatrolBoat(), Gunboat = MakeGunboat(), Hovercraft = MakeHovercraft();
+        // Its body is not of a piece, and GroundScene3D draws it.
+        Sandworm = new() { HeightM = 14 }, PatrolBoat = MakePatrolBoat(), Gunboat = MakeGunboat(), Hovercraft = MakeHovercraft();
 
     void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, GroundPaint paint, bool turns)
     {

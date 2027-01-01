@@ -55,7 +55,7 @@ internal sealed partial class ClashState
         }
     }
 
-    bool Drills(Group g) => _rules.Drill != null && g.Holds && g.Task is Task.Hold or Task.Assault or Task.Flank or Task.Pin or Task.Search && !g.IsBoat && !g.Looks.Observer && !g.Looks.IsAntiAir
+    bool Drills(Group g) => _rules.Drill != null && g.Holds && g.Task is Task.Hold or Task.Assault or Task.Flank or Task.Pin or Task.Search && !g.IsBoat && !g.Burrows && !g.Looks.Observer && !g.Looks.IsAntiAir
         && g.FetchesFrom == null && !HasBrought(g) && !_terrain.Afloat(g.At);
 
     /// <summary>It is a transport whose soldiers are in it, or in the fight before it.</summary>
