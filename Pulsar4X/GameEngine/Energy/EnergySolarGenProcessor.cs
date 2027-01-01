@@ -130,8 +130,7 @@ public class EnergyGenHotloopProcessor : IHotloopProcessor
     /// <summary>What a panel makes of the light that reaches it.</summary>
     /// <param name="panelAtb">The solar panel.</param>
     /// <param name="light">
-    /// All the light at the panel, W/m² for each waveform. It has to come in one call: layers in series share one current, so two
-    /// lights together can make more than the sum of what each makes alone.
+    /// All the light at the panel, W/m² for each waveform. Each layer adds the power of its own current, and the lights add up.
     /// </param>
     /// <returns>Total absorbed power in the flux's unit times m²: watts for W/m².</returns>
     public static double AbsorbedPower(EnergySolarGenerationAtb panelAtb, List<EMData> light)

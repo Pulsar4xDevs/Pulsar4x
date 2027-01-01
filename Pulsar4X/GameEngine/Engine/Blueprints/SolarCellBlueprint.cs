@@ -15,7 +15,7 @@ namespace Pulsar4X.Blueprints
         public double MaxCutoff_nm { get; set; }
         /// <summary>The share, 0-1, of the current an ideal cell would give that a cell of this material gives, before Solar Panel Efficiency.</summary>
         public double Quality { get; set; }
-        /// <summary>Made as a flexible film rather than cut from a wafer, so it can go on a prefab's fold-out panels.</summary>
+        /// <summary>A cheap thin film, so it can go on a prefab's fold-out panels.</summary>
         public bool ThinFilm { get; set; }
         /// <summary>A faction has it from the start, with no research.</summary>
         public bool KnownAtStart { get; set; }

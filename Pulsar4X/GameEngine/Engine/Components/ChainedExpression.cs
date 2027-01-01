@@ -619,7 +619,7 @@ namespace Pulsar4X.Components
                     args.Result = _factionDataStore.PrefabSolarCells(Convert.ToInt32(values[1]), Convert.ToDouble(values[0]));
                     break;
                 }
-                // The layers of such cells together: kg and credits per m², kg of one good per m², how many there are, their names.
+                // The layers of such cells together: kg and credits per m², kg of one good per m², their names.
                 case "SolarCellMass":
                     args.Result = CellMaterials(args.EvaluateParameters()[0]).Sum(m => m.Resources_kgPerM2.Values.Sum());
                     break;
@@ -632,9 +632,6 @@ namespace Pulsar4X.Components
                     args.Result = CellMaterials(values[0]).Sum(m => m.Resources_kgPerM2.GetValueOrDefault((string)values[1]));
                     break;
                 }
-                case "SolarCellLayers":
-                    args.Result = ((SolarCellStack)args.EvaluateParameters()[0]).Layers.Count;
-                    break;
                 case "SolarCellNames":
                     args.Result = string.Join(" + ", CellMaterials(args.EvaluateParameters()[0]).Select(m => m.Name));
                     break;

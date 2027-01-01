@@ -1129,18 +1129,18 @@
       "UniqueID": "solarArray",
       "Formulas": {
         "Description": "'Generates power from sunlight, with up to four layers of cells that each take their own part of the spectrum'",
-        "Mass": "PropertyValue('Area') * (TechData('tech-panel-density') + SolarCellMass(PropertyValue('Cells')) + 0.02 * PropertyValue('Extra Wires') + 0.01 * PropertyValue('Down-Shift Converter'))",
+        "Mass": "PropertyValue('Area') * (TechData('tech-panel-density') + SolarCellMass(PropertyValue('Cells'))) * (1 + 0.05 * PropertyValue('Down-Shift Converter'))",
         "Volume": "PropertyValue('Area') * 0.02",
         "HTK": "0.5",
         "CrewReq": "0",
         "ResearchCost": "Min(500, 50 * Pow(PropertyValue('Area') / 100, 0.5))",
-        "CreditCost": "PropertyValue('Area') * (TechData('tech-panel-density') + SolarCellCost(PropertyValue('Cells')) + 0.04 * PropertyValue('Extra Wires') + 0.1 * PropertyValue('Down-Shift Converter')) * Pow(PropertyValue('Area') / 100, 0.1)",
-        "BuildPointCost": "PropertyValue('Area') * (TechData('tech-panel-density') + SolarCellCost(PropertyValue('Cells')) + 0.04 * PropertyValue('Extra Wires') + 0.1 * PropertyValue('Down-Shift Converter')) * Pow(PropertyValue('Area') / 100, 0.15)"
+        "CreditCost": "PropertyValue('Area') * (TechData('tech-panel-density') + SolarCellCost(PropertyValue('Cells'))) * (1 + 0.1 * PropertyValue('Down-Shift Converter')) * Pow(PropertyValue('Area') / 100, 0.1)",
+        "BuildPointCost": "PropertyValue('Area') * (TechData('tech-panel-density') + SolarCellCost(PropertyValue('Cells'))) * (1 + 0.1 * PropertyValue('Down-Shift Converter')) * Pow(PropertyValue('Area') / 100, 0.15)"
       },
       "ResourceCost": {
         "light-structure": "PropertyValue('Area') * TechData('tech-panel-density') * 0.43",
         "electric-motor": "PropertyValue('Area') * TechData('tech-panel-density') * 0.08",
-        "power-harness": "PropertyValue('Area') * (TechData('tech-panel-density') * 0.22 + 0.02 * PropertyValue('Extra Wires'))",
+        "power-harness": "PropertyValue('Area') * TechData('tech-panel-density') * 0.22",
         "control-unit": "PropertyValue('Area') * TechData('tech-panel-density') * 0.08",
         "silicon": "PropertyValue('Area') * (TechData('tech-panel-density') * 0.19 + SolarCellResource(PropertyValue('Cells'), 'silicon'))",
         "aluminium": "PropertyValue('Area') * SolarCellResource(PropertyValue('Cells'), 'aluminium')",
@@ -1318,7 +1318,7 @@
         },
         {
           "Name": "Tuned For",
-          "DescriptionFormula": "'The light that alloys are mixed for. They keep that mix wherever the panel goes, and a stack in series does poorly under a star it is not tuned for. All-rounder is the best average under the other three.'",
+          "DescriptionFormula": "'The light that alloys are mixed for. They keep that mix wherever the panel goes. All-rounder is the best average under the other three.'",
           "GuiHint": "GuiTextSelectionFormula",
           "DataDict": {
             "This star": "'this-star'",
@@ -1341,19 +1341,8 @@
           "PropertyFormula": "5772"
         },
         {
-          "Name": "Wiring",
-          "DescriptionFormula": "'In series one current runs through all the layers, so the layer that gives the least limits the rest. Separate wiring uses all that each layer gives, under any star, for 0.02 kg and 0.04 credits more per m² for each layer after the first.'",
-          "GuiHint": "GuiTextSelectionFormula",
-          "GuiIsEnabledFormula": "if(TechData('tech-solar-junctions') >= 2, true, false)",
-          "DataDict": {
-            "Series": "'series'",
-            "Separate": "'separate'"
-          },
-          "PropertyFormula": "'series'"
-        },
-        {
           "Name": "Down-Shift Converter",
-          "DescriptionFormula": "'A film on the front that splits each photon with at least twice the energy the top layer needs into two that it can use. It lets 97 % of the light through and gets 85 % of the split photons out, so it pays under a hot star and costs power under a cool one. 0.01 kg and 0.1 credits per m².'",
+          "DescriptionFormula": "'A film on the front that splits each photon with at least twice the energy the top layer needs into two that it can use. It lets 97 % of the light through and gets 85 % of the split photons out, so it pays under a hot star and costs power under a cool one. Adds 10 % to the uncoated panel credits and 5 % to its mass, and takes 0.01 kg of rare earths per m².'",
           "GuiHint": "GuiCheckbox",
           "GuiIsEnabledFormula": "if(TechLevel('tech-solar-converter') > 0, true, false)",
           "PropertyFormula": "0"
@@ -1361,12 +1350,7 @@
         {
           "Name": "Cells",
           "GuiHint": "None",
-          "PropertyFormula": "SolarCells(TechData('tech-panel-efficiency'), PropertyValue('Tuned For'), PropertyValue('Star Temperature'), PropertyValue('Wiring') = 'separate', PropertyValue('Down-Shift Converter') > 0, PropertyValue('Layer 1 Material'), PropertyValue('Layer 2 Material'), PropertyValue('Layer 3 Material'), PropertyValue('Layer 4 Material'))"
-        },
-        {
-          "Name": "Extra Wires",
-          "GuiHint": "None",
-          "PropertyFormula": "if(PropertyValue('Wiring') = 'separate', SolarCellLayers(PropertyValue('Cells')) - 1, 0)"
+          "PropertyFormula": "SolarCells(TechData('tech-panel-efficiency'), PropertyValue('Tuned For'), PropertyValue('Star Temperature'), PropertyValue('Down-Shift Converter') > 0, PropertyValue('Layer 1 Material'), PropertyValue('Layer 2 Material'), PropertyValue('Layer 3 Material'), PropertyValue('Layer 4 Material'))"
         },
         {
           "Name": "Efficiency, Red Dwarf",
@@ -1965,20 +1949,20 @@
       "Name": "Solar Farm",
       "Formulas": {
         "Description": "Ground-mounted panels for a colony grid, cheap thin film unless another material is chosen. Gives half a day of sun on average, less through an atmosphere.",
-        "Mass": "PropertyValue('Area') * (TechData('tech-panel-density') * 2 + SolarCellMass(PropertyValue('Cells')) + 0.02 * PropertyValue('Extra Wires') + 0.01 * PropertyValue('Down-Shift Converter'))",
+        "Mass": "PropertyValue('Area') * (TechData('tech-panel-density') * 2 + SolarCellMass(PropertyValue('Cells'))) * (1 + 0.05 * PropertyValue('Down-Shift Converter'))",
         "Volume": "PropertyValue('Area') * 0.02",
         "HTK": "0.5",
         "CrewReq": "Max(1, PropertyValue('Area') * 0.0001 * Pow(PropertyValue('Area') / 100000, -0.25))",
         "ResearchCost": "Min(500, 50 * Pow(PropertyValue('Area') / 100000, 0.5))",
-        "CreditCost": "PropertyValue('Area') * (TechData('tech-panel-density') * 2 + SolarCellCost(PropertyValue('Cells')) + 0.04 * PropertyValue('Extra Wires') + 0.1 * PropertyValue('Down-Shift Converter')) * Pow(PropertyValue('Area') / 100000, 0.1)",
-        "BuildPointCost": "PropertyValue('Area') * (TechData('tech-panel-density') * 2 + SolarCellCost(PropertyValue('Cells')) + 0.04 * PropertyValue('Extra Wires') + 0.1 * PropertyValue('Down-Shift Converter')) * 0.5 * Pow(PropertyValue('Area') / 100000, 0.15)"
+        "CreditCost": "PropertyValue('Area') * (TechData('tech-panel-density') * 2 + SolarCellCost(PropertyValue('Cells'))) * (1 + 0.1 * PropertyValue('Down-Shift Converter')) * Pow(PropertyValue('Area') / 100000, 0.1)",
+        "BuildPointCost": "PropertyValue('Area') * (TechData('tech-panel-density') * 2 + SolarCellCost(PropertyValue('Cells'))) * (1 + 0.1 * PropertyValue('Down-Shift Converter')) * 0.5 * Pow(PropertyValue('Area') / 100000, 0.15)"
       },
       "ResourceCost": {
         "structural-steel": "PropertyValue('Area') * TechData('tech-panel-density') * 2 * 0.15",
         "space-crete": "PropertyValue('Area') * TechData('tech-panel-density') * 2 * 0.15",
         "silicon": "PropertyValue('Area') * (TechData('tech-panel-density') * 2 * 0.30 + SolarCellResource(PropertyValue('Cells'), 'silicon'))",
         "light-structure": "PropertyValue('Area') * TechData('tech-panel-density') * 2 * 0.25",
-        "power-harness": "PropertyValue('Area') * (TechData('tech-panel-density') * 2 * 0.15 + 0.02 * PropertyValue('Extra Wires'))",
+        "power-harness": "PropertyValue('Area') * TechData('tech-panel-density') * 2 * 0.15",
         "aluminium": "PropertyValue('Area') * SolarCellResource(PropertyValue('Cells'), 'aluminium')",
         "copper": "PropertyValue('Area') * SolarCellResource(PropertyValue('Cells'), 'copper')",
         "rare-earth-elements": "PropertyValue('Area') * (SolarCellResource(PropertyValue('Cells'), 'rare-earth-elements') + 0.01 * PropertyValue('Down-Shift Converter'))"
@@ -2156,7 +2140,7 @@
         },
         {
           "Name": "Tuned For",
-          "DescriptionFormula": "'The light that alloys are mixed for. They keep that mix wherever the panel goes, and a stack in series does poorly under a star it is not tuned for. All-rounder is the best average under the other three.'",
+          "DescriptionFormula": "'The light that alloys are mixed for. They keep that mix wherever the panel goes. All-rounder is the best average under the other three.'",
           "GuiHint": "GuiTextSelectionFormula",
           "DataDict": {
             "This star": "'this-star'",
@@ -2179,19 +2163,8 @@
           "PropertyFormula": "5772"
         },
         {
-          "Name": "Wiring",
-          "DescriptionFormula": "'In series one current runs through all the layers, so the layer that gives the least limits the rest. Separate wiring uses all that each layer gives, under any star, for 0.02 kg and 0.04 credits more per m² for each layer after the first.'",
-          "GuiHint": "GuiTextSelectionFormula",
-          "GuiIsEnabledFormula": "if(TechData('tech-solar-junctions') >= 2, true, false)",
-          "DataDict": {
-            "Series": "'series'",
-            "Separate": "'separate'"
-          },
-          "PropertyFormula": "'series'"
-        },
-        {
           "Name": "Down-Shift Converter",
-          "DescriptionFormula": "'A film on the front that splits each photon with at least twice the energy the top layer needs into two that it can use. It lets 97 % of the light through and gets 85 % of the split photons out, so it pays under a hot star and costs power under a cool one. 0.01 kg and 0.1 credits per m².'",
+          "DescriptionFormula": "'A film on the front that splits each photon with at least twice the energy the top layer needs into two that it can use. It lets 97 % of the light through and gets 85 % of the split photons out, so it pays under a hot star and costs power under a cool one. Adds 10 % to the uncoated panel credits and 5 % to its mass, and takes 0.01 kg of rare earths per m².'",
           "GuiHint": "GuiCheckbox",
           "GuiIsEnabledFormula": "if(TechLevel('tech-solar-converter') > 0, true, false)",
           "PropertyFormula": "0"
@@ -2199,12 +2172,7 @@
         {
           "Name": "Cells",
           "GuiHint": "None",
-          "PropertyFormula": "SolarCells(TechData('tech-panel-efficiency'), PropertyValue('Tuned For'), PropertyValue('Star Temperature'), PropertyValue('Wiring') = 'separate', PropertyValue('Down-Shift Converter') > 0, PropertyValue('Layer 1 Material'), PropertyValue('Layer 2 Material'), PropertyValue('Layer 3 Material'), PropertyValue('Layer 4 Material'))"
-        },
-        {
-          "Name": "Extra Wires",
-          "GuiHint": "None",
-          "PropertyFormula": "if(PropertyValue('Wiring') = 'separate', SolarCellLayers(PropertyValue('Cells')) - 1, 0)"
+          "PropertyFormula": "SolarCells(TechData('tech-panel-efficiency'), PropertyValue('Tuned For'), PropertyValue('Star Temperature'), PropertyValue('Down-Shift Converter') > 0, PropertyValue('Layer 1 Material'), PropertyValue('Layer 2 Material'), PropertyValue('Layer 3 Material'), PropertyValue('Layer 4 Material'))"
         },
         {
           "Name": "Efficiency, Red Dwarf",
@@ -2381,9 +2349,9 @@
         {
           "Name": "Power Source Mass",
           "Units": "kg",
-          "DescriptionFormula": "'Mass of the power source itself: solar panels 0.19 kg per m² plus their cells and wires (0.2 with the first ones), a fuel cell 60 W per kg, an RTG 20 W per kg. The frame, cabling and inverter add 100 kg plus 2 kg per kW.'",
+          "DescriptionFormula": "'Mass of the power source itself: solar panels 0.19 kg per m² plus their cells (0.2 with the first ones), a fuel cell 60 W per kg, an RTG 20 W per kg. The frame, cabling and inverter add 100 kg plus 2 kg per kW.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "if(PropertyValue('Power Source') = 'solar', PropertyValue('Panel Area') * (0.19 + SolarCellMass(PropertyValue('Panel Cells')) + 0.02 * (SolarCellLayers(PropertyValue('Panel Cells')) - 1)), if(PropertyValue('Power Source') = 'fuel-cell', PropertyValue('Power Output') / 0.06, PropertyValue('Power Output') / 0.02))"
+          "PropertyFormula": "if(PropertyValue('Power Source') = 'solar', PropertyValue('Panel Area') * (0.19 + SolarCellMass(PropertyValue('Panel Cells'))), if(PropertyValue('Power Source') = 'fuel-cell', PropertyValue('Power Output') / 0.06, PropertyValue('Power Output') / 0.02))"
         },
         {
           "Name": "Panel Cells",
@@ -2398,11 +2366,11 @@
         {
           "Name": "Cell Cost",
           "GuiHint": "None",
-          "PropertyFormula": "if(PropertyValue('Power Source') = 'solar', PropertyValue('Panel Area') * (SolarCellCost(PropertyValue('Panel Cells')) - SolarCellMass(PropertyValue('Panel Cells')) + 0.02 * (SolarCellLayers(PropertyValue('Panel Cells')) - 1)), 0)"
+          "PropertyFormula": "if(PropertyValue('Power Source') = 'solar', PropertyValue('Panel Area') * (SolarCellCost(PropertyValue('Panel Cells')) - SolarCellMass(PropertyValue('Panel Cells'))), 0)"
         },
         {
           "Name": "Panel Material",
-          "DescriptionFormula": "'What the cells of the fold-out panels are made of: of the thin films researched, in as many layers as Solar Cell Junctions allows, the combination that does best on average under red, Sun-like and blue stars. Several layers are wired separately.'",
+          "DescriptionFormula": "'What the cells of the fold-out panels are made of: of the cheap thin films researched (amorphous silicon and cadmium telluride), in as many layers as Solar Cell Junctions allows, the combination that does best on average under red, Sun-like and blue stars. Each layer adds its own power.'",
           "GuiHint": "GuiTextDisplay",
           "GuiIsEnabledFormula": "if(PropertyValue('Power Source') = 'solar', true, false)",
           "PropertyFormula": "SolarCellNames(PropertyValue('Panel Cells'))"

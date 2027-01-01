@@ -13,11 +13,11 @@ namespace Pulsar4X.Energy;
 public readonly record struct SolarLayer(string Material, double Cutoff_nm, double Quality);
 
 /// <summary>
-/// The cells of a solar panel: up to four layers, the bluest on top, and how they are wired. The one calculation of solar power,
+/// The cells of a solar panel: up to four layers, the bluest on top. The one calculation of solar power,
 /// for ships, colonies, prefabs, creatures and the designer (docs/design/solar-panels.md).
 /// <para>Each photon bluer than a layer's cutoff that reaches the layer gives one electron, at the energy of the cutoff. So a
-/// layer's current goes with ∫ light(λ) × λ dλ over its slice of the light, and its power is the current / cutoff. In series one
-/// current runs through all the layers, the smallest of theirs; wired separately each gives its own.</para>
+/// layer's current goes with ∫ light(λ) × λ dλ over its slice of the light, and its power is the current / cutoff. Each layer gives its own current,
+/// and the panel's power is the sum over the layers.</para>
 /// </summary>
 public class SolarCellStack
 {
@@ -34,18 +34,13 @@ public class SolarCellStack
     [JsonProperty]
     public IReadOnlyList<SolarLayer> Layers { get; private set; }
 
-    /// <summary>Each layer has its own wires (four-terminal), rather than all of them in series.</summary>
-    [JsonProperty]
-    public bool SeparateWiring { get; private set; }
-
     /// <summary>A film on the front turns each blue or UV photon into up to two that the top layer can use.</summary>
     [JsonProperty]
     public bool Converter { get; private set; }
 
-    public SolarCellStack(IEnumerable<SolarLayer> layers, bool separateWiring = false, bool converter = false)
+    public SolarCellStack(IEnumerable<SolarLayer> layers, bool converter = false)
     {
         Layers = layers.OrderBy(l => l.Cutoff_nm).ToArray();
-        SeparateWiring = separateWiring && Layers.Count > 1;
         Converter = converter;
     }
 
@@ -56,17 +51,10 @@ public class SolarCellStack
     /// <summary>What the stack makes of <paramref name="light"/>, all of it taken together, per m²: W for light in W.</summary>
     public double Power(IReadOnlyList<EMData> light)
     {
-        double smallest = double.PositiveInfinity, bandgaps = 0, separate = 0;
+        double power = 0;
         for (int i = 0; i < Layers.Count; i++)
-        {
-            double current = Current(i, light);
-            smallest = Math.Min(smallest, current);
-            bandgaps += 1 / Layers[i].Cutoff_nm;
-            separate += current / Layers[i].Cutoff_nm;
-        }
-        if (Layers.Count == 0)
-            return 0;
-        return SeparateWiring ? separate : smallest * bandgaps;
+            power += Current(i, light) / Layers[i].Cutoff_nm;
+        return power;
     }
 
     /// <summary>The share, 0-1, of a blackbody's light at <paramref name="kelvin"/> that the stack turns into power.</summary>

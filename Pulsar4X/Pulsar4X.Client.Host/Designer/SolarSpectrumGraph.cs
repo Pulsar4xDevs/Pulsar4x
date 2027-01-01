@@ -38,8 +38,6 @@ namespace Pulsar4X.Client
         public double[] Current_Am2 { get; }
         /// <summary>The power the panel gets from each layer, W/m².</summary>
         public double[] Power_Wm2 { get; }
-        /// <summary>In series, the layer whose current holds the others back; -1 for a single layer or separate wiring.</summary>
-        public int Limiting { get; } = -1;
 
         public SolarSpectrum(string starName, EnergySolarGenerationAtb panel, List<EMData> light)
         {
@@ -52,10 +50,7 @@ namespace Pulsar4X.Client
 
             var currents = Layers.Select((_, i) => cells.Current(i, light)).ToArray();
             Current_Am2 = currents.Select(c => c * AmperesPerWattNm).ToArray();
-            double used = currents.DefaultIfEmpty(0).Min();
-            if (currents.Length > 1 && !cells.SeparateWiring)
-                Limiting = Array.IndexOf(currents, used);
-            Power_Wm2 = currents.Select((c, i) => (cells.SeparateWiring ? c : used) / Layers[i].Cutoff_nm).ToArray();
+            Power_Wm2 = currents.Select((c, i) => c / Layers[i].Cutoff_nm).ToArray();
 
             double lightEnd = 0;
             if (light.Count > 0)
@@ -71,15 +66,9 @@ namespace Pulsar4X.Client
         /// <summary>The light at a wavelength, W/m² per nm.</summary>
         public double LightAt(double nm) => Light.Sum(e => e.Magnitude * SolarCellStack.SpectrumAt(e.WaveForm, nm));
 
-        /// <summary>What a layer could make on its own of the light at a wavelength, W/m² per nm.</summary>
-        public double PossibleAt(int layer, double nm) => LightAt(nm) * Panel.Cells.EfficiencyAt(layer, nm);
+        /// <summary>What the panel gets from a layer of the light at a wavelength, W/m² per nm: each layer gives all of its own.</summary>
+        public double PowerAt(int layer, double nm) => LightAt(nm) * Panel.Cells.EfficiencyAt(layer, nm);
 
-        /// <summary>What the panel gets from a layer of the light at a wavelength, W/m² per nm: less than it could in series with a weaker layer.</summary>
-        public double PowerAt(int layer, double nm)
-        {
-            double possible = Current_Am2[layer] / AmperesPerWattNm / Layers[layer].Cutoff_nm;
-            return possible > 0 ? PossibleAt(layer, nm) * Power_Wm2[layer] / possible : 0;
-        }
     }
 
     /// <summary>
@@ -91,7 +80,6 @@ namespace Pulsar4X.Client
         static readonly uint LightColour = ImGui.ColorConvertFloat4ToU32(new Vector4(1f, 0.85f, 0.3f, 1));
         static readonly uint TextColour = ImGui.ColorConvertFloat4ToU32(new Vector4(0.85f, 0.87f, 0.9f, 1));
         static readonly uint LabelBack = ImGui.ColorConvertFloat4ToU32(new Vector4(0.06f, 0.07f, 0.09f, 0.8f));
-        static readonly uint LimitColour = ImGui.ColorConvertFloat4ToU32(new Vector4(1f, 1f, 1f, 1));
 
         /// <summary>The layers' colours, top layer first. Told apart by the colour-blind too.</summary>
         static readonly Vector4[] LayerColours =
@@ -125,7 +113,7 @@ namespace Pulsar4X.Client
             float Y(double share) => floor - (float)share * (floor - top);
             Vector2 Light(double nm, double light) => new(X(nm), Y(spectrum.PeakLight > 0 ? light / spectrum.PeakLight : 0));
 
-            // Each layer's slice, in steps of 2 pixels: what it could make, faint, and what the panel gets of it, full.
+            // Each layer's slice, in steps of 2 pixels: the power the panel gets of it.
             // Without smooth edges, which would show as stripes where the steps meet.
             var cells = spectrum.Panel.Cells;
             var flags = draw.Flags;
@@ -145,8 +133,6 @@ namespace Pulsar4X.Client
                         draw.AddQuadFilled(new Vector2(left, floor), new Vector2(left, Light(a, curve(i, a)).Y),
                             new Vector2(right, Light(b, curve(i, b)).Y), new Vector2(right, floor), colour);
                     }
-                    if (spectrum.Limiting >= 0)
-                        Fill(spectrum.PossibleAt, Colour(i, 0.25f));
                     Fill(spectrum.PowerAt, Colour(i, 0.75f));
                 }
             }
@@ -211,7 +197,7 @@ namespace Pulsar4X.Client
                           + $"power {spectrum.PowerAt(layer, nm):0.###} W/m² per nm.\n")
                     + "Yellow: the star's light, its area the whole flux.\n"
                     + "Triangles: how much of the light's energy a layer keeps. None redder than its cutoff, and less the bluer the light.\n"
-                    + "Filled: the power the panel gets from each layer. Together they are its output. Faint: what a layer could give but for the one that limits it.");
+                    + "Filled: the power the panel gets from each layer. Together they are its output.");
             }
 
             PlainText.Wrapped($"{spectrum.StarName}'s light at 1 AU, {spectrum.Flux_Wm2:N0} W/m². The panel makes {spectrum.Absorbed_Wm2:N0} W/m² of it"
@@ -219,22 +205,20 @@ namespace Pulsar4X.Client
             DrawCurrents(spectrum, materialName);
         }
 
-        /// <summary>The legend: for each layer its colour, material, a bar for its current, and in series which one limits the rest.</summary>
+        /// <summary>The legend: for each layer its colour, material, and a bar for its current.</summary>
         static void DrawCurrents(SolarSpectrum spectrum, Func<string, string> materialName)
         {
             if (spectrum.Layers.Count == 0)
                 return;
             ImGui.TextUnformatted("Current of each layer, and the power from it");
             if (ImGui.IsItemHovered())
-                PlainText.Tooltip("In series the smallest current runs through every layer (the white line), so each gives that current times the voltage of its own cutoff.\n"
-                    + "Wired separately, each gives its own.");
+                PlainText.Tooltip("Each layer gives its own current times the voltage of its own cutoff, and the panel's power is the sum over its layers.");
             var draw = ImGui.GetWindowDrawList();
             float line = ImGui.GetTextLineHeight();
             double most = Math.Max(spectrum.Current_Am2.Max(), 1e-9);
             float labels = spectrum.Layers.Select(l => ImGui.CalcTextSize(materialName(l.Material)).X).Max() + line * 1.4f;
             for (int i = 0; i < spectrum.Layers.Count; i++)
             {
-                bool limits = i == spectrum.Limiting;
                 var at = ImGui.GetCursorScreenPos();
                 float width = ImGui.GetContentRegionAvail().X;
                 string value = $"{spectrum.Current_Am2[i]:0} A/m², {spectrum.Power_Wm2[i]:0} W/m²";
@@ -249,17 +233,8 @@ namespace Pulsar4X.Client
                 var bar = under ? at + new Vector2(line, line + 4) : at + new Vector2(labels, 0);
                 float room = under ? width - line : width - labels - values - 8;
                 float length = (float)(spectrum.Current_Am2[i] / most) * room;
-                draw.AddRectFilled(bar + new Vector2(0, 1), bar + new Vector2(Math.Max(1, length), line - 1), Colour(i, spectrum.Limiting < 0 || limits ? 1 : 0.6f), 2);
-                if (limits)
-                    draw.AddRect(bar + new Vector2(0, 1), bar + new Vector2(Math.Max(3, length), line - 1), LimitColour, 2, ImDrawFlags.None, 2);
-                else if (spectrum.Limiting >= 0)
-                {
-                    float limit = (float)(spectrum.Current_Am2[spectrum.Limiting] / most) * room;
-                    draw.AddLine(bar + new Vector2(limit, -1), bar + new Vector2(limit, line + 1), LimitColour, 2);
-                }
+                draw.AddRectFilled(bar + new Vector2(0, 1), bar + new Vector2(Math.Max(1, length), line - 1), Colour(i), 2);
             }
-            if (spectrum.Limiting >= 0)
-                PlainText.Wrapped($"{materialName(spectrum.Layers[spectrum.Limiting].Material)} limits the current of the whole stack.");
         }
     }
 }

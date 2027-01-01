@@ -3098,9 +3098,9 @@
         {
           "Name": "Power Source Mass",
           "Units": "kg",
-          "DescriptionFormula": "'Mass of the built-in power source: solar panels 0.19 kg per m² plus their cells and wires (0.2 with the first ones), a fuel cell 60 W per kg, an RTG 20 W per kg.'",
+          "DescriptionFormula": "'Mass of the built-in power source: solar panels 0.19 kg per m² plus their cells (0.2 with the first ones), a fuel cell 60 W per kg, an RTG 20 W per kg.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "if(PropertyValue('Power Source') = 'solar', PropertyValue('Panel Area') * (0.19 + SolarCellMass(PropertyValue('Panel Cells')) + 0.02 * (SolarCellLayers(PropertyValue('Panel Cells')) - 1)), if(PropertyValue('Power Source') = 'fuel-cell', PropertyValue('Power Output') / 0.06, PropertyValue('Power Output') / 0.02))"
+          "PropertyFormula": "if(PropertyValue('Power Source') = 'solar', PropertyValue('Panel Area') * (0.19 + SolarCellMass(PropertyValue('Panel Cells'))), if(PropertyValue('Power Source') = 'fuel-cell', PropertyValue('Power Output') / 0.06, PropertyValue('Power Output') / 0.02))"
         },
         {
           "Name": "Panel Cells",
@@ -3114,7 +3114,7 @@
         },
         {
           "Name": "Panel Material",
-          "DescriptionFormula": "'What the cells of the fold-out panels are made of: of the thin films researched, in as many layers as Solar Cell Junctions allows, the combination that does best on average under red, Sun-like and blue stars. Several layers are wired separately.'",
+          "DescriptionFormula": "'What the cells of the fold-out panels are made of: of the cheap thin films researched (amorphous silicon and cadmium telluride), in as many layers as Solar Cell Junctions allows, the combination that does best on average under red, Sun-like and blue stars. Each layer adds its own power.'",
           "GuiHint": "GuiTextDisplay",
           "GuiIsEnabledFormula": "if(PropertyValue('Power Source') = 'solar', true, false)",
           "PropertyFormula": "SolarCellNames(PropertyValue('Panel Cells'))"
@@ -3957,9 +3957,9 @@
         {
           "Name": "Power Source Mass",
           "Units": "kg",
-          "DescriptionFormula": "'Mass of the built-in power source: solar panels 0.19 kg per m² plus their cells and wires (0.2 with the first ones), a fuel cell 60 W per kg, an RTG 20 W per kg.'",
+          "DescriptionFormula": "'Mass of the built-in power source: solar panels 0.19 kg per m² plus their cells (0.2 with the first ones), a fuel cell 60 W per kg, an RTG 20 W per kg.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "if(PropertyValue('Power Source') = 'solar', PropertyValue('Panel Area') * (0.19 + SolarCellMass(PropertyValue('Panel Cells')) + 0.02 * (SolarCellLayers(PropertyValue('Panel Cells')) - 1)), if(PropertyValue('Power Source') = 'fuel-cell', PropertyValue('Power Output') / 0.06, PropertyValue('Power Output') / 0.02))"
+          "PropertyFormula": "if(PropertyValue('Power Source') = 'solar', PropertyValue('Panel Area') * (0.19 + SolarCellMass(PropertyValue('Panel Cells'))), if(PropertyValue('Power Source') = 'fuel-cell', PropertyValue('Power Output') / 0.06, PropertyValue('Power Output') / 0.02))"
         },
         {
           "Name": "Panel Cells",
@@ -3973,7 +3973,7 @@
         },
         {
           "Name": "Panel Material",
-          "DescriptionFormula": "'What the cells of the fold-out panels are made of: of the thin films researched, in as many layers as Solar Cell Junctions allows, the combination that does best on average under red, Sun-like and blue stars. Several layers are wired separately.'",
+          "DescriptionFormula": "'What the cells of the fold-out panels are made of: of the cheap thin films researched (amorphous silicon and cadmium telluride), in as many layers as Solar Cell Junctions allows, the combination that does best on average under red, Sun-like and blue stars. Each layer adds its own power.'",
           "GuiHint": "GuiTextDisplay",
           "GuiIsEnabledFormula": "if(PropertyValue('Power Source') = 'solar', true, false)",
           "PropertyFormula": "SolarCellNames(PropertyValue('Panel Cells'))"

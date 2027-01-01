@@ -299,7 +299,7 @@ The six deferred templates keep today's formula until the damage rework.
 Grey calls (each is also a question below):
 
 * Batteries are basic: they are storage, like tanks.
-* Solar is complicated: it is a power plant and has layers, wiring and tuning to choose ([solar panels](../design/solar-panels.md)).
+* Solar is complicated: it is a power plant and has layers and tuning to choose ([solar panels](../design/solar-panels.md)).
 * The Construction Bay is basic: tech-gated, and only a 1–20 size.
 * automine is complicated even though it is a prefab crate: it is a mine.
 * The other prefab crates are basic.

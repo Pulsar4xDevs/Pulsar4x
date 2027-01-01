@@ -59,19 +59,19 @@ namespace Pulsar4X.Client
 
     /// <summary>
     /// The designer's inputs for the cells of a Solar Array or Solar Farm, drawn together in place of the template's own rows: the
-    /// material of each layer, what the alloys are tuned for, the wiring and the converter.
+    /// material of each layer, what the alloys are tuned for and the converter.
     /// </summary>
     internal sealed class SolarCellsView
     {
         /// <summary>The template properties this draws, which the property loop leaves out.</summary>
         public static readonly HashSet<string> Properties = Enumerable.Range(1, SolarPanelInputs.MaxLayers).Select(SolarPanelInputs.LayerName)
-            .Concat(new[] { SolarPanelInputs.TunedFor, SolarPanelInputs.StarTemperature, SolarPanelInputs.Wiring, SolarPanelInputs.Converter }).ToHashSet();
+            .Concat(new[] { SolarPanelInputs.TunedFor, SolarPanelInputs.StarTemperature, SolarPanelInputs.Converter }).ToHashSet();
 
         List<DesignerInput> _inputs = new();
         object? _light;
-        SolarChoiceEffect? _wiring, _converter;
+        SolarChoiceEffect? _converter;
 
-        /// <param name="star">The light the designer's graph shows, for "This star" and for what the wiring and the converter do; null before it is worked out.</param>
+        /// <param name="star">The light the designer's graph shows, for "This star" and for what the converter does; null before it is worked out.</param>
         public void Draw(ComponentDesigner designer, FactionInfoDB info, FactionTechDB techs, ComponentTemplateBlueprint template, SolarSpectrum? star)
         {
             ComponentDesignProperty Property(string name) => designer.ComponentDesignProperties[name];
@@ -96,21 +96,10 @@ namespace Pulsar4X.Client
                     Tooltip(tip);
             }
 
-            bool layered = Enumerable.Range(2, SolarPanelInputs.MaxLayers - 1).Any(l => Property(SolarPanelInputs.LayerName(l)).ValueString != SolarPanelInputs.None);
             var materials = Enumerable.Range(1, SolarPanelInputs.MaxLayers).Select(l => Property(SolarPanelInputs.LayerName(l)).ValueString)
                 .Where(id => id != SolarPanelInputs.None).Select(data.SolarCell).ToList();
             DrawTunedFor(designer, star, materials.Any(m => m.MaxCutoff_nm > m.MinCutoff_nm));
             Refresh(designer, data, techs, template, star);
-
-            var wiring = Property(SolarPanelInputs.Wiring);
-            bool wires = wiring.IsEnabled && layered;
-            string wiringTip = wiring.Description + (wires ? "" : "\n\nOnly matters with more than one layer.");
-            Heading(wiring.Name, wiringTip);
-            ImGui.BeginDisabled(!wires);
-            Dropdown(wiring, wiring.GuidDictionary.Keys.ToList(), label => label, _ => wiringTip);
-            ImGui.EndDisabled();
-            if (wires && _wiring != null)
-                PlainText.Wrapped((wiring.ValueString == "series" ? "Separate" : "Series") + " instead: " + EffectText(_wiring, star));
 
             var converter = Property(SolarPanelInputs.Converter);
             ImGui.BeginDisabled(!converter.IsEnabled);
@@ -151,7 +140,7 @@ namespace Pulsar4X.Client
             ImGui.EndDisabled();
         }
 
-        /// <summary>Works out what the other wiring and the converter would do, when the design or the light has changed.</summary>
+        /// <summary>Works out what the converter would do, when the design or the light has changed.</summary>
         void Refresh(ComponentDesigner designer, FactionDataStore data, FactionTechDB techs, ComponentTemplateBlueprint template, SolarSpectrum? star)
         {
             if (star == null)
@@ -161,10 +150,7 @@ namespace Pulsar4X.Client
                 return;
             _inputs = inputs;
             _light = star.Light;
-            var wiring = designer.ComponentDesignProperties[SolarPanelInputs.Wiring];
             var converter = designer.ComponentDesignProperties[SolarPanelInputs.Converter];
-            _wiring = SolarCellChoices.Effect(data, techs, template, inputs,
-                new DesignerInput(wiring.Name, StringValue: wiring.ValueString == "series" ? "separate" : "series"), star.Light);
             _converter = SolarCellChoices.Effect(data, techs, template, inputs, new DesignerInput(converter.Name, converter.Value > 0.5 ? 0 : 1), star.Light);
         }
 

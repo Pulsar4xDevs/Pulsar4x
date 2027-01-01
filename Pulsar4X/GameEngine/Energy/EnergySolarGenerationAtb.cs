@@ -16,7 +16,7 @@ public class EnergySolarGenerationAtb : IComponentDesignAttribute
     [JsonProperty]
     public string EnergyTypeID;
 
-    /// <summary>The cell layers and their wiring: everything about the panel but its size.</summary>
+    /// <summary>The cell layers and their coating: everything about the panel but its size.</summary>
     [JsonProperty]
     public SolarCellStack Cells { get; internal set; }
 

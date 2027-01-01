@@ -33,14 +33,14 @@ public static class SolarCellTuning
     /// their range that is best for it, all of them and the converter together; the other cutoffs are given.
     /// </summary>
     /// <param name="techFactor">What Solar Panel Efficiency makes of a material's quality, 0-1.</param>
-    public static SolarCellStack Tune(IReadOnlyList<SolarCellBlueprint> materials, double techFactor, bool separateWiring, bool converter, double[] stars_K)
+    public static SolarCellStack Tune(IReadOnlyList<SolarCellBlueprint> materials, double techFactor, bool converter, double[] stars_K)
     {
         var low = materials.Select(m => m.MinCutoff_nm).ToArray();
         var high = materials.Select(m => m.MaxCutoff_nm).ToArray();
         var cutoffs = low.ToArray();
         var light = stars_K.Select(SolarCellStack.Blackbody).ToArray();
 
-        SolarCellStack Stack() => new(materials.Select((m, i) => new SolarLayer(m.UniqueID, cutoffs[i], m.Quality * techFactor)), separateWiring, converter);
+        SolarCellStack Stack() => new(materials.Select((m, i) => new SolarLayer(m.UniqueID, cutoffs[i], m.Quality * techFactor)), converter);
 
         var best = Stack();
         if (low.SequenceEqual(high))
@@ -90,8 +90,8 @@ public static class SolarCellTuning
 
     /// <summary>
     /// The cells of a prefab's fold-out panels: of the thin films the faction has, the combination of up to <paramref name="layers"/>
-    /// that does best as an all-rounder. Its layers are wired separately, since a series stack only works under the star it is
-    /// tuned for. No layers when there is no thin film.
+    /// that does best as an all-rounder. Each layer adds its own power.
+    /// No layers when there is no thin film.
     /// </summary>
     public static SolarCellStack ForPrefab(IEnumerable<SolarCellBlueprint> unlocked, int layers, double techFactor)
     {
@@ -103,7 +103,7 @@ public static class SolarCellTuning
             var chosen = films.Where((_, i) => (pick >> i & 1) == 1).ToList();
             if (chosen.Count > layers)
                 continue;
-            var stack = Tune(chosen, techFactor, separateWiring: true, converter: false, AllRounder);
+            var stack = Tune(chosen, techFactor, converter: false, AllRounder);
             double efficiency = AllRounder.Average(stack.Efficiency);
             if (efficiency > bestEfficiency + 1e-9)
             {

@@ -72,14 +72,14 @@ public class SolarDesignCapabilityTests
             (Panel(100, 0.2), 2), (Panel(40, 0.1), 3), (Panel(100, 0), 1), (Panel(0, 0.2), 1), (noCells, 1) }), Is.EqualTo(320));
     }
 
-    /// <summary>In series a dead layer stops the others; wired separately it does not.</summary>
-    [TestCase(false, 0)]
-    [TestCase(true, 100)]
-    public void A_stack_with_a_dead_layer_collects_only_when_wired_separately(bool separate, double expectedArea)
+    /// <summary>A dead layer does not stop the others, as each layer gives its own current.</summary>
+    [TestCase(0.5, 100)]
+    [TestCase(0.0, 0)]
+    public void A_stack_with_a_dead_layer_collects_while_another_layer_works(double otherQuality, double expectedArea)
     {
         var component = new ComponentDesign();
         component.AttributesByType[typeof(EnergySolarGenerationAtb)] = new EnergySolarGenerationAtb(
-            new SolarCellStack(new[] { new SolarLayer("a", 700, 0.5), new SolarLayer("b", 1100, 0) }, separate), 100);
+            new SolarCellStack(new[] { new SolarLayer("a", 700, otherQuality), new SolarLayer("b", 1100, 0) }), 100);
         Assert.That(ShipDesign.GetSolarCollectionArea(new[] { (component, 1) }), Is.EqualTo(expectedArea));
     }
 

@@ -1560,7 +1560,7 @@
     "Payload": {
       "UniqueID": "tech-solar-materials",
       "Name": "Solar Cell Materials",
-      "Description": "Each level brings a new material for the layers of solar panels: germanium, cadmium telluride, gallium arsenide, indium gallium phosphide, perovskite, indium gallium arsenide, and an infrared alloy for red dwarfs. Each takes a different part of the light. Level 1 leads on to Solar Cell Junctions, level 3 to Down-Shift Converter. Prefabs use the thin films among them by themselves. Needs Electrical Engineering.",
+      "Description": "Each level brings a new material for the layers of solar panels: germanium, cadmium telluride, gallium arsenide, indium gallium phosphide, perovskite, indium gallium arsenide, and an infrared alloy for red dwarfs. Each takes a different part of the light. Level 1 leads on to Solar Cell Junctions, level 3 to Down-Shift Converter. Prefabs use amorphous silicon and cadmium telluride by themselves. Needs Electrical Engineering.",
       "Category": "tech-category-power",
       "MaxLevel": 7,
       "DataFormula": "[Level]",
