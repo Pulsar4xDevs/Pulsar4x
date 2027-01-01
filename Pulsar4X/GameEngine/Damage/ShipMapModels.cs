@@ -340,9 +340,12 @@ namespace Pulsar4X.Damage
                     mesh.NextModule();
                     colour = looks[module.SlotId].Count > 0 ? looks[module.SlotId][0].Colour : 0;
                 }
-                // Far off only the truss's longerons are thick enough to see.
-                foreach (var solid in module.Solids.Take(spine && coarse ? 4 : int.MaxValue))
+                // Far off only the truss's longerons, its thickest bars, are thick enough to see.
+                double thickest = spine ? module.Solids.Max(s => s.Solid.WidthM) : 0;
+                foreach (var solid in module.Solids)
                 {
+                    if (spine && coarse && solid.Solid.WidthM < 0.99 * thickest)
+                        continue;
                     if (solid.IsContents)
                         continue;
                     tris.Clear();
@@ -454,8 +457,8 @@ namespace Pulsar4X.Damage
             }).Select(s => new Hider(s)).ToList();
         }
 
-        /// <summary>A box or cylinder that hides what is inside it, its frame worked out once.</summary>
-        sealed class Hider
+        /// <summary>A box or cylinder that hides what is inside it, its frame worked out once. Also what a truss is routed round (<see cref="SpineTruss"/>).</summary>
+        internal sealed class Hider
         {
             readonly ZoneSolid3D _solid;
             readonly Vec3d _axis, _across, _up;
