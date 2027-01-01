@@ -89,6 +89,7 @@ public class SolarDesignCapabilityTests
         var panel = new EnergySolarGenerationAtb(550, 300, 20, 10, 100);
         Assert.That(EnergyGenHotloopProcessor.AbsorbedPower(panel, new List<EMData>()), Is.Zero);
         var illuminated = new List<EMData> { new() { WaveForm = new EMWaveForm(400, 550, 700), Magnitude = 1 } };
-        Assert.That(EnergyGenHotloopProcessor.AbsorbedPower(panel, illuminated), Is.EqualTo(20).Within(1e-9));
+        // Light as wide as the band, 20 % over the flat top of half of it and falling to 10 % at the edges: 19 1/6 % on average.
+        Assert.That(EnergyGenHotloopProcessor.AbsorbedPower(panel, illuminated), Is.EqualTo(115 / 6.0).Within(1e-9));
     }
 }
