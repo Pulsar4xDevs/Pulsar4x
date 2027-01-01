@@ -74,6 +74,12 @@ public class NewtonSimpleProcessor : IHotloopProcessor
         double ve = thrustdb.ExhaustVelocity;
         double sgp = GeneralMath.StandardGravitationalParameter(mass + db.ParentMass);
 
+        if (thrustdb.ThrustInNewtons <= 0 || thrustdb.FuelBurnRate <= 0 || ve <= 0)
+        {
+            Fail(db, entity, mass, toDateTime);
+            return;
+        }
+
         if (db.FuelTotal < 0)
         {
             var startState = OrbitalMath.GetStateVectors3D(db.StartTrajectory, db.ActionOnDateTime);
@@ -102,7 +108,10 @@ public class NewtonSimpleProcessor : IHotloopProcessor
         double dt = (toDateTime - db.LastProcessDateTime).TotalSeconds;
         if (dt < 0)
             dt = 0;
-        double fuelThisTick = Math.Min(thrustdb.FuelBurnRate * dt, Math.Min(fuelAvailable, fuelRemaining));
+        double burnRate = thrustdb.FuelBurnRate;
+        if (thrustdb.PowerDraw_kW > 0)
+            burnRate *= NewtonionMovementProcessor.PowerThrottle(entity);
+        double fuelThisTick = Math.Min(burnRate * dt, Math.Min(fuelAvailable, fuelRemaining));
         if (fuelThisTick <= 0)
         {
             db.LastProcessDateTime = toDateTime;

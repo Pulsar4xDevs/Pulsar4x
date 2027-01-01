@@ -29,6 +29,13 @@ namespace Pulsar4X.Engine
                             && CurrentEntity.HasDataBlob<ColonyInfoDB>()
                             && CurrentEntity.HasDataBlob<ColonyLifeSupportDB>())
                             new PopulationProcessor().ReCalcMaxPopulation(CurrentEntity);
+                        // Propulsion abilities (reaction, warp, jump) follow working installed drives.
+                        if (CurrentEntity != null)
+                        {
+                            Pulsar4X.Movement.NewtonionThrustAtb.Recalc(CurrentEntity);
+                            Pulsar4X.Movement.WarpDriveAtb.Recalc(CurrentEntity);
+                            Pulsar4X.JumpPoints.JumpDriveAtb.Recalc(CurrentEntity);
+                        }
                     }) },
 
                 // { typeof(ShipInfoDB), new Action<ShipInfoDB>(processor => {ShipAndColonyInfoProcessor.ReCalculateShipTonnaageAndHTK(CurrentEntity); }) },

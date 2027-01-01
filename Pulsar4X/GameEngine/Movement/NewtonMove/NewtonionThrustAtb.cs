@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Newtonsoft.Json;
 using Pulsar4X.Engine;
 using Pulsar4X.Datablobs;
+using Pulsar4X.Galaxy;
 using Pulsar4X.Interfaces;
 using Pulsar4X.Components;
 
@@ -69,45 +70,107 @@ namespace Pulsar4X.Movement
 
         public void OnComponentInstallation(Entity parentEntity, ComponentInstance componentInstance)
         {
-            NewtonThrustAbilityDB db;
-            if (!parentEntity.HasDataBlob<NewtonThrustAbilityDB>())
+            if (!parentEntity.TryGetDataBlob<NewtonThrustAbilityDB>(out var db))
             {
-                db = new NewtonThrustAbilityDB(FuelType);
+                db = new NewtonThrustAbilityDB(FuelType) { FromComponents = true };
                 parentEntity.SetDataBlob(db);
             }
             else
             {
-                // Set the fuel type equal to the engine fuel type
-                if (!parentEntity.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtonThrustAbilityDB)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
-                db = newtonThrustAbilityDB;
                 db.FuelType = FuelType;
-                // if(db.FuelType != FuelType)
-                //     throw new Exception("prime entity can only have thrusters which use the same fuel type");
-                //todo: fix so we can use different fuel types on the prime entity.
+                db.FromComponents = true;
             }
-
-            //db.ThrustInNewtons += ThrustInNewtons;
-            db.ExhaustVelocity = ExhaustVelocity;
-            db.FuelBurnRate += FuelBurnRate;
-            db.ThrustInNewtons += ExhaustVelocity * FuelBurnRate;
-            db.PowerDraw_kW += PowerDraw_kW;
-            // One solid booster makes the whole stack burn to empty once lit.
-            if (!CanThrottle)
-                db.CanThrottle = false;
-
-            /*
-            var wetmass = parentEntity.GetDataBlob<MassVolumeDB>().Mass;
-            ProcessedMaterialSD foo = StaticRefLib.StaticData.CargoGoods.GetMaterials()[FuelType];
-            var cargo = parentEntity.GetDataBlob<CargoStorageDB>();
-            var fuelAmount = StorageSpaceProcessor.GetAmount(cargo, foo);
-            var dryMass = wetmass - fuelAmount;
-            db.DeltaV = OrbitMath.TsiolkovskyRocketEquation(wetmass, dryMass, ExhaustVelocity);
-            */
+            Recalc(parentEntity);
         }
 
         public void OnComponentUninstallation(Entity parentEntity, ComponentInstance componentInstance)
         {
+            if (parentEntity.TryGetDataBlob<NewtonThrustAbilityDB>(out var db))
+                db.FromComponents = true;
+            Recalc(parentEntity, exclude: componentInstance);
+        }
 
+        /// <summary>
+        /// Recomputes <see cref="NewtonThrustAbilityDB"/> from installed, enabled and working
+        /// (<see cref="ComponentInstance.IsWorking"/>) <see cref="NewtonionThrustAtb"/> components.
+        /// Synthetic test datablobs without drive components (and never populated from components) are left untouched.
+        /// </summary>
+        public static void Recalc(Entity entity, ComponentInstance? exclude = null)
+        {
+            if (entity == null || !entity.IsValid)
+                return;
+            if (!entity.TryGetDataBlob<ComponentInstancesDB>(out var instances))
+                return;
+
+            bool hasAnyDrive = false;
+            string? fallbackFuelType = null;
+            string? workingFuelType = null;
+            double burn = 0;
+            double newtons = 0;
+            double power = 0;
+            bool canThrottle = true;
+
+            if (instances.TryGetComponentsByAttribute<NewtonionThrustAtb>(out var drives))
+            {
+                foreach (var drive in drives)
+                {
+                    if (drive == exclude)
+                        continue;
+                    hasAnyDrive = true;
+                    var atb = drive.Design.GetAttribute<NewtonionThrustAtb>();
+                    if (!string.IsNullOrEmpty(atb.FuelType))
+                        fallbackFuelType = atb.FuelType;
+                    if (!drive.IsEnabled || !drive.IsWorking)
+                        continue;
+                    if (!string.IsNullOrEmpty(atb.FuelType))
+                        workingFuelType = atb.FuelType;
+                    burn += atb.FuelBurnRate;
+                    newtons += atb.ExhaustVelocity * atb.FuelBurnRate;
+                    power += atb.PowerDraw_kW;
+                    if (!atb.CanThrottle)
+                        canThrottle = false;
+                }
+            }
+
+            bool hasDb = entity.TryGetDataBlob<NewtonThrustAbilityDB>(out var db);
+            if (!hasAnyDrive && (!hasDb || !db!.FromComponents))
+                return;
+
+            if (!hasDb || db == null)
+            {
+                db = new NewtonThrustAbilityDB(workingFuelType ?? fallbackFuelType ?? "") { FromComponents = true };
+                entity.SetDataBlob(db);
+            }
+            else
+            {
+                db.FromComponents = true;
+            }
+
+            string? fuelType = workingFuelType ?? fallbackFuelType;
+            if (!string.IsNullOrEmpty(fuelType))
+                db.FuelType = fuelType;
+
+            db.FuelBurnRate = burn;
+            db.ThrustInNewtons = newtons;
+            db.PowerDraw_kW = power;
+            db.ExhaustVelocity = burn > 0 ? newtons / burn : 0;
+            db.CanThrottle = canThrottle;
+
+            // Keep DeltaV in sync with the updated ExhaustVelocity and current propellant/mass.
+            if (entity.TryGetDataBlob<MassVolumeDB>(out var mass))
+            {
+                if (entity.HasDataBlob<Pulsar4X.Storage.CargoStorageDB>()
+                    && !string.IsNullOrEmpty(db.FuelType)
+                    && entity.Manager?.Game?.Factions != null
+                    && entity.Manager.Game.Factions.ContainsKey(entity.FactionOwnerID))
+                {
+                    Pulsar4X.Storage.CargoTransferProcessor.UpdateMassFuelAndDeltaV(entity);
+                }
+                else
+                {
+                    db.SetFuel(db.TotalFuel_kg, mass.MassTotal);
+                }
+            }
         }
 
         public string AtbName()

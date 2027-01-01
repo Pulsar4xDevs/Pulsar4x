@@ -90,7 +90,7 @@ namespace Pulsar4X.Extensions
                 {
                     var warpAtb2 = (WarpDriveAtb)instanceInfo.Design.AttributesByType[typeof(WarpDriveAtb)];
                     //var fuelUsage = (ResourceConsumptionAtbDB)instanceInfo.Design.AttributesByType[typeof(ResourceConsumptionAtbDB)];
-                    if (instanceInfo.IsEnabled)
+                    if (instanceInfo.IsEnabled && instanceInfo.IsWorking)
                     {
                         totalEnginePower += warpAtb.WarpPower * instanceInfo.HealthPercent;
                         //foreach (var item in fuelUsage.MaxUsage)
