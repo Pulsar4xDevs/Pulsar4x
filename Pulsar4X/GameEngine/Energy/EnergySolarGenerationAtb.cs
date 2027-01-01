@@ -20,7 +20,10 @@ public class EnergySolarGenerationAtb : IComponentDesignAttribute
     [JsonProperty]
     public EMWaveForm AbsorptionWaveformCapability { get; internal set; }
 
-    /// <summary>Efficiency over the flat top of the absorption band, percent.</summary>
+    /// <summary>
+    /// Efficiency over the flat top of the absorption band, percent. Nothing here caps it: the templates work it out from the
+    /// efficiency tech's data, which nears its ceiling without reaching it, divided by more than 1 for the band's width.
+    /// </summary>
     [JsonProperty]
     public double BestEfficiency { get; internal set; }
 
