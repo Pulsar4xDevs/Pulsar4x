@@ -38,14 +38,22 @@ namespace Pulsar4X.Sensors
 
         /// <summary>
         /// The temperature of a blackbody's light, K; 0 for any other emission. Solar panels then work with Planck's spectrum
-        /// (<see cref="Pulsar4X.Energy.SolarCellStack.SpectrumAt"/>); sensors take every emission as the triangle above.
+        /// (<see cref="Pulsar4X.Energy.SolarCellStack.SpectrumAt"/>); sensors take a star's light (<see cref="Starlight"/>) by Planck's curve too (<see cref="BlackbodySpectrum"/>), and any other emission as the triangle above.
         /// </summary>
         [JsonProperty]
         public readonly double Blackbody_K;
 
+        /// <summary>
+        /// True for a star's own light (<see cref="SensorTools.StarWaveform"/>), which sensors take by Planck's curve.
+        /// Other blackbodies (hulls, reactors, planets) keep the triangle for sensors.
+        /// </summary>
+        [JsonProperty]
+        public readonly bool Starlight;
 
-        public EMWaveForm(double min, double avg, double max, double blackbody_K = 0)
+
+        public EMWaveForm(double min, double avg, double max, double blackbody_K = 0, bool starlight = false)
         {
+            Starlight = starlight;
             Blackbody_K = blackbody_K;
             WavelengthMin_nm = min;
             WavelengthAverage_nm = avg;
