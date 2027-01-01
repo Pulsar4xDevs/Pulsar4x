@@ -50,18 +50,17 @@ namespace Pulsar4X.Tests
             Assert.That(summary.Parts, Has.Count.EqualTo(2));
         }
 
-        [TestCase(true, 1)]
-        [TestCase(false, 3)]
-        public void AShipContact_RegainedLongAfterItWasLost_IsLoggedOnceWithSeveralHumans_AndEachTimeWithOne(bool severalHumans, int logged)
+        [TestCase(true)]
+        [TestCase(false)]
+        public void AShipContact_IsLoggedAgainOnlyAfterTheReacquireGap_WithOneHumanOrSeveral(bool severalHumans)
         {
             var (game, player) = EarlyTechMultiplayerStartTests.StartGame();
             var humans = game.Factions.Keys.Where(game.IsHumanFaction).OrderBy(k => k).ToList();
             int observer = humans[0], owner = humans[1];
             var ship = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>()).First(s => s.FactionOwnerID == owner);
             var manager = ship.Manager!;
-            // Early Tech multiplayer humans share Positions, and DevBranch does not log a contact
-            // whose owner grants the observer Positions. Drop that grant so this still checks
-            // that a ship contact is logged once.
+            // Early Tech multiplayer humans share Positions, and a contact whose owner grants the observer
+            // Positions is not logged. Drop that grant so this checks the contact-log rule itself.
             void DropPositions(int granter, int receiver)
             {
                 if (game.Factions[granter].TryGetDataBlob<FactionInfoDB>(out var info)
@@ -81,18 +80,24 @@ namespace Pulsar4X.Tests
                 contacts.RemoveContact(ship.Id);
             var gained = new List<Event>();
             game.Events.Subscribe(EventType.ContactGained, gained.Add);
-            int Count() => gained.Count(e => e.FactionId == observer && e.EntityId == ship.Id);
+            List<Event> Mine() => gained.Where(e => e.FactionId == observer && e.EntityId == ship.Id).ToList();
 
             var now = manager.StarSysDateTime;
+            var gap = SystemSensorContacts.ReacquireLogGap;
+            Assert.That(gap, Is.EqualTo(TimeSpan.FromHours(6)), "the default long gap");
             contacts.AddContact(new SensorContact(game.Factions[observer], ship, now));
-            Assert.That(Count(), Is.EqualTo(1), "first detection is logged");
+            Assert.That(Mine(), Has.Count.EqualTo(1), "first detection is logged");
 
-            // Below the horizon for hours, then back: not a new contact in multiplayer.
+            // Below the horizon for a few hours, then back: inside the gap, not logged again.
             contacts.RemoveContact(ship.Id);
             contacts.AddContact(new SensorContact(game.Factions[observer], ship, now.AddHours(3)));
+            Assert.That(Mine(), Has.Count.EqualTo(1), "regained within the gap: not logged again");
+
+            // Lost for longer than the gap, then back: logged again, as a known contact.
             contacts.RemoveContact(ship.Id);
-            contacts.AddContact(new SensorContact(game.Factions[observer], ship, now.AddHours(9)));
-            Assert.That(Count(), Is.EqualTo(logged), "a ship seen before is logged again only in a one-player game");
+            contacts.AddContact(new SensorContact(game.Factions[observer], ship, now.AddHours(3) + gap));
+            Assert.That(Mine(), Has.Count.EqualTo(2), "regained after the gap: logged again");
+            Assert.That(Mine().Last().ContactTraits.HasFlag(ContactTraits.Known), Is.True, "a ship seen before is a known contact");
         }
 
         [Test]

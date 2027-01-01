@@ -85,8 +85,9 @@ public class FactionEventLog : IEventLog
             return;
         }
 
-        // A contact already known, or of a friend, pauses only when the player asked for every trait it has.
-        if (HaltsOn(e.EventType) && (e.ContactTraits & ~ContactPauses) == 0 && _masterTimePulse != null)
+        // A contact already known never pauses; a friend's pauses only when the player asked for friendly contacts.
+        if (HaltsOn(e.EventType) && !e.ContactTraits.HasFlag(ContactTraits.Known)
+            && (e.ContactTraits & ~ContactPauses) == 0 && _masterTimePulse != null)
         {
             _masterTimePulse.PauseTime(_factionId, e);
         }

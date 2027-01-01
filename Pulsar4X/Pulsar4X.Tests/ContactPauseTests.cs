@@ -17,8 +17,9 @@ using Pulsar4X.Sensors;
 namespace Pulsar4X.Tests;
 
 /// <summary>
-/// Which new sensor contacts stop the clock: by default only one never seen before that is not a friend's. Friendly and
-/// known contacts are still logged, and pause when the player turns their option on (<see cref="SetContactPauseCommand"/>).
+/// Which new sensor contacts stop the clock: by default only one never seen before that is not a friend's. Friendly contacts
+/// are still logged, and pause when the player turns their option on (<see cref="SetContactPauseCommand"/>). A contact
+/// already known is still logged, but never pauses.
 /// </summary>
 [TestFixture]
 [NonParallelizable]
@@ -92,7 +93,7 @@ public class ContactPauseTests
     }
 
     [Test]
-    public void AKnownContactSeenAgain_IsLogged_AndPausesOnlyWhenAsked()
+    public void AKnownContactSeenAgain_IsLogged_AndNeverPauses()
     {
         var ship = Ship(_other.Id);
         Detect(ship);
@@ -106,7 +107,31 @@ public class ContactPauseTests
         Lose(ship);
         _log.SetContactPause(ContactTraits.Known, true);
         Detect(ship, daysLater: 60);
-        AssertLogged(3, ContactTraits.Known, paused: true);
+        AssertLogged(3, ContactTraits.Known, paused: false);
+    }
+
+    [Test]
+    public void AKnownShipThatHopsThroughAJumpPointAndBack_IsNotLoggedAgain_AndDoesNotPause()
+    {
+        var ship = Ship(_other.Id);
+        Detect(ship);
+        AssertLogged(1, ContactTraits.None, paused: true);
+        Resume();
+        // Even with the old option on, a known ship must not pause.
+        _log.SetContactPause(ContactTraits.Known, true);
+
+        // Out through the jump point and back a little later, too soon to engage: not a new contact.
+        var alpha = NewSystem("Alpha");
+        alpha.Transfer(ship);
+        _system.Transfer(ship);
+        DetectAt(ship, TimeSpan.FromHours(1));
+        AssertLogged(1, ContactTraits.None, paused: false);
+
+        // Away longer than the gap, then back: logged again as known, and still no pause.
+        alpha.Transfer(ship);
+        _system.Transfer(ship);
+        DetectAt(ship, TimeSpan.FromHours(1) + Pulsar4X.Engine.Sensors.SystemSensorContacts.ReacquireLogGap + TimeSpan.FromMinutes(1));
+        AssertLogged(2, ContactTraits.Known, paused: false);
     }
 
     [Test]
@@ -122,7 +147,7 @@ public class ContactPauseTests
     }
 
     [Test]
-    public void AKnownFriend_PausesOnlyWithBothOptionsOn()
+    public void AKnownFriend_NeverPauses_EvenWithBothOptionsOn()
     {
         Info(_game).Stances[_other.Id] = FactionStance.Friendly;
         var ship = Ship(_other.Id);
@@ -137,7 +162,7 @@ public class ContactPauseTests
         _log.SetContactPause(ContactTraits.Known, true);
         Lose(ship);
         Detect(ship, daysLater: 60);
-        AssertLogged(3, both, paused: true);
+        AssertLogged(3, both, paused: false);
     }
 
     [Test]
@@ -226,6 +251,13 @@ public class ContactPauseTests
     {
         var game = ship.Manager!.Game;
         var at = game.TimePulse.GameGlobalDateTime.AddDays(daysLater);
+        ship.Manager.GetSensorContacts(_player.Id).AddContact(new SensorContact(game.Factions[_player.Id], ship, at));
+    }
+
+    void DetectAt(Entity ship, TimeSpan later)
+    {
+        var game = ship.Manager!.Game;
+        var at = game.TimePulse.GameGlobalDateTime + later;
         ship.Manager.GetSensorContacts(_player.Id).AddContact(new SensorContact(game.Factions[_player.Id], ship, at));
     }
 

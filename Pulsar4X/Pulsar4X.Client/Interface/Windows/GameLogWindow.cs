@@ -193,7 +193,7 @@ namespace Pulsar4X.Client
             if (_highlight == null || e.StarDate != _highlight.StarDate)
                 return false;
             // A contact the player's contact options let pass did not pause the game.
-            if ((e.ContactTraits & ~ContactPauses) != 0)
+            if (e.ContactTraits.HasFlag(ContactTraits.Known) || (e.ContactTraits & ~ContactPauses) != 0)
                 return false;
             if (e.EventType == _highlight.EventType || e.EventType == "OrdersHalt")
                 return true;
@@ -407,7 +407,6 @@ namespace Pulsar4X.Client
                             ImGui.BeginDisabled(!PausesOn(type));
                             ImGui.Indent(24);
                             ContactPauseOption(ContactTraits.Friendly, "Also friendly and allied contacts", "Contacts of factions you are Friendly or Allied with. One that shares its ship positions with you is never logged as a new contact.");
-                            ContactPauseOption(ContactTraits.Known, "Also known contacts seen again", "Contacts you have detected before that come back into sensor range.\nA friend's ship seen again pauses only with both options on.");
                             ImGui.Unindent(24);
                             ImGui.EndDisabled();
                         }
