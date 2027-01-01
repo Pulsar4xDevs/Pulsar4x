@@ -175,6 +175,9 @@ use. The ground-unit harvester was added as a spice source in `GoodSources` on 2
     `CoreIds.SpiceHarvester` and its tests. The stock crawler keeps the ground design id `spice-harvester`, and the
     Spice Harvesting tech still unlocks spice and the rig. No save migration was added. The unused worm-loss code
     named in 14 is still there and was left alone on purpose.
+16. Built 2 Jan 2027: the worm is no longer a tank hull with a crew, but an articulated animal that burrows. See
+    [sandworms](../design/ground-combat-clash.md#sandworms). A strike prefers armies that stand on sand, and the worm
+    is gone once its battle is over.
 
 ## Tweaker flags (all placeholders)
 
