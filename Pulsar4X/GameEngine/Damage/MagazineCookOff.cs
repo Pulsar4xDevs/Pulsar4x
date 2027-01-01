@@ -193,7 +193,6 @@ public static class MagazineCookOff
                         queue.Enqueue(chained);
                     component.HealthPercent = 0;
                     ship.RemoveComponent(component);
-                    StorageSpaceProcessor.ShrinkAfterHoldLost(ship, component);
                     killed++;
                 }
             }

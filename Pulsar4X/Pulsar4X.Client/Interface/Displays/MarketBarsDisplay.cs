@@ -126,7 +126,7 @@ namespace Pulsar4X.Client
 
             foreach (var good in market.Goods)
             {
-                if (good.SellQuantity > 0 && !good.Relocation)
+                if (good.SellQuantity > 0)
                     goods.Add(good);
             }
             foreach (var colony in system.Entities)

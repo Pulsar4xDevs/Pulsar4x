@@ -710,7 +710,7 @@ namespace Pulsar4X.Client
                 : health < 0.99 ? ("Worn", Kit.Warning, Kit.Glyph.Wrench)
                 : ("Intact", Kit.Success, Kit.Glyph.Check);
             string tip = $"{working} of {total} parts working, average health {health * 100:0}%."
-                + (ship.ArmorThicknessMm > 0 ? $" Armour {ship.ArmorThicknessMm:0.#} mm." : " No armour.");
+                + $" Armour: {ArmorLabel.Of(ship.ArmorThicknessMm, ship.ArmorTopBottomMm)}.";
             return new Fact("Condition", word, colour, tip, Glyph: glyph);
         }
 
@@ -987,7 +987,7 @@ namespace Pulsar4X.Client
                     max > 0 && used / max > 0.95 ? Kit.Warning : Kit.Muted, () => StockPanel.GetInstance().Open(colony.Id)));
             }
             if (colony.GetView<MarketView>() is { } market)
-                tiles.Add(("fn-market", Kit.Glyph.Coins, "Market", $"{MarketTabDisplay.OfficeSlots(market)} of {market.Capacity} listed", Kit.Muted,
+                tiles.Add(("fn-market", Kit.Glyph.Coins, "Market", $"{market.Goods.Count} of {market.Capacity} listed", Kit.Muted,
                     () => MarketPanel.GetInstance().Open(colony.Id)));
             if (colony.GetView<ColonyView>() != null)
             {

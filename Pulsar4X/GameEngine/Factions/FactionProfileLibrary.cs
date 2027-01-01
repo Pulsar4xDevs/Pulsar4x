@@ -498,7 +498,7 @@ namespace Pulsar4X.Factions
 
                 try
                 {
-                    var design = new ShipDesign(info, saved.Name, resolved, (armor, saved.ArmorThickness))
+                    var design = new ShipDesign(info, saved.Name, resolved, (armor, saved.ArmorThickness), armorTopBottom: saved.ArmorTopBottom)
                     {
                         Tanker = saved.Tanker,
                         Station = saved.Station,
@@ -928,6 +928,7 @@ namespace Pulsar4X.Factions
                     .ToList(),
                 ArmorId = design.Armor.type?.UniqueID ?? sourceCommand?.ArmorId ?? "",
                 ArmorThickness = design.Armor.thickness,
+                ArmorTopBottom = design.ArmorTopBottom,
                 Tanker = design.Tanker,
                 Station = design.Station,
                 LayoutStyleId = design.LayoutStyleId,

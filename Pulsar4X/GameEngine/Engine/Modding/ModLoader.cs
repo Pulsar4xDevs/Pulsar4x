@@ -680,6 +680,7 @@ namespace Pulsar4X.Modding
                 throw new InvalidDataException(
                     $"Mod '{modNamespace}' defines {duplicates.Count} id(s) twice:\n  " + string.Join("\n  ", duplicates));
             Pulsar4X.GroundCombat.GroundCustomHull.MakeStock(baseData);
+            Pulsar4X.Storage.FuelVolumes.Derive(baseData);
         }
 
         private void LoadModDataFile(ModDataStore baseData, string modNamespace, string modDirectory, string modDataFile,

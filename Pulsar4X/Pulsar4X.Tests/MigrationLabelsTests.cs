@@ -25,16 +25,6 @@ namespace Pulsar4X.Tests;
 [TestFixture]
 public class MigrationLabelsTests
 {
-    static MarketGoodView Good(bool relocation)
-        => new("7", "Humans", 0, 0, relocation ? 0 : 5, 0, relocation ? 1200 : 0, 0, relocation, relocation ? "1200 leaving for Luna" : "");
-
-    [Test]
-    public void AMigrationOffer_IsTaggedAsColonists_AnOrdinaryGoodIsNot()
-    {
-        Assert.That(MigrationLabels.ListingName(Good(true)), Is.EqualTo("Humans [Colonists]"));
-        Assert.That(MigrationLabels.ListingName(Good(false)), Is.EqualTo("Humans"));
-    }
-
     [Test]
     public void AWaitingRoute_SaysWhoWaitsWhyAndWhetherAShipIsOnIt()
     {

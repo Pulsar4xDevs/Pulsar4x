@@ -538,7 +538,7 @@ namespace Pulsar4X.Client
                 foreach (var (a, av, b, bv) in new[]
                 {
                     ("Role", SpaceMasterDesigns.RoleOf(design), "Mass", $"{design.MassPerUnit / 1000.0:N1} t"),
-                    ("Crew", design.CrewReq.ToString(), "Armour", $"{design.Armor.type?.Name ?? "none"} {design.Armor.thickness:0.#}"),
+                    ("Crew", design.CrewReq.ToString(), "Armour", $"{design.Armor.type?.Name ?? "none"} {Pulsar4X.Api.ArmorLabel.Of(design.Armor.thickness, design.ArmorTopBottomMm)}"),
                 })
                 {
                     ImGui.TableNextRow();

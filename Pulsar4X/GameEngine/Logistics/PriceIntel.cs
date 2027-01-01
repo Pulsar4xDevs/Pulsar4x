@@ -40,8 +40,6 @@ public static class PriceIntel
         var traded = new List<MarketListing>();
         foreach (var row in book.Listings.Values)
         {
-            if (row.Relocation)
-                continue;
             if (row.Ask > 0 || row.Bid > 0)
                 traded.Add(row);
         }
@@ -58,7 +56,7 @@ public static class PriceIntel
             var lower = new List<PriceIntelQuote>();
             foreach (var other in partners)
             {
-                if (!MarketBook.TryGet(other, ours.CargoId, out var theirs) || theirs.Relocation)
+                if (!MarketBook.TryGet(other, ours.CargoId, out var theirs))
                     continue;
                 if (ours.Ask > 0 && theirs.Bid > ours.Ask && theirs.BuyQuantity > 0)
                 {

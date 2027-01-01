@@ -1098,7 +1098,9 @@ public sealed record ShipComponentCount(string ComponentDesignId, int Count);
 /// Drydock) and the sectors' workshops (Electronics Fab, Smelter and Foundry and so on), which a ship may not.</para>
 /// <para><see cref="Hull"/>: how a ship built from hull sections goes together; its parts are the ones <see cref="Components"/> counts. Null keeps the
 /// design's while it still fits the parts list, else replaces it; one with no parts takes the design off hull sections, back to a layout worked
-/// out from its list. One that does not hold together (an unknown end, an end used twice) is refused.</para></summary>
+/// out from its list. One that does not hold together (an unknown end, an end used twice) is refused.</para>
+/// <para><see cref="ArmorThickness"/> is the sides' (belt's) armour, mm, bow and stern too; <see cref="ArmorTopBottom"/> the top and bottom's, of the
+/// same material. Null: as thick as the sides.</para></summary>
 public sealed record SaveShipDesignCommand(
     int TargetEntityId,
     string? DesignId,
@@ -1116,7 +1118,8 @@ public sealed record SaveShipDesignCommand(
     IReadOnlyList<ShipSpineMount>? SpineMountSlots = null,
     ShipLiverySpec? Livery = null,
     bool Station = false,
-    ShipHullSpec? Hull = null) : GameCommand(TargetEntityId);
+    ShipHullSpec? Hull = null,
+    float? ArmorTopBottom = null) : GameCommand(TargetEntityId);
 
 /// <summary>Job dorsal-ventral-sensors-1219: a sensor or scanner mounted on the hull's spine, under the hull when <see cref="Ventral"/>, else on top of it.</summary>
 public sealed record ShipSpineMount(string SlotId, bool Ventral);

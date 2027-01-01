@@ -232,24 +232,6 @@ public class MarketHistoryTests
     }
 
     [Test]
-    public void RelocationListing_NeverCreatesHistory()
-    {
-        var scene = Scene.Build(list: false, marketStock: 20, sell: 0, ask: 0);
-        Assert.That(MarketBook.SetListing(scene.Market, new MarketListing
-        {
-            CargoId = "iron",
-            SellQuantity = 20,
-            Ask = 10,
-            Relocation = true,
-        }), Is.True);
-        scene.Run(scene.Exchange(MarketSide.BuyFromMarket, 5));
-
-        if (!scene.Market.TryGetDataBlob<LogiBaseDB>(out var book)) throw new KeyNotFoundException(nameof(LogiBaseDB));
-        Assert.That(book.PriceHistory, Is.Empty);
-        Assert.That(MarketBook.Stock(scene.Ship, scene.ShipIron), Is.EqualTo(5));
-    }
-
-    [Test]
     public void ShipmentSeal_RecordsTradeAtListingPriceOnTheHolder()
     {
         var scene = Scene.Build(
@@ -457,25 +439,13 @@ public class MarketHistoryTests
     }
 
     [Test]
-    public void SeedPriorDays_SkipsZeroZeroAndRelocationAndUnpriced()
+    public void SeedPriorDays_SkipsZeroZeroAndUnpriced()
     {
         var zeroZero = Scene.Build(marketStock: 40, sell: 30);
         var zeroStart = zeroZero.Market.StarSysDateTime.Date;
         MarketHistory.SeedPriorDays(zeroZero.Market);
         var zeroDays = Days(zeroZero, "iron");
         Assert.That(zeroDays.Any(b => b.Day.Date < zeroStart), Is.False);
-
-        var reloc = Scene.Build(list: false, marketStock: 20);
-        Assert.That(MarketBook.SetListing(reloc.Market, new MarketListing
-        {
-            CargoId = "iron",
-            SellQuantity = 20,
-            Ask = 10,
-            Relocation = true,
-        }), Is.True);
-        MarketHistory.SeedPriorDays(reloc.Market);
-        if (!reloc.Market.TryGetDataBlob<LogiBaseDB>(out var marketLogiBaseDB)) throw new KeyNotFoundException(nameof(LogiBaseDB));
-        Assert.That(marketLogiBaseDB.PriceHistory, Is.Empty);
 
         var unpriced = Scene.Build(list: false);
         MarketHistory.SeedPriorDays(unpriced.Market);
@@ -569,7 +539,7 @@ public class MarketHistoryTests
             DateTime officeStart = office.StarSysDateTime.Date;
             foreach (var listing in officeBook.Listings.Values)
             {
-                if (listing.Relocation || listing.Bid != 0 || listing.Ask != 0)
+                if (listing.Bid != 0 || listing.Ask != 0)
                     continue;
                 if (HasPricedPolicy(office, listing.CargoId))
                     continue;

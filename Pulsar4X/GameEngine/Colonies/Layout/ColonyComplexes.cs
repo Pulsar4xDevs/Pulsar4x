@@ -333,6 +333,81 @@ namespace Pulsar4X.Colonies.Layout
             }
             if (pads.Count > 0)
                 complex.LaunchPads = pads;
+            AlignSlipwayPad(layout, complex);
+        }
+
+        /// <summary>
+        /// Item 74: a complex shipyard stands turned half round, so its slipway's open end (the model's -X end) faces +X, toward the
+        /// spaceport's pads, and Pad 0 just outside that end stands on the spaceport apron.
+        /// </summary>
+        static RotatedRect ShipyardTurned(string role, RotatedRect envelope)
+            => role == "shipyard" ? envelope with { HeadingRad = envelope.HeadingRad + Math.PI } : envelope;
+
+        /// <summary>Item 74: turns a complex's shipyard plots half round (see <see cref="ShipyardTurned"/>).</summary>
+        static void TurnShipyards(ColonyLayoutDB layout, ColonyComplex complex, bool mirrored)
+        {
+            // A mirrored complex already draws its shipyard the other way round, so only unmirrored ones turn.
+            if (mirrored)
+                return;
+            foreach (var p in layout.Plots.Where(p => p.ComplexId == complex.Id && p.Role == "shipyard"))
+            {
+                p.Envelope = ShipyardTurned(p.Role, p.Envelope);
+                if (p.Footprint is { } f)
+                    p.Footprint = ShipyardTurned(p.Role, f);
+            }
+        }
+
+        /// <summary>Gap between the shipyard slipway's open end and the edge of Pad 0, metres.</summary>
+        public const double SlipwayPadGapM = 18;
+
+        /// <summary>Radius shared by the saved launch pads and their drawing, small enough to fit the reserved complex.</summary>
+        public static double ComplexPadRadiusM(double? portLengthM)
+            => portLengthM is { } l ? Math.Min(40, 0.145 * l) : 40;
+
+        /// <summary>
+        /// Item 74: Pad 0 stands on the shipyard slipway's axis, just outside its open end. The other two pads stand in a row on the outward
+        /// side, between the shipyard and the spaceport buildings, clear of the airfield. The layout is in the slipway's own frame, so it holds
+        /// for mirrored and rotated complexes.
+        /// </summary>
+        static void AlignSlipwayPad(ColonyLayoutDB layout, ColonyComplex complex)
+        {
+            var yard = layout.Plots.Where(p => p.ComplexId == complex.Id && p.Role == "shipyard").OrderBy(p => p.Id, StringComparer.Ordinal).FirstOrDefault();
+            if (yard == null)
+                return;
+            var rect = yard.Footprint ?? yard.Envelope;
+            double length = rect.Length, width = rect.Width;
+            if (yard.Footprint == null && length < width)
+                (length, width) = (width, length);
+            var along = new Vec2(Math.Cos(rect.HeadingRad), Math.Sin(rect.HeadingRad));
+            var exit = rect.Centre - along * (length / 2);
+            var port = layout.Plots.FirstOrDefault(p => p.ComplexId == complex.Id && p.Role == "spaceport" && p.Footprint != null);
+            double radius = ComplexPadRadiusM(port?.Footprint is { } pf ? Math.Max(pf.Length, pf.Width) : null);
+            var exitDir = along * -1;
+            double downrange = OutwardHeadingRad(complex.Transform);
+            var outward = new Vec2(Math.Cos(downrange), Math.Sin(downrange));
+            double p0 = SlipwayPadGapM + radius;
+            double side = Math.Max(2 * radius + 18, width / 2 + radius + 14);
+            double spacing = 2 * radius + 26;
+
+            double X(Vec2 q) { var d = q - exit; return d.X * exitDir.X + d.Y * exitDir.Y; }
+            double Y(Vec2 q) { var d = q - exit; return d.X * outward.X + d.Y * outward.Y; }
+            double limit = complex.ReservedBoundary.Count > 0 ? complex.ReservedBoundary.Max(X) : double.PositiveInfinity;
+            foreach (var air in layout.Plots.Where(p => p.ComplexId == complex.Id && p.Role == "airfield"))
+            {
+                var c = air.Envelope.Corners();
+                if (c.Min(X) > 0 && c.Min(Y) < side + radius && c.Max(Y) > side - radius)
+                    limit = Math.Min(limit, c.Min(X) - 6);
+            }
+            double first = p0 - 10;
+            double excess = first + spacing + radius + 18 - limit;
+            if (excess > 0)
+                first -= excess;
+            complex.LaunchPads = new List<ColonyLaunchPad>
+            {
+                new(exit + exitDir * p0, downrange),
+                new(exit + exitDir * first + outward * side, downrange),
+                new(exit + exitDir * (first + spacing) + outward * side, downrange),
+            };
         }
 
         /// <summary>The two approach zones past the ends of the longest runway, widening outward.</summary>
@@ -400,6 +475,8 @@ namespace Pulsar4X.Colonies.Layout
                 complex.GrowthCorridor = layout.Terrain.Check(corridor, 1e9).Problem == FootprintProblem.OffMap ? null : corridor;
             }
             layout.Complexes.Add(complex);
+            TurnShipyards(layout, complex, mirrored);
+            AlignSlipwayPad(layout, complex);
             layout.LayoutRevision++;
             return complex;
         }
@@ -443,6 +520,8 @@ namespace Pulsar4X.Colonies.Layout
             plot.Footprint = Anchored(layout, plot, footprint);
             if (plot.Role == "spaceport")
                 SyncLaunchPads(layout, plot, footprint, data.ComponentTemplates.TryGetValue(templateId, out var tpl) ? tpl.Shape : null);
+            else if (plot.Role == "shipyard" && layout.Complexes.FirstOrDefault(c => c.Id == plot.ComplexId) is { } yardComplex)
+                AlignSlipwayPad(layout, yardComplex);
             layout.AllocationCounter++;
             layout.LayoutRevision++;
             return plot;
@@ -476,6 +555,29 @@ namespace Pulsar4X.Colonies.Layout
                 (length, width) = (width, length);
             var outward = Outward(complex.Transform);
             var centre = e.Centre - outward * (e.Width / 2) + outward * (width / 2);
+            if (complex.DefinitionId == "spaceport-complex")
+            {
+                var firstYard = layout.Plots.Where(p => p.ComplexId == complex.Id && p.Role == "shipyard").OrderBy(p => p.Id, StringComparer.Ordinal).FirstOrDefault();
+                if (firstYard != null && plot.Id == firstYard.Id && length <= e.Length + 1e-9)
+                {
+                    // The yard stands at the back of its plot, leaving the ground beyond its slipway exit for the pads.
+                    var exitDir = new Vec2(-Math.Cos(e.HeadingRad), -Math.Sin(e.HeadingRad));
+                    centre -= exitDir * (Math.Max(0, e.Length - length) / 2);
+                }
+                else if (firstYard != null && plot.Role == "spaceport" && width <= e.Width + 1e-9)
+                {
+                    // The spaceport stands against the outward edge of its plot; its terminal and cargo buildings are on that edge,
+                    // clear of the shipyard and the launch pads. An upgrade keeps the town-side edge where the new footprint fits.
+                    centre = e.Centre + outward * ((e.Width - width) / 2);
+                    if (plot.Footprint is { } previous)
+                    {
+                        var delta = previous.Centre - outward * (previous.Width / 2) - e.Centre;
+                        double lower = delta.X * outward.X + delta.Y * outward.Y;
+                        lower = Math.Max(-e.Width / 2, Math.Min(lower, e.Width / 2 - width));
+                        centre = e.Centre + outward * (lower + width / 2);
+                    }
+                }
+            }
             return new RotatedRect(centre, length, width, e.HeadingRad);
         }
 
@@ -583,6 +685,8 @@ namespace Pulsar4X.Colonies.Layout
                 own.Footprint = Anchored(layout, own, footprint);
                 if (own.Role == "spaceport")
                     SyncLaunchPads(layout, own, footprint, shape);
+                else if (own.Role == "shipyard" && layout.Complexes.FirstOrDefault(c => c.Id == own.ComplexId) is { } upgradedYard)
+                    AlignSlipwayPad(layout, upgradedYard);
             }
             layout.LayoutRevision++;
             return null;
@@ -613,7 +717,16 @@ namespace Pulsar4X.Colonies.Layout
                 return size.LengthM <= e.Length + 1e-9 && size.WidthM <= e.Width + 1e-9 || GrownOnStreet(layout, plot, size) != null ? null
                     : $"The upgrade needs a {size.LengthM:0} x {size.WidthM:0} m plot; its plot is {e.Length:0} x {e.Width:0} m and there is no room behind or beside it. Build another one.";
             }
-            if (Fits(footprint, e.Length, e.Width))
+            // Item 74: a spaceport starts on the outward side of its plot. Its upgrades grow outward from its present town-side edge.
+            double portOffset = 0;
+            var owner = layout.Complexes.FirstOrDefault(c => c.Id == plot.ComplexId);
+            if (owner?.DefinitionId == "spaceport-complex" && plot.Role == "spaceport" && plot.Footprint is { } currentPort)
+            {
+                var o = Outward(owner.Transform);
+                var d = (currentPort.Centre - o * (currentPort.Width / 2)) - (e.Centre - o * (e.Width / 2));
+                portOffset = Math.Max(0, d.X * o.X + d.Y * o.Y);
+            }
+            if (Fits(footprint, e.Length, e.Width) && (portOffset <= 1e-9 || portOffset + footprint.WidthM <= e.Width + 1e-9))
                 return null;
             const string another = " Build another complex for it.";
             if (footprint.LengthM > e.Length + 1e-9)
@@ -621,7 +734,7 @@ namespace Pulsar4X.Colonies.Layout
             var complex = layout.Complexes.First(c => c.Id == plot.ComplexId);
             if (complex.GrowthCorridor is not { } corridor)
                 return "The upgrade does not fit its plot, and the complex has no growth corridor (the map's edge)." + another;
-            double grow = footprint.WidthM - e.Width;
+            double grow = footprint.WidthM + portOffset - e.Width;
             if (grow > corridor.Width + 1e-9)
                 return $"The upgrade needs {grow:0} m more outward; the growth corridor has {corridor.Width:0} m left." + another;
             var outward = Outward(complex.Transform);
@@ -635,6 +748,12 @@ namespace Pulsar4X.Colonies.Layout
             {
                 more = false;
                 foreach (var other in layout.Plots.Where(p => p.ComplexId == complex.Id && p != plot && !moving.Contains(p)))
+                {
+                    // The first shipyard shares the town side of the spaceport's reserved ground; it stays where it is.
+                    if (complex.DefinitionId == "spaceport-complex"
+                        && (plot.Role == "spaceport" && other.Role == "shipyard" || plot.Role == "shipyard" && other.Role == "spaceport")
+                        && other.Envelope.Overlaps(e))
+                        continue;
                     if (other.Envelope.Overlaps(sweep) || moving.Any(m => (m.Envelope with { Centre = m.Envelope.Centre + outward * grow }).Overlaps(other.Envelope)))
                     {
                         if (other.InstallationId != null)
@@ -642,6 +761,7 @@ namespace Pulsar4X.Colonies.Layout
                         moving.Add(other);
                         more = true;
                     }
+                }
             }
             foreach (var m in moving)
                 envelopes.Add((m, m.Envelope with { Centre = m.Envelope.Centre + outward * grow }));

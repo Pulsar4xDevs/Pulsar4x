@@ -42,6 +42,8 @@ public sealed class ShipDesignDraft
     public string Name { get; set; } = "";
     public string ArmorId { get; set; } = "";
     public int ArmorThickness { get; set; } = 1;
+    /// <summary>The top and bottom's armour; null: as thick as the sides' (<see cref="ArmorThickness"/>).</summary>
+    public int? ArmorTopBottomThickness { get; set; }
     public bool Tanker { get; set; }
     public List<DesignAmountDraft> Components { get; set; } = new ();
 }
@@ -155,7 +157,7 @@ public static class ScenarioDesignRules
                 problems.Add($"{label} has no name.");
             if (!catalog.ArmorIds.Contains(ship.ArmorId ?? ""))
                 problems.Add($"{label}: the armor '{ship.ArmorId}' is not a loaded armor.");
-            if (ship.ArmorThickness < 0)
+            if (ship.ArmorThickness < 0 || ship.ArmorTopBottomThickness < 0)
                 problems.Add($"{label}: the armor thickness cannot be negative.");
             if (ship.Components.Count == 0)
                 problems.Add($"{label} has no components.");

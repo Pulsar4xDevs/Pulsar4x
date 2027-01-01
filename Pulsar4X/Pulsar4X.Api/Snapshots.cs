@@ -901,16 +901,12 @@ public sealed record SpeciesPopulation(string SpeciesName, long Population);
 
 /// <summary>
 /// One listed good at a logistics office. Stock is the office's cargo hold.
-/// A relocation is people, not a trade good: <see cref="Note"/> says who is leaving and where they are accepted.
-/// It does not use an office slot.
 /// </summary>
 public sealed record MarketGoodView(
     string CargoId, string Name,
     long Stock, long Reserve,
     long BuyQuantity, decimal Bid,
     long SellQuantity, decimal Ask,
-    bool Relocation = false,
-    string Note = "",
     bool BuyerCantPay = false) : IComponentView;
 
 /// <summary>The book a faction is allowed to see. The owner, or a viewer granted Trade.</summary>
@@ -1619,9 +1615,12 @@ public sealed record ShipView(
     double AverageComponentHealth = 1,
     int OperationalComponents = 0,
     int TotalComponents = 0,
-    /// <summary>0 when the ship has no armor.</summary>
+    /// <summary>The sides' (belt's) armour; 0 when they have none.</summary>
     double ArmorThicknessMm = 0) : IComponentView
 {
+    /// <summary>The top and bottom's armour, mm; 0 when they have none.</summary>
+    public double ArmorTopBottomMm { get; init; }
+
     /// <summary>The id of the design the ship was built from (<see cref="ShipDesignSummary.Id"/>). Empty for another faction's ship.</summary>
     public string DesignId { get; init; } = "";
 
@@ -2154,7 +2153,7 @@ public sealed record CargoStorageView(
     /// <summary>Goods the colony makes on its own, by cargo id, with who makes them ("Mines", "Farms", ...). Their Make needs no industry head.</summary>
     public IReadOnlyDictionary<string, string> PassiveProducers { get; init; } = new Dictionary<string, string>();
 
-    /// <summary>Market listing slots in use (relocations excluded). 0 without a logistics office.</summary>
+    /// <summary>Market listing slots in use. 0 without a logistics office.</summary>
     public int MarketSlotsUsed { get; init; }
 
     /// <summary>Market listing slots the colony's offices give. 0 without a logistics office.</summary>
@@ -2804,6 +2803,12 @@ public sealed record IndustryView(IReadOnlyList<ProductionLineView> ProductionLi
 {
     /// <summary>Ship launch pads on this colony: one per launch pad of each site-built Spaceport. Empty when the colony has none (a Prefab Spaceport moves cargo only).</summary>
     public IReadOnlyList<LaunchPadStateView> Pads { get; init; } = Array.Empty<LaunchPadStateView>();
+
+    /// <summary>Item 74: the pad key (<see cref="LaunchPadStateView.Id"/>) of each recent ship or yard hull launch, oldest first.</summary>
+    public IReadOnlyList<string> RecentLaunchPads { get; init; } = Array.Empty<string>();
+
+    /// <summary>How many ships and yard hulls have launched from this colony's pads.</summary>
+    public int Launches { get; init; }
 
     /// <summary>How heavy a ship the place can build and launch. Null on a ship that is not a station.</summary>
     public LaunchLimitView? LaunchLimit { get; init; }

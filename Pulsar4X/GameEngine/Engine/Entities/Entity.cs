@@ -190,6 +190,12 @@ public class Entity : IDataBlobContainer, IEquatable<Entity>
         }
 
         instancesDB.RemoveComponentInstance(instance);
+
+        foreach (var atbkvp in instance.Design.AttributesByType)
+        {
+            atbkvp.Value.OnComponentRemoved(this, instance);
+        }
+
         Pulsar4X.Colonies.Layout.ColonyLayouts.Removed(this, instance);
 
         // Re-sum what depends on the installations (infrastructure, the power grid, max population).

@@ -77,11 +77,11 @@ public class SensorReflectionTests
     [Test]
     public void SensorUnits_SolarPanelsStillGiveKilowatts()
     {
-        // 100 m² at 10-20 % efficiency, 1 AU from the Sun: 13.6-27.2 kW, not a thousand times that.
+        // 100 m² at 10-20 % efficiency over the half of the Sun's light in its band, 1 AU from the Sun: 6.8-13.6 kW, not a thousand times that.
         var panel = new ComponentDesign();
         panel.AttributesByType[typeof(EnergySolarGenerationAtb)] = new EnergySolarGenerationAtb(550, 300, 20, 10, 100);
         double kW = SolarAt1AU.AtDistance(Sun, Au, new List<(ComponentDesign, int)> { (panel, 1) });
-        Assert.That(kW, Is.InRange(0.1 * 136, 0.2 * 136 + 0.1));
+        Assert.That(kW, Is.InRange(0.1 * 68, 0.2 * 68));
     }
 
     [Test]

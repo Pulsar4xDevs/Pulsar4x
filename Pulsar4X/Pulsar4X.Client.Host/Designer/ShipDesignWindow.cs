@@ -86,6 +86,8 @@ namespace Pulsar4X.Client
         private string[]? _armorNames;
         private int _armorIndex = 0;
         private float _armorThickness = 10;
+        // The top and bottom's armour; _armorThickness is the sides' (the belt).
+        private float _armorTopBottom = 10;
         private ArmorBlueprint? _armor;
         private double _armorMass = 0;
         // The structural supports' material (an index into the armour list) and their mass (ShipSupports).
@@ -304,6 +306,7 @@ namespace Pulsar4X.Client
             // The default armour, else the first one by id when a mod renamed or dropped it; null when the faction has none.
             _armor = ModDataReferences.PreferredOrFirst(factionData.Armor, CoreIds.DefaultArmor);
             _armorThickness = 3;
+            _armorTopBottom = 3;
         }
 
         void Select(ShipDesign design)
@@ -330,6 +333,7 @@ namespace Pulsar4X.Client
             _armor = _workingDesign.Armor.type;
             _armorIndex = _armorSelection.IndexOf(_armor);
             _armorThickness = _workingDesign.Armor.thickness;
+            _armorTopBottom = _workingDesign.ArmorTopBottomMm;
             _supportIndex = Math.Max(0, _armorSelection.IndexOf(ShipSupports.MaterialOf(_workingDesign, _factionInfoDB.Data)!));
             DesignChanged = true;
             _dirty = false;
@@ -394,7 +398,7 @@ namespace Pulsar4X.Client
             public ComponentDesign? Inspect;
             public string? InspectSlotSeen;
             public int ArmorIndex;
-            public float ArmorThickness;
+            public float ArmorThickness, ArmorTopBottom;
             public ArmorBlueprint? Armor;
             public int SupportIndex;
             public bool Dirty, EditingNew;
@@ -422,6 +426,7 @@ namespace Pulsar4X.Client
                 InspectSlotSeen = _inspectSlotSeen,
                 ArmorIndex = _armorIndex,
                 ArmorThickness = _armorThickness,
+                ArmorTopBottom = _armorTopBottom,
                 Armor = _armor,
                 SupportIndex = _supportIndex,
                 Dirty = _dirty,
@@ -447,6 +452,7 @@ namespace Pulsar4X.Client
             _inspectSlotSeen = d.InspectSlotSeen;
             _armorIndex = d.ArmorIndex;
             _armorThickness = d.ArmorThickness;
+            _armorTopBottom = d.ArmorTopBottom;
             _armor = d.Armor;
             _supportIndex = d.SupportIndex;
             _dirty = d.Dirty;
@@ -1193,7 +1199,7 @@ namespace Pulsar4X.Client
             bool savesAsCopy = !_editingNewDesign && _armor != null
                 && _factionInfoDB.ShipDesigns.TryGetValue(SelectedExistingDesignID, out stored)
                 && ShipDesignEdit.SavesAsCopy(stored, name, SelectedComponents,
-                    _armor, _armorThickness, SelectedDesignTanker, SelectedDesignStation, _workingDesign?.Hull);
+                    _armor, _armorThickness, SelectedDesignTanker, SelectedDesignStation, _workingDesign?.Hull, _armorTopBottom);
             bool clicked = Kit.Button(ShipDesignSaveUi.Label(savesAsCopy) + "###save-ship-design", Kit.Tone.Primary, Kit.Glyph.Check,
                 enabled: Utils.StringFromBytes(SelectedDesignName).IsNotNullOrEmpty());
             TutorialHighlight.Item("shipdesign-save");
@@ -1259,7 +1265,8 @@ namespace Pulsar4X.Client
                         _workingDesign?.Livery ?? new ShipLiverySpec(),
                         SelectedDesignStation,
                         // Always sent: an empty one takes the design off its hull sections.
-                        _workingDesign?.Hull ?? HullEdits.Empty),
+                        _workingDesign?.Hull ?? HullEdits.Empty,
+                        ArmorTopBottom: _armorTopBottom),
                         result =>
                         {
                             if (!result.Accepted)
@@ -1408,7 +1415,7 @@ namespace Pulsar4X.Client
 
             // A new design stays a local working copy until it's saved — the server assigns
             // its real id then, so nothing is selected in the existing list yet.
-            _workingDesign = new ShipDesign(_factionInfoDB, name, SelectedComponents, (_armor, _armorThickness))
+            _workingDesign = new ShipDesign(_factionInfoDB, name, SelectedComponents, (_armor, _armorThickness), armorTopBottom: _armorTopBottom)
             {
                 IsValid = false,
                 Hull = _newOnSections ? HullEdits.Empty : null,
@@ -1443,7 +1450,7 @@ namespace Pulsar4X.Client
             // Fresh lists so edits to the draft never touch the source design.
             SelectedComponents = new List<(ComponentDesign design, int count)>(SelectedComponents);
             var source = _workingDesign;
-            _workingDesign = new ShipDesign(_factionInfoDB, name, SelectedComponents, (_armor!, _armorThickness), station: SelectedDesignStation)
+            _workingDesign = new ShipDesign(_factionInfoDB, name, SelectedComponents, (_armor!, _armorThickness), station: SelectedDesignStation, armorTopBottom: _armorTopBottom)
             {
                 Tanker = SelectedDesignTanker,
                 IsValid = false,
@@ -1512,28 +1519,19 @@ namespace Pulsar4X.Client
                 ImGui.Text($"{ShipDesign.ArmorDensity(_armorSelection[_armorIndex], _factionInfoDB.Data.CargoGoods, ShipDesignLayout.DataFor(_factionInfoDB)):0} kg/m³");
 
                 ImGui.TableNextColumn();
-                ImGui.Text("Thickness");
+                ImGui.Text("Side thickness");
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("The armour belt: every side panel, the bow and stern, and the closed bay doors in them. mm.");
                 ImGui.TableNextColumn();
-                ImGui.Text(_armorThickness.ToString());
+                ArmorThicknessButtons("armor", ref _armorThickness);
 
-                ImGui.SameLine();
-                var armorDelta = DesignerModifierStep.Amount(1, ImGui.GetIO().KeyShift, ImGui.GetIO().KeyCtrl);
-                if (ImGui.SmallButton("+##armor")) //todo: imagebutton
-                {
-                    _armorThickness += armorDelta;
-                    MarkEdited();
-                }
+                ImGui.TableNextColumn();
+                ImGui.Text("Top/bottom thickness");
                 if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip(DesignerModifierStep.Tooltip);
-                ImGui.SameLine();
-                if (ImGui.SmallButton("-##armor") && _armorThickness > 0) //todo: imagebutton
-                {
-                    _armorThickness = Math.Max(0, _armorThickness - armorDelta);
-                    MarkEdited();
-                }
-                if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip(DesignerModifierStep.Tooltip);
-                if (!(_armorThickness > 0))
+                    ImGui.SetTooltip("The panels that face more up or down than sideways, of the same armour. mm.");
+                ImGui.TableNextColumn();
+                ArmorThicknessButtons("armor-top-bottom", ref _armorTopBottom);
+                if (!(_armorThickness > 0) && !(_armorTopBottom > 0))
                 {
                     ImGui.SameLine();
                     ImGui.TextDisabled("bare truss");
@@ -1566,6 +1564,30 @@ namespace Pulsar4X.Client
                 ImGui.SameLine();
                 ImGui.EndTable();
             }
+        }
+
+        /// <summary>A thickness of the armour, mm, with its + and - buttons.</summary>
+        void ArmorThicknessButtons(string id, ref float thickness)
+        {
+            ImGui.Text(thickness.ToString());
+
+            ImGui.SameLine();
+            var armorDelta = DesignerModifierStep.Amount(1, ImGui.GetIO().KeyShift, ImGui.GetIO().KeyCtrl);
+            if (ImGui.SmallButton("+##" + id)) //todo: imagebutton
+            {
+                thickness += armorDelta;
+                MarkEdited();
+            }
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(DesignerModifierStep.Tooltip);
+            ImGui.SameLine();
+            if (ImGui.SmallButton("-##" + id) && thickness > 0) //todo: imagebutton
+            {
+                thickness = Math.Max(0, thickness - armorDelta);
+                MarkEdited();
+            }
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(DesignerModifierStep.Tooltip);
         }
 
         internal void DisplayComponentsTable()
@@ -2330,6 +2352,7 @@ namespace Pulsar4X.Client
             {
                 _workingDesign.Components = SelectedComponents;
                 _workingDesign.Armor = (_armor, _armorThickness);
+                _workingDesign.ArmorTopBottom = _armorTopBottom;
                 FitHullToList();
                 // The list's order places nothing on a ship put together by hand.
                 _listReordered &= !OnSections;

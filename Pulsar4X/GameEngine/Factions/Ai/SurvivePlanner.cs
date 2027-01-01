@@ -219,7 +219,7 @@ namespace Pulsar4X.Factions.Ai
             {
                 if (seller.Id == buyer.Id || !FactionStanceRules.CanTrade(ctx.Game, ctx.Faction.Id, seller.FactionOwnerID))
                     continue;
-                if (!MarketBook.TryGet(seller, goodId, out var sell) || sell.Relocation || sell.SellQuantity <= 0 || sell.Ask <= 0)
+                if (!MarketBook.TryGet(seller, goodId, out var sell) || sell.SellQuantity <= 0 || sell.Ask <= 0)
                     continue;
                 sellers.Add((seller, sell.Ask));
             }

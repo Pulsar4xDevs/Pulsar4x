@@ -4,10 +4,10 @@ using Newtonsoft.Json;
 namespace Pulsar4X.Storage;
 
 /// <summary>
-/// One working transfer bay (a shuttlebay, a rack or a Spaceport) and the rate it gives at a delta-v. Two kinds:
+/// One working transfer bay (a shuttlebay or a Spaceport) and the rate it gives at a delta-v. Two kinds:
 /// <list type="bullet">
-/// <item>Flat (<see cref="RatedDv_mps"/> 0): <see cref="RateKgS"/> out to <see cref="RangeDv_mps"/>, 0 beyond. Ship shuttlebays, ordnance
-/// racks, the Prefab Spaceport, and every bay in a save from before the curve.</item>
+/// <item>Flat (<see cref="RatedDv_mps"/> 0): <see cref="RateKgS"/> out to <see cref="RangeDv_mps"/>, 0 beyond. Ship shuttlebays,
+/// the Prefab Spaceport, and every bay in a save from before the curve.</item>
 /// <item>Curved (the site-built Spaceport): the launch vehicle's payload by the rocket equation. Its propellant is what lifts
 /// <see cref="PayloadKg"/> to <see cref="RatedDv_mps"/>; at a lower delta-v the same propellant lifts more, up to <see cref="MaxPayloadKg"/>,
 /// at a higher one less, down to 1 kg at <see cref="RangeDv_mps"/> (<see cref="MaxRangeDv_mps"/>), and 0 beyond.</item>

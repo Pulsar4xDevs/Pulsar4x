@@ -162,10 +162,28 @@ namespace Pulsar4X.Client.Rendering
                     AddCarPark(draft, p, at, floor + 0.01, paved);
                 if (p.FootprintCentre is { } middle && p.Status == "Built" && lot != null)
                 {
-                    AddFacility(draft, lot, copies[design], middle.X, middle.Y, p.HeadingRad, floor);
+                    AddFacility(draft, lot, copies[design], middle.X, middle.Y, p.HeadingRad, floor, skipSpaceportPads: saved.LaunchPads.Count > 0);
                     if (p.Role == "spaceport" && landing.Source == ColonyPadSource.SiteCentre)
                         landing = new ColonyPadAnchor(middle.X, middle.Y, floor + RoofOf(lot), ColonyPadSource.SpaceportCell);
                 }
+                Base(up);
+            }
+            // Item 74: every launch pad is drawn where the saved layout puts it, each with its own 36 m tower.
+            foreach (var pad in saved.LaunchPads)
+            {
+                double up = (complexes.TryGetValue(pad.ComplexId, out double pu) ? pu : town.At(pad.Position.X, pad.Position.Y)) + ApronHeightM;
+                var port = plots.FirstOrDefault(p => p.Role == "spaceport" && p.ComplexId == pad.ComplexId && p.FootprintCentre != null);
+                double radius = port != null ? Math.Min(40, 0.145 * Math.Max(port.FootprintLengthM, port.FootprintWidthM)) : 40;
+                AddPrism(b, pad.Position.X, pad.Position.Y, radius, radius, 0, up, up + 0.6, ColonyGroundPatchBuilder.DiscSides, 1, 1, ColonyGroundPatch.PadPart);
+                skin.Cover(b, ColonyLook.Pad, pad.Position.X, pad.Position.Y, radius, radius, up, up + 0.6, ColonyGroundPatchBuilder.DiscSides, 1);
+                // Pad 0's tower stands beyond it along the slipway; the other pads' towers stand on their outward side.
+                // Neither lies on a rollout path.
+                bool firstPad = ReferenceEquals(pad, saved.LaunchPads.First(q => q.ComplexId == pad.ComplexId));
+                var yard = saved.Plots.Where(p => p.ComplexId == pad.ComplexId && p.Role == "shipyard").OrderBy(p => p.Id, StringComparer.Ordinal).FirstOrDefault();
+                double towerDir = firstPad && yard != null ? yard.HeadingRad + Math.PI : pad.DownrangeRad;
+                double tx = pad.Position.X + Math.Cos(towerDir) * (radius + 9), ty = pad.Position.Y + Math.Sin(towerDir) * (radius + 9);
+                AddPrism(b, tx, ty, 4, 4, 0, up, up + 36, 4, 1, 0.7, draft.Colour(((byte)150, (byte)154, (byte)160)));
+                skin.Cover(b, ColonyLook.Truss, tx, ty, 4, 4, up, up + 36, 4, 0.7);
                 Base(up);
             }
             if (saved.LaunchPads.Count > 0)
@@ -643,5 +661,6 @@ namespace Pulsar4X.Client.Rendering
                 }
             }
         }
+
     }
 }

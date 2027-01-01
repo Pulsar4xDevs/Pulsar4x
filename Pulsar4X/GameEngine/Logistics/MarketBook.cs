@@ -1,5 +1,4 @@
 using System;
-using Pulsar4X.Colonies;
 using Pulsar4X.Components;
 using Pulsar4X.Engine;
 using Pulsar4X.Industry;
@@ -19,12 +18,6 @@ public sealed class MarketListing
     public decimal Bid;
     public long Reserve;
 
-    /// <summary>
-    /// Set on the offers the periodic migration refresh posts so it can find and replace them
-    /// without disturbing an ordinary listing for the same cargo id. Never set by hand.
-    /// </summary>
-    public bool Relocation;
-
     public MarketListing Copy() => new()
     {
         CargoId = CargoId,
@@ -33,7 +26,6 @@ public sealed class MarketListing
         BuyQuantity = BuyQuantity,
         Bid = Bid,
         Reserve = Reserve,
-        Relocation = Relocation,
     };
 }
 
@@ -70,23 +62,12 @@ public static class MarketBook
         if (!entity.TryGetDataBlob<LogiBaseDB>(out var book))
             return false;
 
-        bool exists = book.Listings.TryGetValue(listing.CargoId, out var previous);
-        // A relocation follows the population. It does not take one of the office's listing slots.
-        // Replacing a relocation with an ordinary row does, and a full office rejects that.
-        int occupied = 0;
-        foreach (var row in book.Listings.Values)
-        {
-            if (!row.Relocation)
-                occupied++;
-        }
-        bool consumesSlot = !listing.Relocation && (!exists || previous.Relocation);
-        if (consumesSlot && occupied >= book.Capacity)
+        if (!book.Listings.ContainsKey(listing.CargoId) && book.Listings.Count >= book.Capacity)
             return false;
 
         var stored = listing.Copy();
         book.Listings[listing.CargoId] = stored;
-        if (!stored.Relocation)
-            MarketHistory.RecordQuote(entity, stored);
+        MarketHistory.RecordQuote(entity, stored);
         return true;
     }
 
@@ -143,21 +124,12 @@ public static class MarketBook
     {
         if (listing == null || cargo == null)
             return 0;
-        long stock;
-        if (listing.Relocation && cargo is SpeciesCargo people
-            && entity.TryGetDataBlob<ColonyInfoDB>(out var info))
-        {
-            info.Population.TryGetValue(people.SpeciesId, out stock);
-        }
-        else
-        {
-            stock = Stock(entity, cargo);
-        }
+        long stock = Stock(entity, cargo);
         long hold = listing.Reserve;
         // With a market head seated, a sale never takes what the colony's queued jobs still need for their whole order
         // (RunMarketPlan.Needed), even when the listing was sized before the job was queued. Without one, only the
         // listing's reserve is held here (Jon, 7 Dec 2026).
-        if (!listing.Relocation && GameEngine.People.MarketSeat.HasHead(entity))
+        if (GameEngine.People.MarketSeat.HasHead(entity))
             hold = Math.Max(hold, RunMarketPlan.Needed(entity, cargo.UniqueID));
         long sellable = stock - hold;
         return sellable > 0 ? sellable : 0;

@@ -337,26 +337,8 @@ public class ShipSceneBuilderLayoutTests
         double perimeter = 0;
         for (int i = 0; i < outline.Vertices.Count; i++)
             perimeter += (outline.Vertices[(i + 1) % outline.Vertices.Count] - outline.Vertices[i]).Length;
-        // A shuttlebay's or a cargo hold's doors cut through the armour: no armour over them (job bay-doors-1218: whatever the
-        // edges beside them, each cut over the door's span on its side).
-        var v = outline.Vertices;
-        var data = _game.StartingGameData;
-        var doors = BayDoorSpans.Of(design.Layout!, ShipDesignLayout.SlotInputs(design, data), ShipDesignLayout.StyleFor(design).BulkheadGapM);
-        double doorsM = 0;
-        for (int i = 0; i < v.Count; i++)
-        {
-            var p = v[i];
-            var q = v[(i + 1) % v.Count];
-            if (Math.Abs(q.X - p.X) < 1e-12)
-                continue;
-            foreach (var d in doors.Where(d => d.Side * p.Y >= 0 && d.Side * q.Y >= 0 && (p.Y != 0 || q.Y != 0)))
-            {
-                double lo = Math.Max(Math.Min(p.X, q.X), d.MinX), hi = Math.Min(Math.Max(p.X, q.X), d.MaxX);
-                if (hi > lo)
-                    doorsM += (q - p).Length * (hi - lo) / Math.Abs(q.X - p.X);
-            }
-        }
-        Assert.That(plates.Sum(p => p.MassKg), Is.EqualTo((perimeter - doorsM) * t * slice.DepthM * armour.DensityKgM3).Within(1e-6 * perimeter));
+        // A shuttlebay's or a cargo hold's closed doors are armour too, and no mass beside it (item 75).
+        Assert.That(plates.Sum(p => p.MassKg), Is.EqualTo(perimeter * t * slice.DepthM * armour.DensityKgM3).Within(1e-6 * perimeter));
         Assert.That(scene.Geometry3D!.Plates, Has.Count.GreaterThanOrEqualTo(outline.Vertices.Count), "a 3D plate per outline edge (an edge beside a door in pieces)");
     }
 
@@ -513,7 +495,7 @@ public class ShipSceneBuilderLayoutTests
     public void ContentsProfiles_NeverThrow_ForUnknownGoods()
     {
         var table = new MaterialTable(_game.StartingGameData);
-        Assert.That(table.ContentsProfileOf("xenon-propellant", 2000).Density, Is.EqualTo(2000));
+        Assert.That(table.ContentsProfileOf("xenon-propellant", 0).Density, Is.EqualTo(2000));
         var unknown = table.ContentsProfileOf("no-such-good", 0);
         Assert.That(unknown.Key, Is.EqualTo("contents:no-such-good"));
         Assert.That(unknown.Density, Is.GreaterThan(0));
@@ -685,7 +667,9 @@ public class ShipSceneBuilderLayoutTests
         var plates = scene.Geometry3D!.Plates;
         if (plates.Count > 0)
         {
-            Assert.That(plates.Select(p => p.SlotId), Is.All.StartWith(ShipSceneBuilder.ArmorPrefix));
+            // The top and bottom plates have no block in the plan, so no id (item 75).
+            Assert.That(plates.Where(p => p.Zone is not (HullZone.Dorsal or HullZone.Ventral)).Select(p => p.SlotId), Is.All.StartWith(ShipSceneBuilder.ArmorPrefix));
+            Assert.That(plates.Where(p => p.SlotId == null).Select(p => p.Zone), Is.EqualTo(new[] { HullZone.Dorsal, HullZone.Ventral }));
             Assert.That(plates.Select(p => p.Zone), Does.Contain(HullZone.Broadside).And.Contain(HullZone.Stern));
             Assert.That(plates.Select(p => p.Layer), Is.All.EqualTo(0));
         }

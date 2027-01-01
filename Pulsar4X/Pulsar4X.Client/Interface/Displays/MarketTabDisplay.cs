@@ -10,7 +10,6 @@ namespace Pulsar4X.Client
 {
     /// <summary>
     /// Market tab: goods list on the left, the selected good's prices, chart, and listing editor on the right.
-    /// Relocation listings are not shown here.
     /// </summary>
     public static class MarketTabDisplay
     {
@@ -142,12 +141,7 @@ namespace Pulsar4X.Client
             }
 
             var ui = Office(entity.Id);
-            var listed = new List<MarketGoodView>();
-            foreach (var good in market.Goods)
-            {
-                if (!good.Relocation)
-                    listed.Add(good);
-            }
+            var listed = new List<MarketGoodView>(market.Goods);
             var addable = new List<MarketGoodChoice>();
             foreach (var choice in market.Addable)
             {
@@ -226,7 +220,7 @@ namespace Pulsar4X.Client
             string name = entity.GetView<NameView>()?.Name ?? "Colony";
             ImGui.TextUnformatted(name);
             ImGui.SameLine();
-            PlainText.Disabled("Listings " + OfficeSlots(market) + " / " + market.Capacity);
+            PlainText.Disabled("Listings " + market.Goods.Count + " / " + market.Capacity);
             if (!market.CanEdit && !market.ExchangeOpen)
             {
                 ImGui.SameLine();
@@ -979,7 +973,7 @@ namespace Pulsar4X.Client
                 if (horizontal)
                     ImGui.EndGroup();
             }
-            else if (OfficeSlots(market) < market.Capacity)
+            else if (market.Goods.Count < market.Capacity)
             {
                 var draft = ui.Add;
                 if (ui.AddFor != selectedId)
@@ -1143,12 +1137,7 @@ namespace Pulsar4X.Client
         internal static void DrawChart(EntitySnapshot entity, MarketView market, MarketHistoryView? history, DateTime now, string cargoId, float chartH)
         {
             var ui = Office(entity.Id);
-            var listed = new List<MarketGoodView>();
-            foreach (var good in market.Goods)
-            {
-                if (!good.Relocation)
-                    listed.Add(good);
-            }
+            var listed = new List<MarketGoodView>(market.Goods);
             var addable = new List<MarketGoodChoice>();
             foreach (var choice in market.Addable)
             {
@@ -1243,17 +1232,6 @@ namespace Pulsar4X.Client
                 Ui[entityId] = ui;
             }
             return ui;
-        }
-
-        internal static int OfficeSlots(MarketView market)
-        {
-            int count = 0;
-            foreach (var good in market.Goods)
-            {
-                if (!good.Relocation)
-                    count++;
-            }
-            return count;
         }
 
         static bool NameMatches(string name, string filter)

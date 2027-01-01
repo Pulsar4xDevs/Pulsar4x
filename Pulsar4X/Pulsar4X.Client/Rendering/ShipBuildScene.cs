@@ -7,7 +7,11 @@ using Pulsar4X.Api;
 namespace Pulsar4X.Client.Rendering
 {
     /// <summary>A hull launch from a colony pad being drawn (<see cref="ShipBuildScene.StartLaunch"/>), from wall time <see cref="StartedAt"/>.</summary>
-    public sealed record HullLaunchRun(int ColonyId, string DesignId, double StartedAt);
+    public sealed record HullLaunchRun(int ColonyId, string DesignId, double StartedAt)
+    {
+        /// <summary>Item 74: the engine pad key the hull launched from (<see cref="LaunchPadStateView.Id"/>); empty when unknown, then Pad 0.</summary>
+        public string PadKey { get; init; } = "";
+    }
 
     /// <summary>
     /// Item 62 live: what the map draws of a ship build and a hull launch at the colony or station the camera is pinned to. Which
@@ -26,6 +30,7 @@ namespace Pulsar4X.Client.Rendering
 
         static readonly Dictionary<int, HullLaunchRun> s_launches = new();
         static readonly Dictionary<int, (int Hulls, int Completed, string DesignId)> s_seen = new();
+        static readonly Dictionary<int, int> s_launchesSeen = new();
 
         /// <summary>The launches being drawn now, by colony.</summary>
         public static IReadOnlyCollection<HullLaunchRun> Launches => s_launches.Values;
@@ -149,17 +154,52 @@ namespace Pulsar4X.Client.Rendering
             if (s_seen.TryGetValue(colonyId, out var before))
             {
                 if (hulls < before.Hulls || completed > before.Completed && hulls == before.Hulls)
-                    StartLaunch(colonyId, hulls < before.Hulls ? before.DesignId : designId, wallSeconds);
+                    StartLaunch(colonyId, hulls < before.Hulls ? before.DesignId : designId, wallSeconds, NewLaunchPad(colonyId, industry));
             }
             s_seen[colonyId] = (hulls, completed, left.Length > 0 ? left : designId);
+            s_launchesSeen[colonyId] = industry.Launches;
+        }
+
+        /// <summary>
+        /// The engine pad key of the launch just seen, from the colony's record of launches (<see cref="IndustryView.RecentLaunchPads"/>):
+        /// the newest one not yet drawn. Empty when the record has nothing new.
+        /// </summary>
+        static string NewLaunchPad(int colonyId, IndustryView industry)
+        {
+            int seen = s_launchesSeen.TryGetValue(colonyId, out int n) ? n : industry.Launches - 1;
+            int fresh = industry.Launches - seen;
+            if (fresh <= 0 || industry.RecentLaunchPads.Count == 0)
+                return "";
+            // Several launches since the last look: the oldest of them is the one drawn first.
+            int back = Math.Min(fresh, industry.RecentLaunchPads.Count) - 1;
+            return industry.RecentLaunchPads[industry.RecentLaunchPads.Count - 1 - back];
+        }
+
+        /// <summary>
+        /// The drawn pad a launch uses: the engine's pad keys in order (<see cref="IndustryView.Pads"/>) mapped onto the saved layout's
+        /// drawn pads (<see cref="ColonySavedLayoutView.LaunchPads"/>, Pad 0 first, outside the slipway), repeating when the engine has
+        /// more pads than are drawn. Null when the layout has no pads.
+        /// </summary>
+        public static ColonyLaunchPadView? DrawnPadFor(ColonyLayoutView? view, IndustryView? industry, string padKey)
+        {
+            if (view?.Saved?.LaunchPads is not { Count: > 0 } pads)
+                return null;
+            int index = 0;
+            if (industry != null && padKey.Length > 0)
+            {
+                for (int i = 0; i < industry.Pads.Count; i++)
+                    if (industry.Pads[i].Id == padKey)
+                        index = i;
+            }
+            return pads[index % pads.Count];
         }
 
         /// <summary>Starts drawing a hull of <paramref name="designId"/> launching from colony <paramref name="colonyId"/>'s pad,
         /// unless one is launching there already.</summary>
-        public static void StartLaunch(int colonyId, string designId, double wallSeconds)
+        public static void StartLaunch(int colonyId, string designId, double wallSeconds, string padKey = "")
         {
             if (!s_launches.ContainsKey(colonyId))
-                s_launches[colonyId] = new HullLaunchRun(colonyId, designId, wallSeconds);
+                s_launches[colonyId] = new HullLaunchRun(colonyId, designId, wallSeconds) { PadKey = padKey };
         }
 
         /// <summary>The launch at <paramref name="colonyId"/> and its <see cref="HullLaunchFlight"/> phase 0..1 at
@@ -182,6 +222,7 @@ namespace Pulsar4X.Client.Rendering
         {
             s_launches.Clear();
             s_seen.Clear();
+            s_launchesSeen.Clear();
         }
     
         /// <summary>

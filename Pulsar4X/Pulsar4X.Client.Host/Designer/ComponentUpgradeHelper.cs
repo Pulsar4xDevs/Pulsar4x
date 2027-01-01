@@ -307,6 +307,7 @@ public static class ComponentUpgradeHelper
         "Storage Amount",
         "Support Capacity",
         "Transfer Rate",
+        "Ordnance Transfer Rate",
         "Transfer Range",
         "Stored Volume",
         "TNT Equivalent",

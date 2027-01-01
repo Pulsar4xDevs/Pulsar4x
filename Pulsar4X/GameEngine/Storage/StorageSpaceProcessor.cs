@@ -40,18 +40,26 @@ namespace Pulsar4X.Storage
             cargoStorageDB.SetTransferBays(WorkingBays(instancesDB));
         }
 
-       /// <summary>
-        /// A hold was just removed from the entity because it was destroyed. Brings the store's capacity down to what the
-        /// remaining holds of that cargo type add up to (working or not), dumping whatever no longer fits as salvage
-        /// crates. Safe to call when the store already matches: capacity is never raised here.
-        /// </summary>
-        internal static void ShrinkAfterHoldLost(Entity entity, ComponentInstance lostHold)
+        /// <summary>Sets the entity's transfer rate and range from the working bays it has now.</summary>
+        internal static void RefreshTransferBays(Entity entity)
         {
-            if (!lostHold.Design.TryGetAttribute<CargoStorageAtb>(out var hold)
-                || !entity.TryGetDataBlob<CargoStorageDB>(out var cargo)
+            if (entity.TryGetDataBlob<CargoStorageDB>(out var cargo) && entity.TryGetDataBlob<ComponentInstancesDB>(out var instances))
+                cargo.SetTransferBays(WorkingBays(instances));
+        }
+
+        /// <summary>
+        /// A hold was just removed from the entity (taken off or destroyed). Brings the store's capacity down to what the
+        /// remaining holds of that cargo type add up to (working or not), dumping whatever no longer fits as salvage
+        /// crates. Capacity is never raised here.
+        /// </summary>
+        internal static void ShrinkAfterHoldLost(Entity entity, string storeTypeId)
+        {
+            if (!entity.TryGetDataBlob<CargoStorageDB>(out var cargo)
                 || !entity.TryGetDataBlob<ComponentInstancesDB>(out var instances)
-                || !cargo.TypeStores.TryGetValue(hold.StoreTypeID, out var store))
+                || !cargo.TypeStores.TryGetValue(storeTypeId, out var store))
                 return;
+            if (FluidTanks.IsTankStore(storeTypeId))
+                FluidTanks.Refresh(entity);
 
             double capacity = 0;
             if (instances.TryGetComponentsByAttribute<CargoStorageAtb>(out var holds))
@@ -59,7 +67,7 @@ namespace Pulsar4X.Storage
                 foreach (var other in holds)
                 {
                     var atb = other.Design.GetAttribute<CargoStorageAtb>();
-                    if (atb.StoreTypeID == hold.StoreTypeID)
+                    if (atb.StoreTypeID == storeTypeId)
                         capacity += atb.MaxVolume;
                 }
             }
@@ -68,7 +76,7 @@ namespace Pulsar4X.Storage
 
             if (!entity.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var getFactionOwnerFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             var cargoLibrary = getFactionOwnerFactionInfoDB.Data.CargoGoods;
-            cargo.ChangeMaxVolume(hold.StoreTypeID, capacity - store.MaxVolume, cargoLibrary);
+            cargo.ChangeMaxVolume(storeTypeId, capacity - store.MaxVolume, cargoLibrary);
         }
 
         internal static Dictionary<string, double> CalculatedMaxStorage(ComponentInstancesDB instancesDB )

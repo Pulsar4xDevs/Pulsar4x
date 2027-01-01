@@ -26,8 +26,8 @@ public enum CoreIdKind
 /// <c>"Roles": ["food"]</c> plays food whatever its id (<c>Pulsar4X.Modding.CoreRoles</c>), and the engine code that
 /// has a game at hand looks them up that way.
 /// Not here, on purpose: save-migration tables (they name old ids), the Thrumbrood organ map (plan step 10), NPC
-/// kit categories (constants on <c>NpcCompanyKitBlueprint</c>, step 4), the mineral groups in
-/// <c>MiningHelper</c>, and the tank mixtures in <c>ContentsMaterials</c>.
+/// kit categories (constants on <c>NpcCompanyKitBlueprint</c>, step 4), and the mineral groups in
+/// <c>MiningHelper</c>.
 /// </summary>
 public static class CoreIds
 {

@@ -118,10 +118,11 @@ public class ColonyComplexTests
             Assert.That(Dot(yard.Envelope.Centre - port.Envelope.Centre, outward), Is.LessThan(0));
         Assert.That(Dot(runway.Envelope.Centre - port.Envelope.Centre, outward), Is.GreaterThan(0));
 
+        // Item 74: Pad 0 first, outside the shipyard slipway's open end; then two shared pads on the outward side.
         Assert.That(complex.LaunchPads, Has.Count.EqualTo(3));
         foreach (var pad in complex.LaunchPads)
         {
-            Assert.That(port.Envelope.Contains(pad.PositionM), "on the spaceport");
+            Assert.That(port.Envelope.Contains(pad.PositionM), "on the spaceport's reserved ground");
             Assert.That(runway.Envelope.Expanded(50).Contains(pad.PositionM), Is.False, "clear of the runway");
             Assert.That(approaches.Any(z => ColonyGeometry.Contains(z.Polygon, pad.PositionM)), Is.False, "clear of the approaches");
             var downrange = new Vec2(Math.Cos(pad.DownrangeRad), Math.Sin(pad.DownrangeRad));
@@ -156,8 +157,10 @@ public class ColonyComplexTests
         double townSide = members.Where(p => p.Role != "airfield").SelectMany(p => p.Envelope.Corners()).Max(Out);
         Assert.That(runway.Corners().Min(Out), Is.GreaterThan(townSide), "the runway lies outward of the spaceport and shipyards");
         Assert.That(Math.Abs(Dot(runway.Along, outward)), Is.LessThan(1e-9), "its axis runs along the colony's edge, not into the town");
-        Assert.That(members.Single(p => p.Role == "spaceport").Envelope.Corners().Min(Out), Is.GreaterThan(members.Where(p => p.Role == "shipyard").Min(p => p.Envelope.Corners().Min(Out)) - 1e-6),
-            "the shipyards are on the town side of the spaceport");
+        Assert.That(members.Single(p => p.Role == "spaceport").Envelope.Corners().Max(Out), Is.GreaterThan(members.Where(p => p.Role == "shipyard").Max(p => p.Envelope.Corners().Max(Out))),
+            "the shipyards share the town side of the spaceport's ground");
+        var firstYard = members.First(p => p.Role == "shipyard");
+        Assert.That(members.Single(p => p.Role == "spaceport").Envelope.Contains(firstYard.Envelope.Centre), "the first shipyard is inside the spaceport's reserved ground");
 
         var approaches = layout.ClearanceZones.Where(z => z.ComplexId == complex.Id && z.Kind == ClearanceKind.Approach).ToList();
         Assert.That(approaches, Has.Count.EqualTo(2));
@@ -222,13 +225,13 @@ public class ColonyComplexTests
 
         Assert.That(port.InstallationId, Is.EqualTo("port-2"), "same plot, new instance");
         Assert.That(layout.Plots.Any(p => p.InstallationId == "port-1"), Is.False);
-        Assert.That(port.Envelope.Width, Is.EqualTo(420).Within(1e-6));
+        Assert.That(port.Envelope.Width, Is.EqualTo(440).Within(1e-6));
         Assert.That(Dot(port.Envelope.Centre, outward) - port.Envelope.Width / 2, Is.EqualTo(anchor).Within(1e-6), "anchor edge fixed");
         Assert.That(Dot(port.Footprint!.Value.Centre, outward) - 210, Is.EqualTo(Dot(builtFootprint.Centre, outward) - builtFootprint.Width / 2).Within(1e-6));
         Assert.That((yard.Envelope, yard.Footprint), Is.EqualTo(yardBefore), "the built shipyard does not move");
-        Assert.That(complex.GrowthCorridor!.Value.Width, Is.EqualTo(corridorBefore - 100).Within(1e-6));
-        // The runway, its approach zones and taxiway, and the empty airfield envelope went out with it, 100 m, and still clear it.
-        Vec2 Moved(Vec2 p) => p + outward * 100;
+        Assert.That(complex.GrowthCorridor!.Value.Width, Is.EqualTo(corridorBefore - 120).Within(1e-6));
+        // The runway, its approach zones and taxiway, and the empty airfield envelope went out with it, 120 m, and still clear it.
+        Vec2 Moved(Vec2 p) => p + outward * 120;
         Assert.That((runway.Envelope.Centre - Moved(runwayBefore.Centre)).Length, Is.LessThan(1e-6), "the runway moved out");
         Assert.That((airfield.Envelope.Centre - Moved(airfieldBefore.Centre)).Length, Is.LessThan(1e-6), "the empty airfield envelope moved out");
         Assert.That(runway.Envelope.Overlaps(port.Envelope) || airfield.Envelope.Overlaps(port.Envelope), Is.False);
@@ -391,15 +394,15 @@ public class ColonyComplexTests
         var plot = ColonyComplexes.Claim(layout, data, "inst-port", "design-port", "spaceport", "spaceport", fp, true, out var reason);
         Assert.That(reason, Is.Null);
         Assert.That(plot, Is.Not.Null);
-        Assert.That(complex.LaunchPads, Has.Count.EqualTo(2), "spaceport model has pad-west and pad-east");
+        // Item 74: Pad 0 outside the slipway, then two shared pads on the spaceport's reserved ground.
+        Assert.That(complex.LaunchPads, Has.Count.EqualTo(3), "Pad 0 plus two shared pads");
         foreach (var pad in complex.LaunchPads)
         {
-            Assert.That(plot!.Footprint!.Value.Contains(pad.PositionM), "pad sits on the built spaceport footprint");
+            Assert.That(plot!.Envelope.Contains(pad.PositionM), "pad sits on the spaceport's reserved ground");
             var dir = new Vec2(Math.Cos(pad.DownrangeRad), Math.Sin(pad.DownrangeRad));
             Assert.That(Dot(dir, outward), Is.GreaterThan(0.99), "launch downrange points straight out over open country");
         }
-        // Both pads sit on the outward (+Y) half of the spaceport footprint.
-        foreach (var pad in complex.LaunchPads)
-            Assert.That(Dot(pad.PositionM - plot!.Footprint!.Value.Centre, outward), Is.GreaterThan(0), "pads sit on the outward side of the spaceport");
+        foreach (var pad in complex.LaunchPads.Skip(1))
+            Assert.That(Dot(pad.PositionM - complex.LaunchPads[0].PositionM, outward), Is.GreaterThan(0), "other pads are outward of Pad 0");
     }
 }
