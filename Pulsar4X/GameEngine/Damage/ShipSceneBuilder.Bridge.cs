@@ -179,15 +179,24 @@ public static partial class ShipSceneBuilder
                 cuts.Add(x1 + fair * 0.5);
                 cuts.Add(x1 + fair);
             }
-            foreach (double c in cuts)
-                if (c > xs[0] && c <= xs[^1])
-                    Ensure(c);
-
             // Other parts that the hull must still hold if a fore bridge lowers the nose roof.
             var others = volumes.Where(v => v.SlotId != slotId && v.Solid != null && v.ZoneId is not ("strut" or "warp-ring" or "warp-spoke"))
                 .Select(v => (Volume: v, Slot: layout.Find(v.SlotId)))
                 .Where(v => v.Slot != null && !v.Slot.OnSpine && v.Slot.Side != SlotSide.Outside)
                 .Select(v => Bounds(v.Volume.Solid!)).Distinct().ToList();
+
+            // Carry the cover over neighbouring parts gradually back toward the bridge's roof.
+            const double neighbourFairing = 3.0;
+            if (fore || lateral)
+            {
+                foreach (var o in others)
+                    foreach (double c in new[] { o.X1 + marginM + 0.75, o.X1 + marginM + 1.5, o.X0 - marginM - 0.75, o.X0 - marginM - 1.5 })
+                        if (c > x0 - fair && c < x1 + front)
+                            cuts.Add(c);
+            }
+            foreach (double c in cuts)
+                if (c > xs[0] && c <= xs[^1])
+                    Ensure(c);
 
             for (int i = 0; i < xs.Count; i++)
             {
@@ -228,7 +237,7 @@ public static partial class ShipSceneBuilder
                 // Lower a fore nose, or the outer side over a side bridge; preserve every other part underneath.
                 bool lower = (fore || lateral) && !atDoor && x >= x0 - fair;
                 double ceiling = Math.Max(roof + top, actualZ) + 0.01;
-                var localOthers = lower ? others.Where(o => x >= o.X0 - marginM && x <= o.X1 + marginM).ToList() : null;
+                var localOthers = lower ? others.Where(o => x >= o.X0 - marginM - neighbourFairing && x <= o.X1 + marginM + neighbourFairing).ToList() : null;
 
                 for (int k = 0; k < n; k++)
                 {
@@ -278,7 +287,18 @@ public static partial class ShipSceneBuilder
                             lowered = Math.Min(lowered, original) * shrink;
                         target = Math.Max(lowered, wrapped);
                         foreach (var o in localOthers!)
-                                target = Math.Max(target, Math.Min(original, Envelope(dy, dz, o.Y0, o.Y1, o.Z0, o.Z1, 0.05, 0.05)));
+                        {
+                            double keep = Math.Min(original, Envelope(dy, dz, o.Y0, o.Y1, o.Z0, o.Z1, 0.05, 0.05));
+                            double gap = Math.Max(0, Math.Max(o.X0 - marginM - x, x - (o.X1 + marginM)));
+                            if (gap > 1e-9)
+                            {
+                                // Slope the skin inward beyond the neighbouring part instead of ending its cover at one station.
+                                double length = Math.Sqrt(dy * dy + dz * dz);
+                                keep -= gap * 0.55 / Math.Max(length, 1e-9);
+                                if (keep <= 0) continue;
+                            }
+                            target = Math.Max(target, keep);
+                        }
                         target = original + (target - original) * w;
                         // Guarantee containment through the bridge itself.
                         if (x >= x0 - 1e-6 && x <= x1 + front + 1e-6)
@@ -389,6 +409,55 @@ public static partial class ShipSceneBuilder
         }
         if (!changed)
             return hull;
+
+        // Keep every internal part that the hull held before this pass. Changing the direction of the section points or
+        // lowering the roof must not uncover a neighbouring part, either at a station or between two of them.
+        var internalPoints = volumes
+            .Where(v => v.Solid != null && v.ZoneId is not ("strut" or "warp-ring" or "warp-spoke")
+                        && layout.Find(v.SlotId) is { Side: SlotSide.Inside })
+            .Select(v => v.Solid!).Distinct()
+            .SelectMany(z => HullPokeThrough.Points(z)).Distinct()
+            .Where(p => HullPokeThrough.Outside(hull, p) <= 1e-6)
+            .ToList();
+        for (int pass = 0; pass < 4; pass++)
+        {
+            bool restored = false;
+            foreach (var p in internalPoints)
+            {
+                if (p.X < xs[0] || p.X > xs[^1]) continue;
+                int b = 1;
+                while (b < xs.Count - 1 && xs[b] < p.X) b++;
+                int a = b - 1;
+                if (!changedStations[a] && !changedStations[b]) continue;
+                double f = xs[b] > xs[a] ? Math.Clamp((p.X - xs[a]) / (xs[b] - xs[a]), 0, 1) : 1;
+                var ring = new (double Y, double Z)[n];
+                for (int k = 0; k < n; k++)
+                    ring[k] = (rings[a][k].Y + (rings[b][k].Y - rings[a][k].Y) * f,
+                               rings[a][k].Z + (rings[b][k].Z - rings[a][k].Z) * f);
+                double r = Math.Sqrt(p.Y * p.Y + p.Z * p.Z);
+                if (r < 1e-9) continue;
+                if (HullSection.Crossing(ring, p.Y, p.Z) is not { } hit || hit.Skin <= 1e-9 || r <= hit.Skin + 0.005)
+                    continue;
+
+                // Expand the side that crosses this ray. Prefer stations the bridge pass already changed and avoid bay doors.
+                var targets = new List<int>();
+                if (f < 1 - 1e-6) targets.Add(a);
+                if (f > 1e-6) targets.Add(b);
+                targets.RemoveAll(i => i == 0 || (hull.Openings?.Any(o => xs[i] >= o.MinXM - 1e-6 && xs[i] <= o.MaxXM + 1e-6) ?? false));
+                if (targets.Count == 0) continue;
+                double weight = targets.Sum(i => i == a ? 1 - f : f);
+                if (weight <= 1e-6) continue;
+                double grow = 1 + ((r + 0.02) / hit.Skin - 1) / weight;
+                foreach (int i in targets)
+                {
+                    foreach (int k in new[] { hit.K, (hit.K + 1) % n })
+                        rings[i][k] = (rings[i][k].Y * grow, rings[i][k].Z * grow);
+                    changedStations[i] = true;
+                }
+                restored = true;
+            }
+            if (!restored) break;
+        }
 
         var stations = new List<HullStation>(xs.Count);
         var mould = new List<IReadOnlyList<double>>(xs.Count);
