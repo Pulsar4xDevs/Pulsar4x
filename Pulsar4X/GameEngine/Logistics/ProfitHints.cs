@@ -80,7 +80,7 @@ public static class ProfitHints
             string buyer = "";
             foreach (var other in partners)
             {
-                if (!MarketBook.TryGet(other, id, out var theirs) || theirs.Relocation)
+                if (!MarketBook.TryGet(other, id, out var theirs))
                     continue;
                 if (theirs.Bid <= 0 || theirs.BuyQuantity <= 0)
                     continue;
@@ -91,7 +91,7 @@ public static class ProfitHints
                     buyer = ColonyName(colony, other);
                 }
             }
-            if (price == null && MarketBook.TryGet(colony, id, out var ours) && !ours.Relocation && ours.Ask > 0)
+            if (price == null && MarketBook.TryGet(colony, id, out var ours) && ours.Ask > 0)
             {
                 price = ours.Ask;
                 buyer = "our ask";

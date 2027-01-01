@@ -77,8 +77,7 @@ public class OfferStockPlan : IGoalPlanner
         foreach (var key in stray)
         {
             policy.Rows.Remove(key);
-            if (MarketBook.TryGet(colony, key, out var listing) && !listing.Relocation)
-                MarketBook.RemoveListing(colony, key);
+            MarketBook.RemoveListing(colony, key);
         }
         return stray.Count;
     }
@@ -114,8 +113,7 @@ public class OfferStockPlan : IGoalPlanner
         foreach (var key in piles)
         {
             policy.Rows.Remove(key);
-            if (MarketBook.TryGet(colony, key, out var listing) && !listing.Relocation)
-                MarketBook.RemoveListing(colony, key);
+            MarketBook.RemoveListing(colony, key);
         }
         return piles.Count;
     }

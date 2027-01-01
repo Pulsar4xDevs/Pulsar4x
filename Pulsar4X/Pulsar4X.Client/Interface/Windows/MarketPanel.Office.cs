@@ -264,13 +264,6 @@ namespace Pulsar4X.Client
             ListingsTable(office, shown, shownUnlisted);
             if (unlisted.Count > 0 && search.Length == 0)
                 Kit.Small($"{unlisted.Count} more goods can be listed here: search for one to list it.", Kit.Faint);
-            int relocations = office.Market.Goods.Count(g => g.Relocation);
-            if (relocations > 0)
-            {
-                if (Kit.Button($"{relocations} {(relocations == 1 ? "relocation" : "relocations")} of people##market-relocations", Kit.Tone.Ghost, Kit.Glyph.Person))
-                    StockPanel.GetInstance().OpenHauls();
-                Kit.Tip("People moving between colonies are listed apart from goods. See them under Hauls in Stock & Logistics.");
-            }
             Kit.EndCard();
         }
 

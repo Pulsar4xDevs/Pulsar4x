@@ -307,7 +307,6 @@ public partial class StationTests
         Assert.That(Send(station, new SetSurfaceLinkCommand(station.Id, true)).Accepted);
         foreach (var port in _earth.Blob<ComponentInstancesDB>().AllComponents.Values.Where(c => c.Design.HasAttribute<LaunchComplexAtb>()).ToList())
             _earth.RemoveComponent(port);
-        StorageSpaceProcessor.RecalcVolumeCapacityAndRates(_earth);
         RunLink(station);
         Assert.That(Aboard(station, Good("titanium")), Is.EqualTo(before));
         Assert.That(View<SurfaceLinkView>(station).UpBlocker, Does.StartWith("No Spaceport."));

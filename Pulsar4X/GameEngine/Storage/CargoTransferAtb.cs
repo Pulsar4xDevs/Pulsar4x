@@ -66,13 +66,16 @@ public class CargoTransferAtb : IComponentDesignAttribute
             var newdb = new CargoStorageDB();
             parentEntity.SetDataBlob(newdb);
         }
-        
-        StorageSpaceProcessor.RecalcVolumeCapacityAndRates(parentEntity);
+
+        // The part's own storage, if it has any, is added by its CargoStorageAtb.
+        StorageSpaceProcessor.RefreshTransferBays(parentEntity);
     }
 
-    public void OnComponentUninstallation(Entity parentEntity, ComponentInstance componentInstance)
+    public void OnComponentUninstallation(Entity parentEntity, ComponentInstance componentInstance) { }
+
+    public void OnComponentRemoved(Entity parentEntity, ComponentInstance componentInstance)
     {
-        StorageSpaceProcessor.RecalcVolumeCapacityAndRates(parentEntity);
+        StorageSpaceProcessor.RefreshTransferBays(parentEntity);
     }
 
     public string AtbName()

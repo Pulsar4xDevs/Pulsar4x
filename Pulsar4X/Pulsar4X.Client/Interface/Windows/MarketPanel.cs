@@ -28,8 +28,8 @@ namespace Pulsar4X.Client
             public bool Own => Entity.Relation == OwnerRelation.Owned;
             public ColonyView? Colony => Entity.GetView<ColonyView>();
             public bool HeadSeated => Colony is { } c && MarketSeatUi.IsSeated(c.MarketHeadId);
-            public List<MarketGoodView> Listed => Market.Goods.Where(g => !g.Relocation).OrderBy(g => g.Name, StringComparer.CurrentCulture).ToList();
-            public int Slots => MarketTabDisplay.OfficeSlots(Market);
+            public List<MarketGoodView> Listed => Market.Goods.OrderBy(g => g.Name, StringComparer.CurrentCulture).ToList();
+            public int Slots => Market.Goods.Count;
             /// <summary>Whose office it is, in a few words: "Your office" or "Americas Compact's office".</summary>
             public string Whose => Own ? "Your market office" : $"{Owner}'s office";
             public string Owner => Own ? "you" : FactionName(Entity);
@@ -281,7 +281,7 @@ namespace Pulsar4X.Client
         }
 
         static bool HasGood(Office office, string cargoId)
-            => office.Market.Goods.Any(g => g.CargoId == cargoId && !g.Relocation)
+            => office.Market.Goods.Any(g => g.CargoId == cargoId)
                || (office.Own && office.Market.Addable.Any(c => c.CargoId == cargoId));
 
         static string GoodName(Office office, string cargoId)

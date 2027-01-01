@@ -3299,8 +3299,7 @@ namespace Pulsar4X.Client
                     var destBook = dest.GetView<MarketView>();
                     if(sourceBook == null || destBook == null)
                         continue;
-                    // Colonists are not freight: they are on the Passengers row.
-                    foreach(var sell in sourceBook.Goods.Where(good => good.SellQuantity > 0 && !good.Relocation).OrderBy(good => good.Name, StringComparer.Ordinal))
+                    foreach(var sell in sourceBook.Goods.Where(good => good.SellQuantity > 0).OrderBy(good => good.Name, StringComparer.Ordinal))
                     {
                         var buy = destBook.Goods.FirstOrDefault(good => good.CargoId == sell.CargoId && good.BuyQuantity > 0);
                         if(buy == null)

@@ -312,7 +312,6 @@ public class PassengerTransportTests
             CargoId = scene.People.UniqueID,
             BuyQuantity = 100,
             Bid = SpeciesCargo.FareCreditsPerPerson,
-            Relocation = true,
         });
         // Put the ship on the destination colony the same way MarketSell does.
         if (!scene.Ship.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
@@ -710,8 +709,7 @@ public class PassengerTransportTests
         MigrationBook.Refresh(scene.Home.Manager!);
 
         Assert.That(MarketBook.TryGet(scene.Home, scene.People.UniqueID, out var kept), Is.True);
-        Assert.That(kept.Relocation, Is.False, "the refresh does not touch the book");
-        Assert.That(kept.SellQuantity, Is.EqualTo(7));
+        Assert.That(kept.SellQuantity, Is.EqualTo(7), "the refresh does not touch the book");
         Assert.That(kept.Ask, Is.EqualTo(5));
         Assert.That(MigrationBook.Waiting(scene.Home, scene.Dest.Id, scene.Species.Id), Is.EqualTo(200),
             "the migration queue is separate from the market");
@@ -800,36 +798,6 @@ public class PassengerTransportTests
         if (!scene.Home.TryGetDataBlob<ColonyLifeSupportDB>(out var homeColonyLifeSupportDB)) throw new KeyNotFoundException(nameof(ColonyLifeSupportDB));
         homeColonyLifeSupportDB.MaxPopulation = 1300;
         Assert.That(MigrationPlanner.Room(scene.Home, scene.Species.Id), Is.EqualTo(0), "the ceiling is what makes it full");
-    }
-
-    [Test]
-    public void Relocation_DoesNotUseAnOfficeSlot_AndSellableIsThePopulation()
-    {
-        var scene = Scene.Build(population: 500, capacity: 1000, berths: 10);
-        if (!scene.Home.TryGetDataBlob<LogiBaseDB>(out var book)) throw new KeyNotFoundException(nameof(LogiBaseDB));
-        book.Capacity = 1;
-
-        Assert.That(MarketBook.SetListing(scene.Home, new MarketListing
-        {
-            CargoId = "iron",
-            SellQuantity = 10,
-            Ask = 1,
-        }), Is.True);
-        Assert.That(MarketBook.SetListing(scene.Home, new MarketListing
-        {
-            CargoId = "copper",
-            SellQuantity = 10,
-            Ask = 1,
-        }), Is.False, "a trade good still needs a free slot");
-        Assert.That(MarketBook.SetListing(scene.Home, new MarketListing
-        {
-            CargoId = scene.People.UniqueID,
-            SellQuantity = 40,
-            Relocation = true,
-        }), Is.True, "a relocation does not take an office slot");
-
-        Assert.That(MarketBook.Sellable(scene.Home, book.Listings[scene.People.UniqueID], scene.People),
-            Is.EqualTo(500));
     }
 
     /// <summary>
