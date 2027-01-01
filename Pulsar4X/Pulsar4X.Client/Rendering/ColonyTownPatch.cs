@@ -168,6 +168,27 @@ namespace Pulsar4X.Client.Rendering
                 }
                 Base(up);
             }
+            // Item 74: Pad 0 stands outside the shipyard slipway, off the spaceport model, so it and its 36 m tower are drawn here.
+            foreach (var pad in saved.LaunchPads)
+            {
+                bool onPort = plots.Any(p => p.Role == "spaceport" && p.FootprintCentre is { } fc
+                    && Math.Abs(pad.Position.X - fc.X) <= p.FootprintLengthM / 2 + 1 && Math.Abs(pad.Position.Y - fc.Y) <= p.FootprintLengthM / 2 + 1
+                    && InsideTurned(p, pad.Position.X, pad.Position.Y));
+                if (onPort)
+                    continue;
+                double up = (complexes.TryGetValue(pad.ComplexId, out double pu) ? pu : town.At(pad.Position.X, pad.Position.Y)) + ApronHeightM;
+                double radius = 46;
+                var port = plots.FirstOrDefault(p => p.Role == "spaceport" && p.FootprintCentre != null);
+                if (port != null)
+                    radius = 0.145 * Math.Max(port.FootprintLengthM, port.FootprintWidthM);
+                AddPrism(b, pad.Position.X, pad.Position.Y, radius, radius, 0, up, up + 0.6, ColonyGroundPatchBuilder.DiscSides, 1, 1, ColonyGroundPatch.PadPart);
+                skin.Cover(b, ColonyLook.Pad, pad.Position.X, pad.Position.Y, radius, radius, up, up + 0.6, ColonyGroundPatchBuilder.DiscSides, 1);
+                // Its tower stands on the outward side of the pad, clear of the rollout from the slipway.
+                double tx = pad.Position.X + Math.Cos(pad.DownrangeRad) * (radius + 9), ty = pad.Position.Y + Math.Sin(pad.DownrangeRad) * (radius + 9);
+                AddPrism(b, tx, ty, 4, 4, 0, up, up + 36, 4, 1, 0.7, draft.Colour(((byte)150, (byte)154, (byte)160)));
+                skin.Cover(b, ColonyLook.Truss, tx, ty, 4, 4, up, up + 36, 4, 0.7);
+                Base(up);
+            }
             if (saved.LaunchPads.Count > 0)
             {
                 var pad = saved.LaunchPads[0];
@@ -642,6 +663,17 @@ namespace Pulsar4X.Client.Rendering
                     }
                 }
             }
+        }
+
+        /// <summary>Whether a colony point lies inside a saved plot's footprint.</summary>
+        static bool InsideTurned(ColonyPlotView p, double x, double y)
+        {
+            if (p.FootprintCentre is not { } fc)
+                return false;
+            double cos = Math.Cos(p.HeadingRad), sin = Math.Sin(p.HeadingRad);
+            double dx = x - fc.X, dy = y - fc.Y;
+            double lx = dx * cos + dy * sin, ly = -dx * sin + dy * cos;
+            return Math.Abs(lx) <= p.FootprintLengthM / 2 + 1 && Math.Abs(ly) <= p.FootprintWidthM / 2 + 1;
         }
     }
 }

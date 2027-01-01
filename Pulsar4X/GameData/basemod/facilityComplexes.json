@@ -23,7 +23,7 @@
           },
           {
             "Role": "shipyard", "TemplateIds": [ "shipyard" ], "Kind": "shipyard",
-            "Envelopes": [ { "X": -315, "Y": 65, "Length": 370, "Width": 130 }, { "X": 65, "Y": 65, "Length": 370, "Width": 130 } ],
+            "Envelopes": [ { "X": -315, "Y": 215, "Length": 370, "Width": 130 }, { "X": 215, "Y": 65, "Length": 370, "Width": 130 } ],
             "MaxLengthM": 370, "MaxWidthM": 130, "SlopeLimit": 0.18, "Adjoins": [ "spaceport" ]
           }
         ],
@@ -51,7 +51,7 @@
           },
           {
             "Role": "shipyard", "TemplateIds": [ "shipyard" ], "Kind": "shipyard",
-            "Envelopes": [ { "X": -100, "Y": 65, "Length": 370, "Width": 130 } ],
+            "Envelopes": [ { "X": -100, "Y": 215, "Length": 370, "Width": 130 } ],
             "MaxLengthM": 370, "MaxWidthM": 130, "SlopeLimit": 0.18, "Adjoins": [ "spaceport" ]
           }
         ],

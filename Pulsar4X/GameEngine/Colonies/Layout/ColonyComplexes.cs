@@ -333,6 +333,72 @@ namespace Pulsar4X.Colonies.Layout
             }
             if (pads.Count > 0)
                 complex.LaunchPads = pads;
+            AlignSlipwayPad(layout, complex);
+        }
+
+        /// <summary>
+        /// Item 74: a complex shipyard stands turned half round, so its slipway's open end (the model's -X end) faces +X, toward the
+        /// spaceport's pads, and Pad 0 just outside that end stands on the spaceport apron.
+        /// </summary>
+        static RotatedRect ShipyardTurned(string role, RotatedRect envelope)
+            => role == "shipyard" ? envelope with { HeadingRad = envelope.HeadingRad + Math.PI } : envelope;
+
+        /// <summary>Item 74: turns a complex's shipyard plots half round (see <see cref="ShipyardTurned"/>).</summary>
+        static void TurnShipyards(ColonyLayoutDB layout, ColonyComplex complex, bool mirrored)
+        {
+            // A mirrored complex already draws its shipyard the other way round, so only unmirrored ones turn.
+            if (mirrored)
+                return;
+            foreach (var p in layout.Plots.Where(p => p.ComplexId == complex.Id && p.Role == "shipyard"))
+            {
+                p.Envelope = ShipyardTurned(p.Role, p.Envelope);
+                if (p.Footprint is { } f)
+                    p.Footprint = ShipyardTurned(p.Role, f);
+            }
+        }
+
+        /// <summary>Gap between the shipyard slipway's open end and the edge of Pad 0, metres.</summary>
+        public const double SlipwayPadGapM = 18;
+
+        /// <summary>Pad 0's radius when no spaceport model gives one, metres.</summary>
+        const double DefaultPadRadiusM = 46;
+
+        /// <summary>
+        /// Item 74: puts Pad 0 (the first of <see cref="ColonyComplex.LaunchPads"/>) on the shipyard slipway's axis, just outside its open end,
+        /// so a finished hull rolls straight out onto it. The spaceport model's own pads follow it. The slipway opens at the -X end of the
+        /// shipyard footprint (its fabrication hall is at +X), whichever way the complex is mirrored. Does nothing without a shipyard plot.
+        /// </summary>
+        static void AlignSlipwayPad(ColonyLayoutDB layout, ColonyComplex complex)
+        {
+            var yard = layout.Plots.Where(p => p.ComplexId == complex.Id && p.Role == "shipyard").OrderBy(p => p.Id, StringComparer.Ordinal).FirstOrDefault();
+            if (yard == null)
+                return;
+            var rect = yard.Footprint ?? yard.Envelope;
+            double length = rect.Length, width = rect.Width;
+            if (yard.Footprint == null && length < width)
+                (length, width) = (width, length);
+            var along = new Vec2(Math.Cos(rect.HeadingRad), Math.Sin(rect.HeadingRad));
+            var exit = rect.Centre - along * (length / 2);
+            double radius = DefaultPadRadiusM;
+            var port = layout.Plots.FirstOrDefault(p => p.ComplexId == complex.Id && p.Role == "spaceport" && p.Footprint != null);
+            if (port?.Footprint is { } pf && complex.LaunchPads.Count > 0)
+            {
+                // The model's pads are discs; their radius is a share of the spaceport's length (pad-west is 0.29 of it).
+                radius = 0.145 * Math.Max(pf.Length, pf.Width);
+            }
+            var at = exit - along * (SlipwayPadGapM + radius);
+            double downrange = OutwardHeadingRad(complex.Transform);
+            if (complex.LaunchPads.Count > 0 && (complex.LaunchPads[0].PositionM - at).Length < 1e-6)
+                return;
+            // Pads from an earlier alignment (before the shipyard or spaceport was built) are dropped: the spaceport's own pads all lie on it.
+            var portPlot = layout.Plots.FirstOrDefault(p => p.ComplexId == complex.Id && p.Role == "spaceport");
+            var outward = Outward(complex.Transform);
+            // The spaceport model's pads sit on its outward half; anything else (an earlier Pad 0, from before the shipyard was built) is dropped.
+            var portRect = portPlot == null ? null : portPlot.Footprint ?? (RotatedRect?)portPlot.Envelope;
+            var rest = complex.LaunchPads.Where(p => (p.PositionM - at).Length > 1 && (portPlot == null || portPlot.Envelope.Expanded(1).Contains(p.PositionM))
+                && (portRect == null || Dot(p.PositionM - portRect.Value.Centre, outward) > 0)).ToList();
+            complex.LaunchPads = new List<ColonyLaunchPad> { new(at, downrange) };
+            complex.LaunchPads.AddRange(rest);
         }
 
         /// <summary>The two approach zones past the ends of the longest runway, widening outward.</summary>
@@ -400,6 +466,8 @@ namespace Pulsar4X.Colonies.Layout
                 complex.GrowthCorridor = layout.Terrain.Check(corridor, 1e9).Problem == FootprintProblem.OffMap ? null : corridor;
             }
             layout.Complexes.Add(complex);
+            TurnShipyards(layout, complex, mirrored);
+            AlignSlipwayPad(layout, complex);
             layout.LayoutRevision++;
             return complex;
         }
@@ -443,6 +511,8 @@ namespace Pulsar4X.Colonies.Layout
             plot.Footprint = Anchored(layout, plot, footprint);
             if (plot.Role == "spaceport")
                 SyncLaunchPads(layout, plot, footprint, data.ComponentTemplates.TryGetValue(templateId, out var tpl) ? tpl.Shape : null);
+            else if (plot.Role == "shipyard" && layout.Complexes.FirstOrDefault(c => c.Id == plot.ComplexId) is { } yardComplex)
+                AlignSlipwayPad(layout, yardComplex);
             layout.AllocationCounter++;
             layout.LayoutRevision++;
             return plot;
@@ -583,6 +653,8 @@ namespace Pulsar4X.Colonies.Layout
                 own.Footprint = Anchored(layout, own, footprint);
                 if (own.Role == "spaceport")
                     SyncLaunchPads(layout, own, footprint, shape);
+                else if (own.Role == "shipyard" && layout.Complexes.FirstOrDefault(c => c.Id == own.ComplexId) is { } upgradedYard)
+                    AlignSlipwayPad(layout, upgradedYard);
             }
             layout.LayoutRevision++;
             return null;

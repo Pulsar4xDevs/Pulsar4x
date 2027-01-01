@@ -157,23 +157,27 @@ namespace Pulsar4X.Client.Rendering
                 return new[] { yard, pad };
 
             double ex = Math.Cos(yardExitHeadingRad), ey = Math.Sin(yardExitHeadingRad);
-            double ox = Math.Cos(downrangeRad), oy = Math.Sin(downrangeRad);
             double clear = Math.Max(20, yardClearM);
-            var p1 = (yard.EastM + ex * clear, yard.NorthM + ey * clear);
-
-            // Projection of yard->pad along the complex's outward axis.
-            double padOut = dx * ox + dy * oy;
-            var corners = new List<(double EastM, double NorthM)> { yard, p1 };
-            if (padOut > 20)
-            {
-                // Service road runs between the shipyard and the spaceport apron (~45% of the outward gap).
-                double roadOut = padOut * 0.45;
-                var p2 = (p1.Item1 + ox * roadOut, p1.Item2 + oy * roadOut);
-                var p3 = (pad.EastM - ox * (padOut - roadOut), pad.NorthM - oy * (padOut - roadOut));
-                corners.Add(p2);
-                if (Dist(p2, p3) > 4)
-                    corners.Add(p3);
-            }
+            // Item 74: a pad straight ahead of the slipway exit, close by (Pad 0), is reached by a straight rollout.
+            double ahead = dx * ex + dy * ey;
+            double sideways = Math.Abs(dx * ey - dy * ex);
+            if (ahead > 0 && sideways < 25)
+                return SmoothCorners(new List<(double EastM, double NorthM)> { yard, pad }, 24);
+            // Item 74: Pad 0 stands just outside the slipway exit, so for any other pad the hull rolls out of the exit,
+            // turns beside Pad 0 on the side the target pad lies, and goes on to that pad without crossing Pad 0.
+            double mouth = Math.Max(20, clear * 0.375 / 0.52 + 8);
+            var p1 = (yard.EastM + ex * mouth, yard.NorthM + ey * mouth);
+            const double padRadius = 46;
+            double pad0Ahead = mouth - 8 + 18 + padRadius;
+            var pad0 = (yard.EastM + ex * pad0Ahead, yard.NorthM + ey * pad0Ahead);
+            // Left normal of the exit direction.
+            double nx = -ey, ny = ex;
+            double side = (pad.EastM - pad0.Item1) * nx + (pad.NorthM - pad0.Item2) * ny;
+            double off = (side >= 0 ? 1 : -1) * (padRadius + 34);
+            var via = (pad0.Item1 + nx * off, pad0.Item2 + ny * off);
+            // Turn aside as soon as the hull is out of the exit, so it does not run onto Pad 0 before turning.
+            var side0 = (p1.Item1 + nx * off, p1.Item2 + ny * off);
+            var corners = new List<(double EastM, double NorthM)> { yard, p1, side0, via };
             corners.Add(pad);
             return SmoothCorners(corners, 24);
         }

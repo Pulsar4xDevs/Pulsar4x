@@ -118,8 +118,10 @@ public class ColonyComplexTests
             Assert.That(Dot(yard.Envelope.Centre - port.Envelope.Centre, outward), Is.LessThan(0));
         Assert.That(Dot(runway.Envelope.Centre - port.Envelope.Centre, outward), Is.GreaterThan(0));
 
-        Assert.That(complex.LaunchPads, Has.Count.EqualTo(3));
-        foreach (var pad in complex.LaunchPads)
+        // Item 74: Pad 0 first, outside the shipyard slipway's open end; then the blueprint's three on the spaceport.
+        Assert.That(complex.LaunchPads, Has.Count.EqualTo(4));
+        Assert.That(port.Envelope.Contains(complex.LaunchPads[0].PositionM), Is.False, "Pad 0 is outside the slipway, off the spaceport");
+        foreach (var pad in complex.LaunchPads.Skip(1))
         {
             Assert.That(port.Envelope.Contains(pad.PositionM), "on the spaceport");
             Assert.That(runway.Envelope.Expanded(50).Contains(pad.PositionM), Is.False, "clear of the runway");
@@ -391,15 +393,16 @@ public class ColonyComplexTests
         var plot = ColonyComplexes.Claim(layout, data, "inst-port", "design-port", "spaceport", "spaceport", fp, true, out var reason);
         Assert.That(reason, Is.Null);
         Assert.That(plot, Is.Not.Null);
-        Assert.That(complex.LaunchPads, Has.Count.EqualTo(2), "spaceport model has pad-west and pad-east");
-        foreach (var pad in complex.LaunchPads)
+        // Item 74: Pad 0 outside the slipway, then the spaceport model's pad-west and pad-east.
+        Assert.That(complex.LaunchPads, Has.Count.EqualTo(3), "Pad 0 plus the spaceport model's pad-west and pad-east");
+        foreach (var pad in complex.LaunchPads.Skip(1))
         {
             Assert.That(plot!.Footprint!.Value.Contains(pad.PositionM), "pad sits on the built spaceport footprint");
             var dir = new Vec2(Math.Cos(pad.DownrangeRad), Math.Sin(pad.DownrangeRad));
             Assert.That(Dot(dir, outward), Is.GreaterThan(0.99), "launch downrange points straight out over open country");
         }
         // Both pads sit on the outward (+Y) half of the spaceport footprint.
-        foreach (var pad in complex.LaunchPads)
+        foreach (var pad in complex.LaunchPads.Skip(1))
             Assert.That(Dot(pad.PositionM - plot!.Footprint!.Value.Centre, outward), Is.GreaterThan(0), "pads sit on the outward side of the spaceport");
     }
 }
