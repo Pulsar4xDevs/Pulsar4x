@@ -504,16 +504,26 @@ public static partial class ShipSceneBuilder
             stations.Add(new HullStation(xs[i], hw, hh));
             mould.Add(row);
         }
-        // Fair any remaining abrupt transition around the bridges. Moving the lower skin outward keeps every part enclosed.
+        // Fair any remaining abrupt transition around the bridges.
         var bridgeLimits = new List<(double X0, double X1, double Z)>();
+        var cabTops = new List<(int Span, Vec3d P)>();
         foreach (var slotId in rooms)
         {
             var solids = volumes.Where(v => v.SlotId == slotId && v.Solid != null).Select(v => v.Solid!).ToList();
             var room = solids.FirstOrDefault(z => z.ZoneId == "pressure-hull");
             if (room == null) continue;
             var bounds = solids.Select(Bounds).ToList();
-            bridgeLimits.Add((bounds.Min(b => b.X0), bounds.Max(b => b.X1),
-                room.CenterM.Z - room.HeightM / 2 + 0.78 * room.HeightM));
+            double bottom = room.CenterM.Z - room.HeightM / 2;
+            bridgeLimits.Add((bounds.Min(b => b.X0), bounds.Max(b => b.X1), bottom + 0.72 * room.HeightM));
+            var cab = solids.FirstOrDefault(z => z.ZoneId == "bridge") ?? room;
+            foreach (double share in new[] { 0.88, 0.95 })
+            {
+                var p = new Vec3d(cab.CenterM.X, cab.CenterM.Y, bottom + share * room.HeightM);
+                if (p.X < stations[0].XM || p.X > stations[^1].XM) continue;
+                int b = 1;
+                while (b < stations.Count - 1 && stations[b].XM < p.X) b++;
+                cabTops.Add((b - 1, p));
+            }
         }
         var rows = mould.Select(m => m.ToArray()).ToArray();
         double slope = layout.Ends.SideSlope;
@@ -528,6 +538,111 @@ public static partial class ShipSceneBuilder
             || stations[i].HalfWidthM <= 1e-6 || stations[i].HalfHeightM <= 1e-6
             || (hull.Openings?.Any(o => stations[i].XM >= o.MinXM - 1e-6 && stations[i].XM <= o.MaxXM + 1e-6) ?? false);
 
+        List<Vec3d>[]? protectedBySpan = null;
+        List<Vec3d>[] ProtectedSpans()
+        {
+            if (protectedBySpan != null) return protectedBySpan;
+            var points = new List<Vec3d>(internalPoints);
+            foreach (var v in volumes.Where(v => v.Solid != null && v.ZoneId is not ("strut" or "warp-ring" or "warp-spoke")))
+            {
+                var slot = layout.Find(v.SlotId);
+                if (slot == null || rooms.Contains(v.SlotId) || slot.OnSpine) continue;
+                if (slot.Side == SlotSide.Straddle)
+                    points.AddRange(HullPokeThrough.Points(v.Solid!).Where(p => HullPokeThrough.Outside(hull, p) <= 1e-6));
+            }
+            foreach (var slotId in rooms)
+            {
+                var solids = volumes.Where(v => v.SlotId == slotId && v.Solid != null).Select(v => v.Solid!).Distinct().ToList();
+                var room = solids.FirstOrDefault(z => z.ZoneId == "pressure-hull");
+                if (room == null) continue;
+                double bottom = room.CenterM.Z - room.HeightM / 2;
+                double roof = bottom + BridgeRoomShare * room.HeightM;
+                foreach (var z in solids)
+                {
+                    var (axis, across, up) = ZoneSolids.Frame(z);
+                    for (int i = 0; i <= 8; i++)
+                        for (int j = 0; j <= 2; j++)
+                        {
+                            var p = z.CenterM + axis * (z.LengthM * (i / 8.0 - 0.5)) + across * (z.WidthM * (j / 2.0 - 0.5));
+                            foreach (double height in new[] { bottom, (bottom + roof) / 2, roof })
+                                points.Add(new Vec3d(p.X, p.Y, height));
+                        }
+                }
+            }
+            protectedBySpan = Enumerable.Range(0, Math.Max(1, stations.Count - 1)).Select(_ => new List<Vec3d>()).ToArray();
+            foreach (var p in points.Distinct())
+            {
+                if (p.X < stations[0].XM || p.X > stations[^1].XM) continue;
+                int b = 1;
+                while (b < stations.Count - 1 && stations[b].XM < p.X) b++;
+                protectedBySpan[b - 1].Add(p);
+            }
+            return protectedBySpan;
+        }
+
+        double Depth(int span, Vec3d p)
+        {
+            double dx = stations[span + 1].XM - stations[span].XM;
+            double f = dx > 1e-9 ? Math.Clamp((p.X - stations[span].XM) / dx, 0, 1) : 0;
+            var ring = new (double Y, double Z)[n];
+            for (int k = 0; k < n; k++)
+            {
+                var (u, v) = HullSection.Unit(hull, 2 * Math.PI * k / n);
+                double ay = stations[span].HalfWidthM * u * Factor(span, k), az = stations[span].HalfHeightM * v * Factor(span, k);
+                double by = stations[span + 1].HalfWidthM * u * Factor(span + 1, k), bz = stations[span + 1].HalfHeightM * v * Factor(span + 1, k);
+                ring[k] = (ay + (by - ay) * f, az + (bz - az) * f);
+            }
+            double r = Math.Sqrt(p.Y * p.Y + p.Z * p.Z);
+            if (r < 1e-9) return 0;
+            return HullSection.Crossing(ring, p.Y, p.Z) is { } c ? r - c.Skin : r;
+        }
+
+        // Bring the higher skin down where nothing underneath needs it; the remaining difference is faired by raising the lower skin.
+        double LowerHigh(int high, int k, double target)
+        {
+            double plain = Plain(high, k);
+            double current = plain * Factor(high, k);
+            if (Fixed(high) || plain <= 1e-9 || target >= current) return current;
+            var spans = ProtectedSpans();
+            var checks = new List<(int Span, Vec3d P, double Depth)>();
+            for (int span = Math.Max(0, high - 1); span <= Math.Min(stations.Count - 2, high); span++)
+                foreach (var p in spans[span])
+                {
+                    double d = Depth(span, p);
+                    if (d <= 0.005) checks.Add((span, p, d));
+                }
+            double saved = rows[high][k];
+            bool Safe(double value)
+            {
+                rows[high][k] = value / plain;
+                foreach (var c in checks)
+                    if (Depth(c.Span, c.P) > Math.Max(0, c.Depth) + 1e-6)
+                        return false;
+                return true;
+            }
+            double result = current;
+            if (Safe(target))
+                result = target;
+            else
+            {
+                double good = current, bad = target;
+                for (int step = 0; step < 6; step++)
+                {
+                    double mid = (good + bad) / 2;
+                    if (Safe(mid)) good = mid; else bad = mid;
+                }
+                result = good;
+            }
+            rows[high][k] = saved;
+            if (result < current - 1e-9)
+            {
+                rows[high][k] = result / plain;
+                changedStations[high] = true;
+            }
+            return result;
+        }
+
+        bool raiseOnly = false;
         void FairPair(int i)
         {
             int j = i - 1;
@@ -541,34 +656,81 @@ public static partial class ShipSceneBuilder
                 double allowed = Math.Max(slope * dx, Math.Abs(pi - pj));
                 if (Math.Abs(ri - rj) <= allowed + 1e-4) continue;
                 int low = ri < rj ? i : j;
-                double desired = Math.Max(ri, rj) - Math.Max(0, slope * dx) * 0.9;
+                int high = ri < rj ? j : i;
                 double current = Math.Min(ri, rj);
-                if (Fixed(low) || desired <= current) continue;
+                double highest = Math.Max(ri, rj);
+                double gap = Math.Max(0, slope * dx) * 0.9;
+
+                double Raisable(double max)
+                {
+                    if (Fixed(low)) return current;
+                    double plainLow = Plain(low, k);
+                    if (plainLow <= 1e-9) return current;
+                    var (_, vLow) = HullSection.Unit(hull, 2 * Math.PI * k / n);
+                    double value = max;
+                    if (vLow > 1e-9)
+                        foreach (var limit in bridgeLimits)
+                            if (stations[low].XM >= limit.X0 - 1e-6 && stations[low].XM <= limit.X1 + 1e-6)
+                            {
+                                double upward = stations[low].HalfHeightM * vLow / plainLow;
+                                value = Math.Min(value, Math.Max(current, limit.Z / upward));
+                            }
+                    return value;
+                }
+
+                double desired = highest - gap;
+                // Below and beside the bridge, widen the skin outward. Over the bridge, first lower the higher skin where it is free.
+                if (!raiseOnly && Raisable(desired) < desired - 1e-9)
+                {
+                    highest = LowerHigh(high, k, current + gap);
+                    desired = highest - gap;
+                }
+                if (Fixed(low) || desired <= current + 1e-9) continue;
                 var st = stations[low];
-                var (u, v) = HullSection.Unit(hull, 2 * Math.PI * k / n);
                 double plain = Plain(low, k);
                 if (plain <= 1e-9) continue;
-                // Leave the raised cab of every bridge standing above its roof.
-                if (v > 1e-9)
-                    foreach (var limit in bridgeLimits)
-                        if (st.XM >= limit.X0 - 1e-6 && st.XM <= limit.X1 + 1e-6)
-                        {
-                            double upward = st.HalfHeightM * v / plain;
-                            desired = Math.Min(desired, Math.Max(current, limit.Z / upward));
-                        }
-                if (desired <= current + 1e-9) continue;
-                double factor = desired / plain;
-                rows[low][k] = factor;
-                if (factor > 1)
+                var savedRow = (double[])rows[low].Clone();
+                void Raise(double value)
                 {
-                    stations[low] = new HullStation(st.XM, st.HalfWidthM * factor, st.HalfHeightM * factor);
-                    for (int q = 0; q < n; q++) rows[low][q] /= factor;
+                    stations[low] = st;
+                    Array.Copy(savedRow, rows[low], n);
+                    double factor = value / plain;
+                    rows[low][k] = factor;
+                    if (factor > 1)
+                    {
+                        stations[low] = new HullStation(st.XM, st.HalfWidthM * factor, st.HalfHeightM * factor);
+                        for (int q = 0; q < n; q++) rows[low][q] /= factor;
+                    }
+                }
+                var nearbyCabs = cabTops.Where(c => c.Span == low || c.Span == low - 1)
+                    .Select(c => (c.Span, c.P, Before: Depth(c.Span, c.P)))
+                    .Where(c => c.Before > 0.02).ToList();
+                bool CabVisible() => nearbyCabs.All(c => Depth(c.Span, c.P) >= Math.Min(c.Before, 0.10) - 1e-6);
+                Raise(desired);
+                if (!CabVisible())
+                {
+                    double good = current, bad = desired;
+                    for (int step = 0; step < 6; step++)
+                    {
+                        double mid = (good + bad) / 2;
+                        Raise(mid);
+                        if (CabVisible()) good = mid; else bad = mid;
+                    }
+                    if (good <= current + 1e-9)
+                    {
+                        stations[low] = st;
+                        Array.Copy(savedRow, rows[low], n);
+                        continue;
+                    }
+                    Raise(good);
                 }
                 changedStations[low] = true;
             }
         }
-        for (int pass = 0; pass < 2; pass++)
+        for (int pass = 0; pass < 4; pass++)
         {
+            // The final sweeps only raise the lower skin, so they cannot reopen a transition already faired.
+            raiseOnly = pass >= 2;
             for (int i = 1; i < stations.Count; i++) FairPair(i);
             for (int i = stations.Count - 1; i >= 1; i--) FairPair(i);
         }
