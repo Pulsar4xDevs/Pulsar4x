@@ -859,14 +859,14 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 
 ## Open
 
-### Close-up ships R3 leftovers: dorsal Command Room, the nose sensor in front of the deck, the nose pinch, supports through parts
+### Close-up ships R3 leftovers: the nose sensor in front of the deck, the nose pinch, supports through parts
 
-2027-01-01, branch `ada/item47r3-20270101` (`plans/close-up-ships-r3.md`). Not built in round 3, for want of time:
+2027-01-01, branch `ada/item47r3-20270101` (`plans/close-up-ships-r3.md`). Not built in round 3 (the dorsal Command Room was built):
 
-1. A dorsal Command Room. `LayoutFace` and `ShapeFaces` have no Dorsal; the only top-of-hull mount is the scanners' spine mount (`SpineMount`, `LayoutSlotInput.Scanner`), which stands a part wholly outside the armour and turns its fore end straight up. A bridge on top wants its own mount: straddling the top armour, lying flat, placed by the solver on the spine, its hull plates left out on the map as `ShipMapModels.MeshOf` does now for a fore or side room, and its exposure in the damage scene as a straddler's.
-2. The sensor still sits in front of the observation deck: sensors default to the fore face (`LayoutStyle.SensorFace`), and `AutoLayoutSolver.PlaceExternals` scans the fore row from the centreline, so it lands on the deck's tip. If we move it, the scan could start beside the fore straddler, or a design with an external Command Room could mount its sensor dorsally by default; both move the sensor on every stock ship.
-3. The hull necks in fore of the Hardened Command Room and swells again round the nose sensor. The 3D hull there is the damage model's armour too (`ShipSceneCache.ShapedHull`: Wrap, Slopes, Mould), so smoothing it changes armour.
-4. `ShipSupports` struts (the damage scene's, with mass and strength) still cross parts in the designer here and there; only the view's spine truss is routed round the parts.
+1. The sensor still sits in front of the observation deck: sensors default to the fore face (`LayoutStyle.SensorFace`), and `AutoLayoutSolver.PlaceExternals` scans the fore row from the centreline, so it lands on the deck's tip. A 60° clear arc on the Command Room (`ClearArcDeg` in `storage.json`) moves it aside, but also moves the stock scenario layouts (`EarlyTechStartTests.StartingShipDesign_KeepsItsScenarioLayout` and `LayoutArrangementTests.ANewRow_GoesWhereTheStyleSuggests_AndStaysWhereThePlayerPutsIt` fail), so it was taken back. Other ways: start the scan beside a fore straddler, or mount the sensor dorsally by default where a Command Room holds the nose. Each moves the sensor on every stock ship.
+2. The hull necks in fore of the Hardened Command Room and swells again round the nose sensor. The 3D hull there is the damage model's armour too (`ShipSceneCache.ShapedHull`: Wrap, Slopes, Mould), so smoothing it changes armour. A fill that keeps each station at least as big as the smaller of the largest stations before and after it (no waist) would do it, whether in `Slopes` or in `Mould`.
+3. `ShipSupports` struts (the damage scene's, with mass and strength) still cross parts in the designer here and there; only the view's spine truss is routed round the parts.
+4. A dorsal Command Room lies on top with no struts to the hull (as a dorsal sensor does); the damage scene's armour plates are not changed under it.
 
 ### A destroyed entity is in a save made before the next step of time
 
