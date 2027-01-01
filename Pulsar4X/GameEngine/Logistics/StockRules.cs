@@ -478,7 +478,7 @@ public static class StockRules
                 {
                     if (seller.Id == colony.Id || !FactionStanceRules.CanTrade(game, colony.FactionOwnerID, seller.FactionOwnerID))
                         continue;
-                    if (MarketBook.TryGet(seller, cargoId, out var sell) && !sell.Relocation && sell.SellQuantity > 0 && sell.Ask > 0
+                    if (MarketBook.TryGet(seller, cargoId, out var sell) && sell.SellQuantity > 0 && sell.Ask > 0
                         && (ask <= 0 || sell.Ask < ask))
                         ask = sell.Ask;
                 }

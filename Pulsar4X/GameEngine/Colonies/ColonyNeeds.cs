@@ -144,7 +144,7 @@ namespace Pulsar4X.Colonies
         public const double DeathRate = 0.01;
         /// <summary>Runway an off-world colony holds back from sale (and bids for, with a demand row).</summary>
         public const double HoldDays = 180;
-        /// <summary>Share of a starving or unhappy colony that wants to leave (posted as relocation listings).</summary>
+        /// <summary>Share of a starving or unhappy colony that wants to leave.</summary>
         public const double LeavingShare = 0.05;
         public const string ConsumerGoodsId = CoreIds.ConsumerGoods;
         public const string MedicalId = CoreIds.MedicalSupplies;

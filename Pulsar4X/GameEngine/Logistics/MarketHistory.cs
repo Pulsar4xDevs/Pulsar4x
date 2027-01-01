@@ -146,8 +146,6 @@ public static class MarketHistory
         foreach (var cargoId in cargoIds)
         {
             book.Listings.TryGetValue(cargoId, out var listing);
-            if (listing != null && listing.Relocation)
-                continue;
 
             decimal bid = 0;
             decimal ask = 0;
@@ -265,11 +263,11 @@ public static class MarketHistory
 
     /// <summary>
     /// Record an executed trade at <paramref name="price"/> for <paramref name="units"/> of the listing.
-    /// No-op when units are not positive, the listing is missing or a relocation, or the office has no book.
+    /// No-op when units are not positive, the listing is missing, or the office has no book.
     /// </summary>
     public static void RecordTrade(Entity office, MarketListing listing, decimal price, long units)
     {
-        if (office == null || office.Manager == null || listing == null || listing.Relocation || units <= 0)
+        if (office == null || office.Manager == null || listing == null || units <= 0)
             return;
         if (string.IsNullOrEmpty(listing.CargoId))
             return;
@@ -303,11 +301,11 @@ public static class MarketHistory
 
     /// <summary>
     /// Record the listing's current Bid/Ask/Stock on today's bucket. Does not touch OHLC or Volume.
-    /// No-op for a relocation listing or an office with no book.
+    /// No-op for an office with no book.
     /// </summary>
     public static void RecordQuote(Entity office, MarketListing listing)
     {
-        if (office == null || office.Manager == null || listing == null || listing.Relocation)
+        if (office == null || office.Manager == null || listing == null)
             return;
         if (string.IsNullOrEmpty(listing.CargoId))
             return;

@@ -58,7 +58,7 @@ public class WarehousePhase2Tests : WarehouseRangeFixture
         Offer();
         Assert.That(Policy.Rows.Values.Where(r => r.AutoPriced), Is.Empty, "no pile rows on the player's market");
         if (!_earth.TryGetDataBlob<LogiBaseDB>(out var logiBaseDB)) throw new KeyNotFoundException(nameof(LogiBaseDB));
-        Assert.That(logiBaseDB.Listings.Values.Where(l => !l.Relocation), Is.Empty, "the player's market starts empty");
+        Assert.That(logiBaseDB.Listings, Is.Empty, "the player's market starts empty");
 
         var npcs = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
             .Where(c => c.FactionOwnerID != _player.Id && c.TryGetDataBlob<ColonyStockRulesDB>(out var db) && db.Rules.Count > 0).ToList();
