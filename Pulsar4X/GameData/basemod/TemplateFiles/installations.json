@@ -2971,7 +2971,10 @@
         "pressure-vessel": "[Mass] * (0.05 + 0.15 * (PropertyValue('Max Pressure') - PropertyValue('Min Pressure')) / 0.2)",
         "fluid-system": "[Mass] * 0.08",
         "power-harness": "[Mass] * 0.05",
-        "control-unit": "[Mass] * 0.02"
+        "control-unit": "[Mass] * 0.02",
+        "aluminium": "if(PropertyValue('Power Source') = 'solar', PropertyValue('Panel Area') * SolarCellResource(PropertyValue('Panel Cells'), 'aluminium'), 0)",
+        "copper": "if(PropertyValue('Power Source') = 'solar', PropertyValue('Panel Area') * SolarCellResource(PropertyValue('Panel Cells'), 'copper'), 0)",
+        "rare-earth-elements": "if(PropertyValue('Power Source') = 'solar', PropertyValue('Panel Area') * SolarCellResource(PropertyValue('Panel Cells'), 'rare-earth-elements'), 0)"
       },
       "Shape": {
         "Envelope": {
@@ -3078,7 +3081,7 @@
         {
           "Name": "Panel Area",
           "Units": "m²",
-          "DescriptionFormula": "'Fold-out thin-film solar panels, 0.2 kg per m², sized to give the nameplate output on Mars as a day average (about five times as much at Earth distance on an airless world).'",
+          "DescriptionFormula": "'Fold-out thin-film solar panels, sized to give about the nameplate output on Mars as a day average with the first cells, and more with better ones.'",
           "GuiHint": "GuiTextDisplay",
           "GuiIsEnabledFormula": "if(PropertyValue('Power Source') = 'solar', true, false)",
           "PropertyFormula": "PropertyValue('Power Output') * 100"
@@ -3095,34 +3098,42 @@
         {
           "Name": "Power Source Mass",
           "Units": "kg",
-          "DescriptionFormula": "'Mass of the built-in power source: solar panels 0.2 kg per m², a fuel cell 60 W per kg, an RTG 20 W per kg.'",
+          "DescriptionFormula": "'Mass of the built-in power source: solar panels 0.19 kg per m² plus their cells (0.2 with the first ones), a fuel cell 60 W per kg, an RTG 20 W per kg.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "if(PropertyValue('Power Source') = 'solar', PropertyValue('Power Output') * 100 * 0.2, if(PropertyValue('Power Source') = 'fuel-cell', PropertyValue('Power Output') / 0.06, PropertyValue('Power Output') / 0.02))"
+          "PropertyFormula": "if(PropertyValue('Power Source') = 'solar', PropertyValue('Panel Area') * (0.19 + SolarCellMass(PropertyValue('Panel Cells'))), if(PropertyValue('Power Source') = 'fuel-cell', PropertyValue('Power Output') / 0.06, PropertyValue('Power Output') / 0.02))"
         },
         {
-          "Name": "Panel Bandwidth",
-          "Better": "Higher",
-          "Units": "nm",
-          "DescriptionFormula": "'Range of wavelengths round 550 nm that the fold-out panels work in: the widest that Solar Panel Bandwidth allows, so each level suits them to more stars.'",
+          "Name": "Panel Cells",
+          "GuiHint": "None",
+          "PropertyFormula": "PrefabSolarCells(TechData('tech-panel-efficiency'), TechData('tech-solar-junctions'))"
+        },
+        {
+          "Name": "Panel Goods",
+          "GuiHint": "None",
+          "PropertyFormula": "if(PropertyValue('Power Source') = 'solar', PropertyValue('Panel Area') * (0.09 + SolarCellMass(PropertyValue('Panel Cells'))), 0)"
+        },
+        {
+          "Name": "Panel Material",
+          "DescriptionFormula": "'What the cells of the fold-out panels are made of: of the cheap thin films researched (amorphous silicon and cadmium telluride), in as many layers as Solar Cell Junctions allows, the combination that does best on average under red, Sun-like and blue stars. Each layer adds its own power.'",
           "GuiHint": "GuiTextDisplay",
           "GuiIsEnabledFormula": "if(PropertyValue('Power Source') = 'solar', true, false)",
-          "PropertyFormula": "TechData('tech-panel-bandwidth')"
+          "PropertyFormula": "SolarCellNames(PropertyValue('Panel Cells'))"
         },
         {
           "Name": "Panel Efficiency",
           "Better": "Higher",
           "Units": "%",
-          "DescriptionFormula": "'Share of the light in the middle of the band that becomes power, falling to half of it at the edges: the same as a Solar Farm at its widest band. Rises with Solar Panel Efficiency, less with every level, towards a ceiling of about 28 %.'",
+          "DescriptionFormula": "'Share of the light of a Sun-like star that the fold-out panels turn into power. Rises with Solar Panel Efficiency, Solar Cell Materials and Solar Cell Junctions.'",
           "GuiHint": "GuiTextDisplay",
           "GuiIsEnabledFormula": "if(PropertyValue('Power Source') = 'solar', true, false)",
-          "PropertyFormula": "0.5 * TechData('tech-panel-efficiency') / (1 + 0.5 * PropertyValue('Panel Bandwidth') / TechData('tech-panel-bandwidth'))"
+          "PropertyFormula": "100 * SolarEfficiency(PropertyValue('Panel Cells'), 5772)"
         },
         {
           "Name": "DBargsSolar",
           "DescriptionFormula": "''",
           "GuiHint": "None",
           "GuiIsEnabledFormula": "if(PropertyValue('Power Source') = 'solar', true, false)",
-          "PropertyFormula": "AtbConstrArgs(550, PropertyValue('Panel Bandwidth'), PropertyValue('Panel Efficiency'), PropertyValue('Panel Efficiency') * 0.5, PropertyValue('Power Output') * 100, 0.5 + 0.016 * TechLevel('tech-panel-efficiency'))",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Panel Cells'), PropertyValue('Panel Area'))",
           "AttributeType": "Pulsar4X.Energy.EnergySolarGenerationAtb"
         },
         {
@@ -3799,11 +3810,14 @@
         "BuildPointCost": "PropertyValue('Level') * 200 * Pow(PropertyValue('Level') / 1, 0.15)"
       },
       "ResourceCost": {
-        "light-structure": "([Mass] - if(PropertyValue('Power Source') = 'solar', PropertyValue('Power Source Mass') * 0.5, 0)) * 0.50",
-        "electric-motor": "([Mass] - if(PropertyValue('Power Source') = 'solar', PropertyValue('Power Source Mass') * 0.5, 0)) * 0.20",
-        "power-harness": "([Mass] - if(PropertyValue('Power Source') = 'solar', PropertyValue('Power Source Mass') * 0.5, 0)) * 0.15",
-        "control-unit": "([Mass] - if(PropertyValue('Power Source') = 'solar', PropertyValue('Power Source Mass') * 0.5, 0)) * 0.15",
-        "silicon": "if(PropertyValue('Power Source') = 'solar', PropertyValue('Power Source Mass') * 0.5, 0)"
+        "light-structure": "([Mass] - PropertyValue('Panel Goods')) * 0.50",
+        "electric-motor": "([Mass] - PropertyValue('Panel Goods')) * 0.20",
+        "power-harness": "([Mass] - PropertyValue('Panel Goods')) * 0.15",
+        "control-unit": "([Mass] - PropertyValue('Panel Goods')) * 0.15",
+        "silicon": "if(PropertyValue('Power Source') = 'solar', PropertyValue('Panel Area') * 0.09 + PropertyValue('Panel Area') * SolarCellResource(PropertyValue('Panel Cells'), 'silicon'), 0)",
+        "aluminium": "if(PropertyValue('Power Source') = 'solar', PropertyValue('Panel Area') * SolarCellResource(PropertyValue('Panel Cells'), 'aluminium'), 0)",
+        "copper": "if(PropertyValue('Power Source') = 'solar', PropertyValue('Panel Area') * SolarCellResource(PropertyValue('Panel Cells'), 'copper'), 0)",
+        "rare-earth-elements": "if(PropertyValue('Power Source') = 'solar', PropertyValue('Panel Area') * SolarCellResource(PropertyValue('Panel Cells'), 'rare-earth-elements'), 0)"
       },
       "Shape": {
         "Envelope": {
@@ -3926,7 +3940,7 @@
         {
           "Name": "Panel Area",
           "Units": "m²",
-          "DescriptionFormula": "'Fold-out thin-film solar panels, 0.2 kg per m², sized to give the nameplate output on Mars as a day average (about five times as much at Earth distance on an airless world).'",
+          "DescriptionFormula": "'Fold-out thin-film solar panels, sized to give about the nameplate output on Mars as a day average with the first cells, and more with better ones.'",
           "GuiHint": "GuiTextDisplay",
           "GuiIsEnabledFormula": "if(PropertyValue('Power Source') = 'solar', true, false)",
           "PropertyFormula": "PropertyValue('Power Output') * 100"
@@ -3943,34 +3957,42 @@
         {
           "Name": "Power Source Mass",
           "Units": "kg",
-          "DescriptionFormula": "'Mass of the built-in power source: solar panels 0.2 kg per m², a fuel cell 60 W per kg, an RTG 20 W per kg.'",
+          "DescriptionFormula": "'Mass of the built-in power source: solar panels 0.19 kg per m² plus their cells (0.2 with the first ones), a fuel cell 60 W per kg, an RTG 20 W per kg.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "if(PropertyValue('Power Source') = 'solar', PropertyValue('Power Output') * 100 * 0.2, if(PropertyValue('Power Source') = 'fuel-cell', PropertyValue('Power Output') / 0.06, PropertyValue('Power Output') / 0.02))"
+          "PropertyFormula": "if(PropertyValue('Power Source') = 'solar', PropertyValue('Panel Area') * (0.19 + SolarCellMass(PropertyValue('Panel Cells'))), if(PropertyValue('Power Source') = 'fuel-cell', PropertyValue('Power Output') / 0.06, PropertyValue('Power Output') / 0.02))"
         },
         {
-          "Name": "Panel Bandwidth",
-          "Better": "Higher",
-          "Units": "nm",
-          "DescriptionFormula": "'Range of wavelengths round 550 nm that the fold-out panels work in: the widest that Solar Panel Bandwidth allows, so each level suits them to more stars.'",
+          "Name": "Panel Cells",
+          "GuiHint": "None",
+          "PropertyFormula": "PrefabSolarCells(TechData('tech-panel-efficiency'), TechData('tech-solar-junctions'))"
+        },
+        {
+          "Name": "Panel Goods",
+          "GuiHint": "None",
+          "PropertyFormula": "if(PropertyValue('Power Source') = 'solar', PropertyValue('Panel Area') * (0.09 + SolarCellMass(PropertyValue('Panel Cells'))), 0)"
+        },
+        {
+          "Name": "Panel Material",
+          "DescriptionFormula": "'What the cells of the fold-out panels are made of: of the cheap thin films researched (amorphous silicon and cadmium telluride), in as many layers as Solar Cell Junctions allows, the combination that does best on average under red, Sun-like and blue stars. Each layer adds its own power.'",
           "GuiHint": "GuiTextDisplay",
           "GuiIsEnabledFormula": "if(PropertyValue('Power Source') = 'solar', true, false)",
-          "PropertyFormula": "TechData('tech-panel-bandwidth')"
+          "PropertyFormula": "SolarCellNames(PropertyValue('Panel Cells'))"
         },
         {
           "Name": "Panel Efficiency",
           "Better": "Higher",
           "Units": "%",
-          "DescriptionFormula": "'Share of the light in the middle of the band that becomes power, falling to half of it at the edges: the same as a Solar Farm at its widest band. Rises with Solar Panel Efficiency, less with every level, towards a ceiling of about 28 %.'",
+          "DescriptionFormula": "'Share of the light of a Sun-like star that the fold-out panels turn into power. Rises with Solar Panel Efficiency, Solar Cell Materials and Solar Cell Junctions.'",
           "GuiHint": "GuiTextDisplay",
           "GuiIsEnabledFormula": "if(PropertyValue('Power Source') = 'solar', true, false)",
-          "PropertyFormula": "0.5 * TechData('tech-panel-efficiency') / (1 + 0.5 * PropertyValue('Panel Bandwidth') / TechData('tech-panel-bandwidth'))"
+          "PropertyFormula": "100 * SolarEfficiency(PropertyValue('Panel Cells'), 5772)"
         },
         {
           "Name": "DBargsSolar",
           "DescriptionFormula": "''",
           "GuiHint": "None",
           "GuiIsEnabledFormula": "if(PropertyValue('Power Source') = 'solar', true, false)",
-          "PropertyFormula": "AtbConstrArgs(550, PropertyValue('Panel Bandwidth'), PropertyValue('Panel Efficiency'), PropertyValue('Panel Efficiency') * 0.5, PropertyValue('Power Output') * 100, 0.5 + 0.016 * TechLevel('tech-panel-efficiency'))",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Panel Cells'), PropertyValue('Panel Area'))",
           "AttributeType": "Pulsar4X.Energy.EnergySolarGenerationAtb"
         },
         {

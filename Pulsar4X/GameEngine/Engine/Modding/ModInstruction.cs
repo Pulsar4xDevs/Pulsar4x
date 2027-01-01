@@ -18,6 +18,7 @@ namespace Pulsar4X.Modding
             IndustryType,
             Mineral,
             ProcessedMaterial,
+            SolarCell,
             SystemGenSettings,
             Tech,
             TechCategory,
@@ -103,6 +104,9 @@ namespace Pulsar4X.Modding
                     break;
                 case ModInstruction.DataType.ProcessedMaterial:
                     instruction.Data = jObject["Payload"].ToObject<ProcessedMaterial>();
+                    break;
+                case ModInstruction.DataType.SolarCell:
+                    instruction.Data = jObject["Payload"].ToObject<SolarCellBlueprint>();
                     break;
                 case ModInstruction.DataType.SystemGenSettings:
                     instruction.Data = jObject["Payload"].ToObject<SystemGenSettingsBlueprint>(serializer);

@@ -81,24 +81,28 @@ public class EnergyGenHotloopProcessor : IHotloopProcessor
     internal static double SolarAt(EntityManager manager, Vector3 absolutePosition, IEnumerable<EnergySolarGenerationAtb> panels)
     {
         double totalSolar = 0;
-        List<List<EMData>>? light = null;
+        List<EMData>? light = null;
+        // The panels of a ship or colony are often several of one design, which make the same.
+        EnergySolarGenerationAtb? last = null;
+        double lastOutput = 0;
 
         foreach (var panelAtb in panels)
         {
             light ??= LightAt(manager, absolutePosition);
-            double panelAbsorbed = 0;
-            // The panels' output is W: kW is / 1000.
-            foreach (var attenuated in light)
-                panelAbsorbed += AbsorbedPower(panelAtb, attenuated) * 0.001;
-            totalSolar += panelAbsorbed;
+            if (!ReferenceEquals(panelAtb, last))
+            {
+                last = panelAtb;
+                lastOutput = AbsorbedPower(panelAtb, light) * 0.001; // W to kW
+            }
+            totalSolar += lastOutput;
         }
         return totalSolar;
     }
 
-    /// <summary>The light of each emitter that reaches this position at 100 W/m² or more, in the emitters' order.</summary>
-    private static List<List<EMData>> LightAt(EntityManager manager, Vector3 absolutePosition)
+    /// <summary>The light of every emitter that reaches this position at 100 W/m² or more.</summary>
+    private static List<EMData> LightAt(EntityManager manager, Vector3 absolutePosition)
     {
-        var light = new List<List<EMData>>();
+        var light = new List<EMData>();
         foreach (var star in manager.GetAllEntitiesWithDataBlob<SensorProfileDB>())
         {
             if (!star.TryGetDataBlob<SensorProfileDB>(out var starProfile)) throw new KeyNotFoundException(nameof(SensorProfileDB));
@@ -118,59 +122,17 @@ public class EnergyGenHotloopProcessor : IHotloopProcessor
                 foreach (var emdat in starProfile.ReflectedEMSpectra)
                     if (emdat.Magnitude * factor >= 100) { reaches = true; break; }
             if (reaches)
-                light.Add(SensorTools.AttenuatedForDistanceList(starProfile, distance, 100));
+                light.AddRange(SensorTools.AttenuatedForDistanceList(starProfile, distance, 100));
         }
         return light;
     }
     
-    /// <summary>
-    /// What a panel makes of the light that reaches it: its area × the sum over the emissions of ∫ light(λ) × efficiency(λ) dλ.
-    /// The light is a triangle whose area is the emission's magnitude (<see cref="SensorTools.SpectrumAt"/>), the efficiency a
-    /// trapezium over the absorption band (<see cref="EnergySolarGenerationAtb.EfficiencyAt"/>). So it is all the light in the
-    /// band, the most the panel could make, times an efficiency that is below 1 everywhere.
-    /// </summary>
+    /// <summary>What a panel makes of the light that reaches it.</summary>
     /// <param name="panelAtb">The solar panel.</param>
-    /// <param name="attenuatedEmissions">The light at the panel, W/m² for each waveform.</param>
+    /// <param name="light">
+    /// All the light at the panel, W/m² for each waveform. Each layer adds the power of its own current, and the lights add up.
+    /// </param>
     /// <returns>Total absorbed power in the flux's unit times m²: watts for W/m².</returns>
-    public static double AbsorbedPower(EnergySolarGenerationAtb panelAtb, List<EMData> attenuatedEmissions)
-    {
-        double totalAbsorbed = 0.0;
-        foreach (var emData in attenuatedEmissions)
-            totalAbsorbed += emData.Magnitude * AbsorbedShare(panelAtb, emData.WaveForm);
-        return totalAbsorbed * panelAtb.Area_m2;
-    }
-
-    /// <summary>
-    /// The share, 0-1, of <paramref name="light"/>'s power that the panel turns into electricity. Exact: both curves are
-    /// straight between their corners, so their product is a quadratic there, which two Gauss-Legendre points integrate
-    /// without error. They lie inside each piece, so the steps in efficiency at the band's edges do no harm.
-    /// </summary>
-    static double AbsorbedShare(EnergySolarGenerationAtb panel, EMWaveForm light)
-    {
-        // All the light at one wavelength.
-        if (light.WavelengthMax_nm <= light.WavelengthMin_nm)
-            return panel.EfficiencyAt(light.WavelengthMin_nm);
-
-        const double gaussPoint = 0.57735026918962576; // 1 / √3
-        var band = panel.AbsorptionWaveformCapability;
-        double from = Math.Max(light.WavelengthMin_nm, band.WavelengthMin_nm);
-        double end = Math.Min(light.WavelengthMax_nm, band.WavelengthMax_nm);
-        double share = 0;
-        while (from < end)
-        {
-            // The next corner of either curve.
-            double to = end;
-            if (light.WavelengthAverage_nm > from) to = Math.Min(to, light.WavelengthAverage_nm);
-            if (panel.FlatMin_nm > from) to = Math.Min(to, panel.FlatMin_nm);
-            if (panel.FlatMax_nm > from) to = Math.Min(to, panel.FlatMax_nm);
-
-            double middle = (from + to) / 2;
-            double half = (to - from) / 2;
-            double a = middle - half * gaussPoint;
-            double b = middle + half * gaussPoint;
-            share += half * (SensorTools.SpectrumAt(light, a) * panel.EfficiencyAt(a) + SensorTools.SpectrumAt(light, b) * panel.EfficiencyAt(b));
-            from = to;
-        }
-        return share;
-    }
+    public static double AbsorbedPower(EnergySolarGenerationAtb panelAtb, List<EMData> light)
+        => panelAtb.Cells.Power(light) * panelAtb.Area_m2;
 }

@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Linq;
 using NCalc;
 using NCalc.Domain;
 using Pulsar4X.Blueprints;
+using Pulsar4X.Energy;
 using Pulsar4X.Factions;
 using Pulsar4X.Industry;
 
@@ -418,6 +420,9 @@ namespace Pulsar4X.Components
         }
 
 
+        IEnumerable<SolarCellBlueprint> CellMaterials(object cells)
+            => ((SolarCellStack)cells).Layers.Select(l => _factionDataStore.SolarCell(l.Material));
+
         /// <summary>
         /// extra custom functinos go in here.
         /// </summary>
@@ -601,6 +606,40 @@ namespace Pulsar4X.Components
                     double amount = Convert.ToDouble(values[1]);
                     double multiplier = values.Length >= 3 ? Convert.ToDouble(values[2]) : 1;
                     args.Result = MineRates.Dict(_factionDataStore, id, amount, multiplier);
+                    break;
+                }
+                // The cells of a solar panel, as an EnergySolarGenerationAtb takes them, from the designer's choices (SolarPanelInputs).
+                case "SolarCells":
+                    args.Result = SolarPanelInputs.Cells(_designer, args.EvaluateParameters());
+                    break;
+                // The cells of a prefab's fold-out panels: PrefabSolarCells(tech factor, layers).
+                case "PrefabSolarCells":
+                {
+                    var values = args.EvaluateParameters();
+                    args.Result = _factionDataStore.PrefabSolarCells(Convert.ToInt32(values[1]), Convert.ToDouble(values[0]));
+                    break;
+                }
+                // The layers of such cells together: kg and credits per m², kg of one good per m², their names.
+                case "SolarCellMass":
+                    args.Result = CellMaterials(args.EvaluateParameters()[0]).Sum(m => m.Resources_kgPerM2.Values.Sum());
+                    break;
+                case "SolarCellCost":
+                    args.Result = CellMaterials(args.EvaluateParameters()[0]).Sum(m => m.CreditCost_perM2);
+                    break;
+                case "SolarCellResource":
+                {
+                    var values = args.EvaluateParameters();
+                    args.Result = CellMaterials(values[0]).Sum(m => m.Resources_kgPerM2.GetValueOrDefault((string)values[1]));
+                    break;
+                }
+                case "SolarCellNames":
+                    args.Result = string.Join(" + ", CellMaterials(args.EvaluateParameters()[0]).Select(m => m.Name));
+                    break;
+                // The share, 0-1, of the light of a star of this temperature (K) that they turn into power.
+                case "SolarEfficiency":
+                {
+                    var values = args.EvaluateParameters();
+                    args.Result = ((SolarCellStack)values[0]).Efficiency(Convert.ToDouble(values[1]));
                     break;
                 }
                 // 1 + sum of known effective by-product fractions, for power draw on a dedicated mine.

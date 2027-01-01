@@ -3,6 +3,7 @@ using System.Linq;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Blueprints;
 using Pulsar4X.Components;
+using Pulsar4X.Energy;
 using Pulsar4X.Modding;
 using Pulsar4X.Storage;
 using Pulsar4X.Technology;
@@ -29,6 +30,8 @@ namespace Pulsar4X.Factions
         [JsonProperty]
         public SafeDictionary<string, Tech> LockedTechs { get; private set; }
         [JsonProperty]
+        public SafeDictionary<string, SolarCellBlueprint> LockedSolarCells { get; private set; }
+        [JsonProperty]
         public SafeDictionary<string, ArmorBlueprint> Armor { get; private set; }
         [JsonProperty]
         public SafeDictionary<string, CargoTypeBlueprint> CargoTypes { get; private set; }
@@ -38,6 +41,9 @@ namespace Pulsar4X.Factions
         public SafeDictionary<string, IndustryTypeBlueprint> IndustryTypes { get; private set; }
         [JsonProperty]
         public SafeDictionary<string, Tech> Techs { get; private set; }
+        /// <summary>The materials the faction can make solar panels of.</summary>
+        [JsonProperty]
+        public SafeDictionary<string, SolarCellBlueprint> SolarCells { get; private set; }
         [JsonProperty]
         public CargoDefinitionsLibrary LockedCargoGoods { get; private set; }
         [JsonProperty]
@@ -50,12 +56,14 @@ namespace Pulsar4X.Factions
             LockedComponentTemplates = new ();
             LockedIndustryTypes = new ();
             LockedTechs = new ();
+            LockedSolarCells = new ();
 
             Armor = new ();
             CargoTypes = new ();
             ComponentTemplates = new ();
             IndustryTypes = new ();
             Techs = new ();
+            SolarCells = new ();
 
             LockedCargoGoods = new ();
             CargoGoods = new ();
@@ -80,6 +88,11 @@ namespace Pulsar4X.Factions
             IndustryTypes = new ();
             Techs = new ();
 
+            LockedSolarCells = new ();
+            SolarCells = new ();
+            foreach (var (id, cell) in modDataStore.SolarCells)
+                (cell.KnownAtStart ? SolarCells : LockedSolarCells).Add(id, cell);
+
             LockedCargoGoods = new CargoDefinitionsLibrary(modDataStore.Minerals.Values.ToList(), modDataStore.ProcessedMaterials.Values.ToList(), new List<ICargoable>());
             CargoGoods = new CargoDefinitionsLibrary();
 
@@ -98,12 +111,14 @@ namespace Pulsar4X.Factions
             LockedComponentTemplates = new SafeDictionary<string, ComponentTemplateBlueprint>(other.LockedComponentTemplates);
             LockedIndustryTypes = new SafeDictionary<string, IndustryTypeBlueprint>(other.LockedIndustryTypes);
             LockedTechs = new SafeDictionary<string, Tech>(other.LockedTechs);
+            LockedSolarCells = new SafeDictionary<string, SolarCellBlueprint>(other.LockedSolarCells);
 
             Armor = new SafeDictionary<string, ArmorBlueprint>(other.Armor);
             CargoTypes = new SafeDictionary<string, CargoTypeBlueprint>(other.CargoTypes);
             ComponentTemplates = new SafeDictionary<string, ComponentTemplateBlueprint>(other.ComponentTemplates);
             IndustryTypes = new SafeDictionary<string, IndustryTypeBlueprint>(other.IndustryTypes);
             Techs = new SafeDictionary<string, Tech>(other.Techs);
+            SolarCells = new SafeDictionary<string, SolarCellBlueprint>(other.SolarCells);
 
             LockedCargoGoods = new CargoDefinitionsLibrary(other.LockedCargoGoods);
             CargoGoods = new CargoDefinitionsLibrary(other.CargoGoods);
@@ -166,6 +181,13 @@ namespace Pulsar4X.Factions
                 Techs.Add(id, thing);
                 return true;
             }
+            else if(LockedSolarCells.ContainsKey(id))
+            {
+                var thing = LockedSolarCells[id];
+                LockedSolarCells.Remove(id);
+                SolarCells.Add(id, thing);
+                return true;
+            }
             else if(LockedCargoGoods.Contains(id))
             {
                 if(LockedCargoGoods.IsMaterial(id))
@@ -194,6 +216,31 @@ namespace Pulsar4X.Factions
             return false;
         }
 
+        /// <summary>A material for solar cells by its id, locked or not.</summary>
+        public SolarCellBlueprint SolarCell(string id)
+        {
+            if (SolarCells.TryGetValue(id, out var known) && known != null)
+                return known;
+            if (LockedSolarCells.TryGetValue(id, out var locked) && locked != null)
+                return locked;
+            throw new KeyNotFoundException($"There is no solar cell material '{id}'.");
+        }
+
+        sealed record PrefabCells(int Materials, int Layers, double TechFactor, SolarCellStack Cells);
+        PrefabCells? _prefabCells;
+
+        /// <summary>
+        /// The cells of the fold-out panels of the faction's prefabs (<see cref="SolarCellTuning.ForPrefab"/>). Kept until research
+        /// changes them, as every prefab design asks for them several times.
+        /// </summary>
+        internal SolarCellStack PrefabSolarCells(int layers, double techFactor)
+        {
+            var last = _prefabCells;
+            if (last == null || last.Materials != SolarCells.Count || last.Layers != layers || last.TechFactor != techFactor)
+                _prefabCells = last = new PrefabCells(SolarCells.Count, layers, techFactor, SolarCellTuning.ForPrefab(SolarCells.Values, layers, techFactor));
+            return last.Cells;
+        }
+
         /// <summary>
         /// Build energy in kWh per industry point of the type, locked or not. 0 for an unknown type.
         /// </summary>
@@ -220,6 +267,8 @@ namespace Pulsar4X.Factions
             if(IndustryTypes.TryGetValue(id, out var IndustryTypesItem)) return IndustryTypesItem.Name;
             if(LockedTechs.TryGetValue(id, out var LockedTechsItem)) return LockedTechsItem.Name;
             if(Techs.TryGetValue(id, out var TechsItem)) return TechsItem.Name;
+            if(LockedSolarCells.TryGetValue(id, out var LockedSolarCellsItem)) return LockedSolarCellsItem.Name;
+            if(SolarCells.TryGetValue(id, out var SolarCellsItem)) return SolarCellsItem.Name;
             if(LockedCargoGoods.GetAny(id) is { } lockedGood) return lockedGood.Name;
             if(CargoGoods.GetAny(id) is { } good) return good.Name;
 
@@ -284,6 +333,7 @@ namespace Pulsar4X.Factions
             || LockedComponentTemplates.ContainsKey(id) || ComponentTemplates.ContainsKey(id)
             || LockedIndustryTypes.ContainsKey(id) || IndustryTypes.ContainsKey(id)
             || LockedTechs.ContainsKey(id) || Techs.ContainsKey(id)
+            || LockedSolarCells.ContainsKey(id) || SolarCells.ContainsKey(id)
             || LockedCargoGoods.Contains(id) || CargoGoods.Contains(id);
 
         /// <summary>

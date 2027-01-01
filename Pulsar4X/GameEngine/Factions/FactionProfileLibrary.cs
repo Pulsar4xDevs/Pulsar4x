@@ -357,7 +357,7 @@ namespace Pulsar4X.Factions
 
                 GameEngine.People.OfficerSeatsAtb.CloseGaps(candidate);
                 candidate.EvalAll();
-                if (candidate.RangeGapProblem() != null)
+                if (candidate.RangeGapProblem() != null || Pulsar4X.Energy.SolarPanelInputs.Problem(candidate) != null)
                     return false;
 
                 designer = candidate;

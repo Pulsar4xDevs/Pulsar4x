@@ -28,7 +28,7 @@ public class ResearchCategoryRollTests
     static readonly Dictionary<string, int> ExpectedCounts = new()
     {
         ["tech-category-power-propulsion"] = 31, // + the four Superluminal (Tier 2 warp) techs, 24 Dec 2026
-        ["tech-category-power"] = 17, // + Fusion Power, 24 Dec 2026
+        ["tech-category-power"] = 19, // + Fusion Power, 24 Dec 2026; Solar Cell Junctions and Down-Shift Converter, 1 Jan 2027
         ["tech-category-mining"] = 9,
         ["tech-category-sensors"] = 16, // + six detector techs and Coherent Processing (sensor phases, active sensors), 14 Dec 2026
         ["tech-category-construction-production"] = 29, // + Cryogenic Steel Alloys, 11 Dec 2026; + salvage, 19 Dec 2026; + the industry rework, 23 Dec 2026; + Casimir Lattices, 24 Dec 2026; + seven hull section techs, 26 Dec 2026; + Consumer Design and Luxury Craft, 30 Dec 2026

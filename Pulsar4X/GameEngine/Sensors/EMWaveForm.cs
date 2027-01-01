@@ -36,9 +36,17 @@ namespace Pulsar4X.Sensors
         [JsonProperty]
         public readonly double WavelengthMax_nm;
 
+        /// <summary>
+        /// The temperature of a blackbody's light, K; 0 for any other emission. Solar panels then work with Planck's spectrum
+        /// (<see cref="Pulsar4X.Energy.SolarCellStack.SpectrumAt"/>); sensors take every emission as the triangle above.
+        /// </summary>
+        [JsonProperty]
+        public readonly double Blackbody_K;
 
-        public EMWaveForm(double min, double avg, double max)
+
+        public EMWaveForm(double min, double avg, double max, double blackbody_K = 0)
         {
+            Blackbody_K = blackbody_K;
             WavelengthMin_nm = min;
             WavelengthAverage_nm = avg;
             WavelengthMax_nm = max;

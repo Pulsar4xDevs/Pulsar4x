@@ -140,8 +140,8 @@ public static class ThrumbroodOrgans
             case "solarArray":
                 var solar = new List<IComponentDesignAttribute>
                 {
-                    new EnergySolarGenerationAtb(settings.SolarPeakWavelength_nm, settings.SolarBandwidth_nm,
-                        settings.SolarBestEfficiency_pct, settings.SolarWorstEfficiency_pct, mass * settings.SolarArea_m2PerKg),
+                    new EnergySolarGenerationAtb(new SolarCellStack(new[] { new SolarLayer(organ.Id, settings.SolarCutoff_nm, settings.SolarQuality) }),
+                        mass * settings.SolarArea_m2PerKg),
                 };
                 if (organ.Id == "solar-skin") // Q3: the larva's small biomass store
                     solar.Add(new CargoStorageAtb(BiomassStore, mass * settings.SkinStore_m3PerKg));
