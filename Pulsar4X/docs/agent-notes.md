@@ -1107,16 +1107,27 @@ The limit is 120 ms, and it takes 62 ms in Release on 2026-12-31. GitHub's Debug
 
 2027-01-01, seen on `solar-l3` and the same on its base. `ThrumbroodHealingTests.AStarvedCreature_DiesBeforeItCanRegrow`, `ThrumbroodSliceATests.ACreatureWithNoSolarAndNoStore_StarvesInTheDailyPass` and `AYoungCreatureWithNoSolar_StarvesToo`, and `ThrumbroodSliceBTests.ADeadCreature_LeavesNoBodyInTheFactionList`: a starved creature is still valid right after the daily pass. Perhaps related to destroyed entities keeping their datablobs until the next step; not looked into.
 
-### Solar panels: the 100 % cap, the bandwidth tech and the fixed prefab band
+### Solar panels: the 100 % cap, the bandwidth tech and the fixed prefab band (fixed)
 
-2027-01-01, branch `solar-l3`. Left open when we made panels take only the light in their band (`energy.json`, `installations.json`):
+2027-01-01, branch `solar-eff`. A panel makes its area × the star's light inside its band × an efficiency that the formulas keep below 100 %, so we dropped the caps (`energy.json`, `installations.json`, `techs.json`). Checked by `SolarSpectrumTests`.
 
-1. Solar Panel Bandwidth now pays. Before, the best array at any bandwidth level was the narrowest one allowed, and made the same. Now a wider band takes more light at the same efficiency: with both techs at level 5 the best array makes about twice what it did.
-2. Best Efficiency is capped at 100 %. A 150 nm array gets there at Solar Panel Efficiency 5; a wider band has to be picked to gain more. With both techs near the top a 1,200 nm array takes all the Sun's light.
-3. The Prefab Power Generator, infrastructure and Construction Office have a fixed 300 nm band, so they stop at about 54 % of the Sun's light. The band could follow the bandwidth tech.
-4. A Solar Farm's default band of 300 nm is under the slider's minimum from bandwidth level 5 and is used as it is until the slider is touched.
-5. Light under 100 W/m² is ignored (`LightAt`), so panels give nothing beyond about 3.7 AU of the Sun.
-6. `SensorReceiverAtb.IsEnergyGen` is an older way to make a solar panel, out of a sensor. No basemod part uses it.
+1. Solar Panel Efficiency's data is now a percentage: `85 - 184 / (3.7 + Level)`, 35 % at level 0, 46 % at 1, 64 % at 5, 72 % at 10 and 79 % at 25. The limit of 85 % is just under the 86.8 % of an ideal stack of endlessly many junctions.
+2. Best Efficiency of an array is that ÷ `(1 + 0.5 × band ÷ widest band)`: × 0.8 at the narrowest band and × 0.67 at the widest. A farm or prefab makes half of it. The old factor halved the efficiency when the band doubled, which ate the gain from taking more light, so the widest band was never the best choice.
+3. Prefabs use the widest band of Solar Panel Bandwidth, and arrays and farms start there. The stock arrays no longer fix 479 nm and 150 nm; they use the template's 550 nm and its band, and make the same.
+4. At high tech panels make less than before: a prefab at level 10 about half.
+
+### Six ColonyBatteryBeforeFuelTests fail: the thermal plant gives nothing
+
+2027-01-01, seen on `solar-eff` and the same on its base. All six tests that fit a thermal plant stop in the fixture's own check (`Colony`, "the plant can run the colony alone"): the plant's output is 0 although it was given hydrocarbons and a tank. Not looked into. `EmbodiedEnergyTests.Freight_ForAStockShip_FromTheMoveCostHook` fails on the base as well: 60,336 kg against the 60,417 of `EnergyPricing.ReferenceHauler`.
+
+### Solar panels: what is still open
+
+2027-01-01, moved here from the note above.
+
+1. Light under 100 W/m² is ignored (`LightAt`), so panels give nothing beyond about 3.7 AU of the Sun.
+2. `SensorReceiverAtb.IsEnergyGen` is an older way to make a solar panel, out of a sensor. No basemod part uses it.
+3. A wide band round 550 nm can start below 0 nm (1,200 nm from Solar Panel Bandwidth 10). No light is there, so it costs nothing but looks odd in figures.
+4. The Thrumbrood's solar organs have fixed efficiencies and a 300 nm band (`ThrumbroodSettings`). They go through the same calculation as ours, but do not evolve.
 
 ### Starting hulls have outgrown the yard and the jump drive
 

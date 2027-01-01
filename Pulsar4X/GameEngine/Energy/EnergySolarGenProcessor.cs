@@ -126,7 +126,8 @@ public class EnergyGenHotloopProcessor : IHotloopProcessor
     /// <summary>
     /// What a panel makes of the light that reaches it: its area × the sum over the emissions of ∫ light(λ) × efficiency(λ) dλ.
     /// The light is a triangle whose area is the emission's magnitude (<see cref="SensorTools.SpectrumAt"/>), the efficiency a
-    /// trapezium over the absorption band (<see cref="EnergySolarGenerationAtb.EfficiencyAt"/>).
+    /// trapezium over the absorption band (<see cref="EnergySolarGenerationAtb.EfficiencyAt"/>). So it is all the light in the
+    /// band, the most the panel could make, times an efficiency that is below 1 everywhere.
     /// </summary>
     /// <param name="panelAtb">The solar panel.</param>
     /// <param name="attenuatedEmissions">The light at the panel, W/m² for each waveform.</param>

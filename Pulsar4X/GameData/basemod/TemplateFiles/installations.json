@@ -3100,11 +3100,29 @@
           "PropertyFormula": "if(PropertyValue('Power Source') = 'solar', PropertyValue('Power Output') * 100 * 0.2, if(PropertyValue('Power Source') = 'fuel-cell', PropertyValue('Power Output') / 0.06, PropertyValue('Power Output') / 0.02))"
         },
         {
+          "Name": "Panel Bandwidth",
+          "Better": "Higher",
+          "Units": "nm",
+          "DescriptionFormula": "'Range of wavelengths round 550 nm that the fold-out panels work in: the widest that Solar Panel Bandwidth allows, so each level suits them to more stars.'",
+          "GuiHint": "GuiTextDisplay",
+          "GuiIsEnabledFormula": "if(PropertyValue('Power Source') = 'solar', true, false)",
+          "PropertyFormula": "TechData('tech-panel-bandwidth')"
+        },
+        {
+          "Name": "Panel Efficiency",
+          "Better": "Higher",
+          "Units": "%",
+          "DescriptionFormula": "'Share of the light in the middle of the band that becomes power, falling to half of it at the edges: the same as a Solar Farm at its widest band. Rises with Solar Panel Efficiency, less with every level, towards a ceiling of about 28 %.'",
+          "GuiHint": "GuiTextDisplay",
+          "GuiIsEnabledFormula": "if(PropertyValue('Power Source') = 'solar', true, false)",
+          "PropertyFormula": "0.5 * TechData('tech-panel-efficiency') / (1 + 0.5 * PropertyValue('Panel Bandwidth') / TechData('tech-panel-bandwidth'))"
+        },
+        {
           "Name": "DBargsSolar",
           "DescriptionFormula": "''",
           "GuiHint": "None",
           "GuiIsEnabledFormula": "if(PropertyValue('Power Source') = 'solar', true, false)",
-          "PropertyFormula": "AtbConstrArgs(550, 300, Min(100, 2.03 * TechData('tech-panel-efficiency') * ((TechData('tech-panel-bandwidth') * 0.5) / 300)), Min(100, 2.03 * TechData('tech-panel-efficiency') * ((TechData('tech-panel-bandwidth') * 0.5) / 300)) * 0.5, PropertyValue('Power Output') * 100, 0.5 + 0.016 * TechLevel('tech-panel-efficiency'))",
+          "PropertyFormula": "AtbConstrArgs(550, PropertyValue('Panel Bandwidth'), PropertyValue('Panel Efficiency'), PropertyValue('Panel Efficiency') * 0.5, PropertyValue('Power Output') * 100, 0.5 + 0.016 * TechLevel('tech-panel-efficiency'))",
           "AttributeType": "Pulsar4X.Energy.EnergySolarGenerationAtb"
         },
         {
@@ -3930,11 +3948,29 @@
           "PropertyFormula": "if(PropertyValue('Power Source') = 'solar', PropertyValue('Power Output') * 100 * 0.2, if(PropertyValue('Power Source') = 'fuel-cell', PropertyValue('Power Output') / 0.06, PropertyValue('Power Output') / 0.02))"
         },
         {
+          "Name": "Panel Bandwidth",
+          "Better": "Higher",
+          "Units": "nm",
+          "DescriptionFormula": "'Range of wavelengths round 550 nm that the fold-out panels work in: the widest that Solar Panel Bandwidth allows, so each level suits them to more stars.'",
+          "GuiHint": "GuiTextDisplay",
+          "GuiIsEnabledFormula": "if(PropertyValue('Power Source') = 'solar', true, false)",
+          "PropertyFormula": "TechData('tech-panel-bandwidth')"
+        },
+        {
+          "Name": "Panel Efficiency",
+          "Better": "Higher",
+          "Units": "%",
+          "DescriptionFormula": "'Share of the light in the middle of the band that becomes power, falling to half of it at the edges: the same as a Solar Farm at its widest band. Rises with Solar Panel Efficiency, less with every level, towards a ceiling of about 28 %.'",
+          "GuiHint": "GuiTextDisplay",
+          "GuiIsEnabledFormula": "if(PropertyValue('Power Source') = 'solar', true, false)",
+          "PropertyFormula": "0.5 * TechData('tech-panel-efficiency') / (1 + 0.5 * PropertyValue('Panel Bandwidth') / TechData('tech-panel-bandwidth'))"
+        },
+        {
           "Name": "DBargsSolar",
           "DescriptionFormula": "''",
           "GuiHint": "None",
           "GuiIsEnabledFormula": "if(PropertyValue('Power Source') = 'solar', true, false)",
-          "PropertyFormula": "AtbConstrArgs(550, 300, Min(100, 2.03 * TechData('tech-panel-efficiency') * ((TechData('tech-panel-bandwidth') * 0.5) / 300)), Min(100, 2.03 * TechData('tech-panel-efficiency') * ((TechData('tech-panel-bandwidth') * 0.5) / 300)) * 0.5, PropertyValue('Power Output') * 100, 0.5 + 0.016 * TechLevel('tech-panel-efficiency'))",
+          "PropertyFormula": "AtbConstrArgs(550, PropertyValue('Panel Bandwidth'), PropertyValue('Panel Efficiency'), PropertyValue('Panel Efficiency') * 0.5, PropertyValue('Power Output') * 100, 0.5 + 0.016 * TechLevel('tech-panel-efficiency'))",
           "AttributeType": "Pulsar4X.Energy.EnergySolarGenerationAtb"
         },
         {
