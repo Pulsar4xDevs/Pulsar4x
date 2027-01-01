@@ -515,6 +515,24 @@ namespace Pulsar4X.Client
             }
             var design = _previewDesign;
             float width = ImGui.GetContentRegionAvail().X;
+            // Item 47 R3: the ship first and big, seen from the side and a little above, its length filling most of the width (or its
+            // girth the height, for a short wide one), rather than the designer's corner view, which left a long ship small.
+            if (_previewModel != null)
+            {
+                var size = new System.Numerics.Vector2(width, Math.Max(200, 0.58f * ImGui.GetContentRegionAvail().Y));
+                _previewView.Display("sm-spawn-3d", _previewModel, size, design.Name, fresh);
+                if (fresh)
+                {
+                    var camera = _previewView.Camera;
+                    var (min, max) = XRayRenderer.Bounds(_previewModel);
+                    var extent = max - min;
+                    float tan = MathF.Tan(camera.FovDeg * MathF.PI / 360f), aspect = size.X / Math.Max(1f, size.Y - 30);
+                    float along = 0.75f * Math.Max(extent.X, 1f) / (tan * aspect), round = 0.8f * Math.Max(extent.Y, extent.Z) / tan;
+                    camera.Target = (min + max) * 0.5f;
+                    camera.Distance = Math.Max(Math.Max(along, round), 2.5f);
+                    camera.SetView(100f, 18f);
+                }
+            }
             if (ImGui.BeginTable("##sm-preview-stats", 4, ImGuiTableFlags.SizingStretchProp))
             {
                 foreach (var (a, av, b, bv) in new[]
@@ -537,8 +555,6 @@ namespace Pulsar4X.Client
             }
             var main = design.Components.OrderByDescending(c => c.design.MassPerUnit * c.count).Take(6).Select(c => $"{c.count} x {c.design.Name}");
             Kit.Wrapped("Main components: " + string.Join(", ", main), Kit.Text, Kit.SmallPx);
-            if (_previewModel != null)
-                _previewView.Display("sm-spawn-3d", _previewModel, new System.Numerics.Vector2(width, Math.Max(120, ImGui.GetContentRegionAvail().Y - 40)), design.Name, fresh);
         }
 
         // ---- Orbit preview on the map and picking a spot on the map ----
@@ -669,14 +685,14 @@ namespace Pulsar4X.Client
                         || d.Source.Contains(_spawnDesignSearch, StringComparison.OrdinalIgnoreCase)))
                 .ToList();
 
-            float height = 330;
-            if (ImGui.BeginChild("##sm-design-list", new System.Numerics.Vector2(ImGui.GetContentRegionAvail().X * 0.48f, height), ImGuiChildFlags.Borders))
+            // Item 47 R3: one row per design, its name on one line and its source wrapped under it, so neither is cut off.
+            float height = 440;
+            if (ImGui.BeginChild("##sm-design-list", new System.Numerics.Vector2(ImGui.GetContentRegionAvail().X * 0.42f, height), ImGuiChildFlags.Borders))
             {
-                if (ImGui.BeginTable("##sm-designs", 2, Styles.TableFlags | ImGuiTableFlags.ScrollY))
+                if (ImGui.BeginTable("##sm-designs", 1, Styles.TableFlags | ImGuiTableFlags.ScrollY))
                 {
                     ImGui.TableSetupScrollFreeze(0, 1);
-                    ImGui.TableSetupColumn($"Design ({shown.Count})", ImGuiTableColumnFlags.WidthStretch, 2);
-                    ImGui.TableSetupColumn("Source", ImGuiTableColumnFlags.WidthStretch, 3);
+                    ImGui.TableSetupColumn($"Design and source ({shown.Count})", ImGuiTableColumnFlags.WidthStretch);
                     ImGui.TableHeadersRow();
                     foreach (var d in shown)
                     {
@@ -686,8 +702,7 @@ namespace Pulsar4X.Client
                             _spawnDesignKey = d.Key;
                         if (ImGui.IsItemHovered())
                             Kit.Tip(d.Name + "\n" + d.Source);
-                        ImGui.TableNextColumn();
-                        ImGui.TextColored(d.Kind == SpawnDesignSource.Saved ? Kit.Warning : Kit.Muted, d.Source);
+                        Kit.Wrapped(d.Source, d.Kind == SpawnDesignSource.Saved ? Kit.Warning : Kit.Muted, Kit.SmallPx);
                     }
                     ImGui.EndTable();
                 }
