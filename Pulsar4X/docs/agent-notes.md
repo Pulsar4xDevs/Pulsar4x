@@ -1056,7 +1056,7 @@ The limit is 120 ms, and it takes 62 ms in Release on 2026-12-31. GitHub's Debug
 
 ### The reference hauler's dry mass is 37 kg off the starting Miner (fixed)
 
-2026-12-25, job ada-space-stations-s2-1225. `EmbodiedEnergyTests.Freight_ForAStockShip_FromTheMoveCostHook` fails: `EnergyPricing.ReferenceHauler.DryMass_kg` is 57,568 kg and the Miner now comes out at 57,531 kg. Probably the strut changes in `ShipSupports` (e584cd857), made after the constant was last set; not bisected. The constant prices depot delivery, so changing it moves market prices a little. Fixed 2026-12-28 (job ada-devbranch-full-tests): at c8bdbcdbf the Miner was 57,079 kg and its life support 12 kW; the constant follows it, as every earlier change did, and depot delivery drops from 0.002882 to 0.002877 kWh/kg.
+2026-12-25, job ada-space-stations-s2-1225. `EmbodiedEnergyTests.Freight_ForAStockShip_FromTheMoveCostHook` fails: `EnergyPricing.ReferenceHauler.DryMass_kg` is 57,568 kg and the Miner now comes out at 57,531 kg. Probably the strut changes in `ShipSupports` (e584cd857), made after the constant was last set; not bisected. The constant prices depot delivery, so changing it moves market prices a little. Fixed 2026-12-28 (job ada-devbranch-full-tests): at c8bdbcdbf the Miner was 57,079 kg and its life support 12 kW; the constant follows it, as every earlier change did, and depot delivery drops from 0.002882 to 0.002877 kWh/kg. Off again on 2027-01-01 (60,302 against the live 60,336 kg, already so before the M5, M6 and L1 audit fixes): the constant and `EnergyPriceOracle` now follow the ship. We did not trace which change added the 34 kg.
 
 ### 'fusion-fuel' has no physics profile (fixed)
 
@@ -1196,11 +1196,13 @@ Options (none applied, and the numbers below are balance changes that Tweaker sh
 ### Flank railguns block the CIWS side arcs on the Donnager and Truman
 
 2026-12-14. Seen on `weapon-faces`. The railgun and laser templates now allow Fore, Port and Starboard (they were Fore only). The auto layout now mounts the Mk-7 (Donnager) and Mk-IV (Truman) railguns and the Hydra MIRV launchers on the flanks, where they block the Port/Starboard clear arcs of every CIWS turret. `ExpanseCombatScenarioTests.EveryWarshipDesign_HasACleanLayout…` and `DesignerSymmetryWeaponsTests.McrnWarships_LayOutSymmetrically…` already failed (see "Four focused tests already fail at 286ec320c"). The Leonidas laser and Donnager PD #3 fore-arc errors are gone, but these CIWS errors are new and the Truman, which was clean, also warns that Military Sensor Suite #2 has no mirror twin. The solver does not keep a flank weapon out of another mount's side arc. Not fixed.
-### Fuel resource densities that do not match their PartMats
+### Fuel resource densities that do not match their PartMats (fixed)
 
-2026-12-15. basemod `materials.json` mass per volume against the PartMat liquid densities: methalox 1196.8 kg/m³, but methane and LOX at 1 : 3.333 by mass mix to 819.5; RP-1 1058.5 against a 0.52 : 1 kerosene-LOX mix of 1027.8 (3 % off); `ntp` 360 (hydrolox's number) though it links to `lh2` at 70.85 (done, see below); `fissile-fuels` 18 800 (uranium metal) though it links to `uranium-oxide`. Hydrolox (360 against 360.1) and argon propellant (1388.9 against liquid argon 1395) agree. Damage scenes are not affected (a tank's contents fill its zone by mass, split by the PartMat densities), but cargo volume is. Changing these changes gameplay: ask first.
+2027-01-01, overlap audit L1. A fuel has no volume of its own in `materials.json` any more: `FuelVolumes.Derive` works `VolumePerUnit` out from its PartMat's density, or from its `Composition`, after each mod and scenario is merged. RP-1 went from 1058.5 to 1027.8 kg/m³ and `fissile-fuels` from 18,800 to 10,970; the others moved by less than half a percent. Xenon propellant has a PartMat of its own, `compressed-xenon`, at the 2,000 it had.
 
-`ntp` done 2026-12-16 (job all-in-3d phase B, Jon asked): `VolumePerUnit` 0.014114326, 70.85 kg/m³ like `lh2`; a full `ntp` tank holds about a fifth of the mass it did. Methalox done 2026-12-15 (Jon asked): `VolumePerUnit` 0.001220256, 819.5 kg/m³; a full tank holds 68.5 % of the mass it did, so stock methalox ships lose about 1.3 to 1.4 km/s of Δv (see [material data tidy](plans/material-data-tidy.md), "Methalox mass per volume"). RP-1 and `fissile-fuels` are still open.
+### Fusion fuel's density is not its PartMat's
+
+2027-01-01, seen in overlap audit L1. `fusion-fuel` is lithium deuteride at 819.7 kg/m³ in general storage, but links to the `lithium` PartMat at 534, so a hold of it takes its cargo volume by one and its damage scene by the other. Real lithium deuteride is about 820, so we would rather give it a PartMat of its own than take lithium's density. No fuel tank holds it. Other goods with a PartMat and a hand-entered volume (metals, plastics) can differ in the same way; we looked only at the fuels.
 
 ### Damage hull body: narrow sections are low and lopsided outlines symmetric
 

@@ -513,7 +513,7 @@ public class ShipSceneBuilderLayoutTests
     public void ContentsProfiles_NeverThrow_ForUnknownGoods()
     {
         var table = new MaterialTable(_game.StartingGameData);
-        Assert.That(table.ContentsProfileOf("xenon-propellant", 2000).Density, Is.EqualTo(2000));
+        Assert.That(table.ContentsProfileOf("xenon-propellant", 0).Density, Is.EqualTo(2000));
         var unknown = table.ContentsProfileOf("no-such-good", 0);
         Assert.That(unknown.Key, Is.EqualTo("contents:no-such-good"));
         Assert.That(unknown.Density, Is.GreaterThan(0));

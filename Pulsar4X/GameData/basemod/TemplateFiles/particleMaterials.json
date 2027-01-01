@@ -1174,7 +1174,45 @@
       "LiquidConductivity": 0.07,
       "LiquidSoundSpeed": 650,
       "VapourHeatCapacity": 95,
-      "Source": "Liquid xenon near its boiling point (electric-drive propellant; a tank's density is the cargo's own). CRC Handbook of Chemistry and Physics, 97th ed.: melting 161.4 K, boiling 165.05 K, heats of fusion 2.27 and vaporisation 12.64 kJ/mol, molar mass 131.29 g/mol, liquid density 2942 kg/m^3 at the boiling point. Liquid cp 340 J/(kg K) and conductivity 0.07 W/(m K) (the old ContentsMaterials values). Liquid sound speed about 650 m/s (verify). Vapour cv = 1.5 R/M (monatomic). Emissivity 0.1 as the other cryogens."
+      "Source": "Liquid xenon near its boiling point (the propellant is compressed-xenon). CRC Handbook of Chemistry and Physics, 97th ed.: melting 161.4 K, boiling 165.05 K, heats of fusion 2.27 and vaporisation 12.64 kJ/mol, molar mass 131.29 g/mol, liquid density 2942 kg/m^3 at the boiling point. Liquid cp 340 J/(kg K) and conductivity 0.07 W/(m K) (the old ContentsMaterials values). Liquid sound speed about 650 m/s (verify). Vapour cv = 1.5 R/M (monatomic). Emissivity 0.1 as the other cryogens."
+    }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
+      "UniqueID": "compressed-xenon",
+      "PartMatID": 51,
+      "Density": 2000,
+      "MeltingPoint": 161.4,
+      "MeltingZeroPoint": 161.4,
+      "YieldStrength": 0,
+      "TensileStrength": 0,
+      "ThermalCapacity": 340,
+      "ThermalConductivity": 0.07,
+      "PhotonReflectivity": {
+        "WavelengthMin_nm": 700,
+        "WavelengthAverage_nm": 1000,
+        "WavelengthMax_nm": 1100
+      },
+      "PhotonReflectivityPeak": 5e-05,
+      "PhotonTransparency": {
+        "WavelengthMin_nm": 300,
+        "WavelengthAverage_nm": 550,
+        "WavelengthMax_nm": 2400
+      },
+      "PhotonTransparencyPeak": 0.9999,
+      "BoilingPoint": 165.05,
+      "LatentHeatFusion": 17300,
+      "LatentHeatVaporisation": 96300,
+      "SoundSpeed": 650,
+      "Emissivity": 0.1,
+      "MolarMass": 0.131293,
+      "LiquidDensity": 2000,
+      "LiquidHeatCapacity": 340,
+      "LiquidConductivity": 0.07,
+      "LiquidSoundSpeed": 650,
+      "VapourHeatCapacity": 95,
+      "Source": "Xenon compressed in the tanks of electric-drive ships, 2000 kg/m^3 (a game value for xenon propellant; its cargo volume comes from it). Everything else as the liquid xenon entry."
     }
   },
   {
@@ -1212,7 +1250,7 @@
       "LiquidConductivity": 0.12,
       "LiquidSoundSpeed": 850,
       "VapourHeatCapacity": 312,
-      "Source": "Liquid argon near its boiling point (electric-drive propellant; a tank's density is the cargo's own). CRC Handbook of Chemistry and Physics, 97th ed.: melting 83.81 K, boiling 87.30 K, heats of fusion 1.18 and vaporisation 6.43 kJ/mol, molar mass 39.95 g/mol, liquid density 1395 kg/m^3 at the boiling point. Liquid cp 1117 J/(kg K) and conductivity 0.12 W/(m K) (the old ContentsMaterials values). Liquid sound speed about 850 m/s (verify). Vapour cv = 1.5 R/M (monatomic). Emissivity 0.1 as the other cryogens."
+      "Source": "Liquid argon near its boiling point (electric-drive propellant). CRC Handbook of Chemistry and Physics, 97th ed.: melting 83.81 K, boiling 87.30 K, heats of fusion 1.18 and vaporisation 6.43 kJ/mol, molar mass 39.95 g/mol, liquid density 1395 kg/m^3 at the boiling point. Liquid cp 1117 J/(kg K) and conductivity 0.12 W/(m K) (the old ContentsMaterials values). Liquid sound speed about 850 m/s (verify). Vapour cv = 1.5 R/M (monatomic). Emissivity 0.1 as the other cryogens."
     }
   },
   {
