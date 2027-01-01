@@ -245,6 +245,7 @@ the scene, the hull, duel tables, clashes, marches, costs and stats.
 | the [engine templates](#the-engine-templates) | every engine, those that a player made before too | all that they have |
 | `fitting-propeller`, `-jet-exhaust` | propeller; jet exhaust | diameter and 2 to 6 blades; nozzle width and afterburner |
 | `fitting-dischargers`, `-recovery` | smoke dischargers; recovery rig | salvos; size |
+| `fitting-harvester` | spice harvester rig, one on a vehicle of the ground | width of the head, size of the drum |
 | `fitting-armour` | helmets, vests, plates and guards | thickness |
 
 **Sets of tracks.** A track among the components is a set: one on the left and one on the right, always alike. A vehicle can have up to four of a kind (`Pair.Most`). The stock vehicles have one. In the scene and among the parts of the hull set 1 is `tank-track.1` and `.2`,
@@ -272,6 +273,23 @@ Where they stand (`GroundHullLayout.Tracks`):
 
 **Losing a track.** With one set a lost track is `MobilityOut`. With several each track has the role `GroundPartRole.Track`, and a lost one is `TrackOut`: the vehicle goes on, and its group at three quarters of its pace. With no track left on one side it is `MobilityOut` too. What
 is kept of a member is flags and not which track it was, so the second hit that takes a track stops it as well. Mechanics put both right.
+
+**The head of a harvester.** The spice harvester rig, which is the first part with `HarvestKgPerDay`, is a head that digs in front of the hull: a toothed drum under a hood, with a blade behind it and arms and a throat to the hull. It is never in the hull.
+
+- The hull is arranged and wrapped round the other parts as if the head were not there (`GroundHullLayout.HeadOf`). Then the head is put 0.3 m in front of it, down on the ground (`GroundHullWrap.Head`). The player can move it further out, to a side, up, or behind the
+  hull; put into the hull, it is pushed out at the nearer end.
+- It is a block of its own, `harvester head`, with 1 mm of sheet steel and none of the armour. The thickness, slope and material of the hull do nothing for it, and the hull weighs nothing for it. The length of the hull that the designer names includes it.
+- In the scene it has the role `GroundPartRole.Harvester`. With 30 % of its hit points lost it is `HarvesterOut`: the vehicle goes on and fights on, but harvests nothing until mechanics have put the head right. In armour of 300 mm a 30 mm armour-piercing shot wrecks it with 92 % of
+  hits from ahead and 42 % from the side, and does nothing to the rest. The flat plan of the Simple engine has no armour beside the head either, but from straight ahead the front plate still counts, and it wrecks parts by weight: single shots do little to 6.5 t.
+- There is one on a vehicle, on tracks, wheels or legs. Aircraft, vessels and hovercraft cannot have it.
+
+| Setting | Limits | Usual | What it does |
+|---|---|---|---|
+| Width of the head | 50 to 150 % | 100 (5.2 m) | harvests in proportion; weight `0.25 + 0.75 w` |
+| Size of the drum | 70 to 150 % | 100 (2.2 m high) | harvests in proportion; longer and higher; weight `d^1.5` |
+
+As it comes it harvests 1,000 kg a day, times the accessibility of the deposit, and weighs 6.5 t. The stock `spice-harvester` is 17.8 m long, 5.2 m wide and 5.0 m high and weighs 53 t, on three sets of tracks in line, with the crew in a cab on top.
+Tests: `GroundHarvesterTests`; `CanopusSpiceGroundUnitTests` has the harvest.
 
 **Other pairs.** A gun wheel is a pair as well, and a second one a second pair. An axle goes across the vehicle and has two wheels.
 

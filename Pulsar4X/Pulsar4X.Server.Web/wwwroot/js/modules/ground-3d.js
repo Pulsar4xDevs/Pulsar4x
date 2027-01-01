@@ -6,7 +6,7 @@
 
 import { Mesh, Viewer3d, sizeText, add, sub, mul, dot, cross, norm, mix, sum, clamp } from './webgl-engine.js';
 import { skin } from './ship-3d.js';
-import { SIDES, beatingWing, between, chin, circle, drum, fanPod, footLong, legs, screw, skirt, tailRotor, thrustFan, trimVane, turnsBack, vehicleDeck, waterjet } from './ground-movers-3d.js';
+import { SIDES, beatingWing, between, chin, circle, drum, fanPod, footLong, harvesterHead, legs, screw, skirt, tailRotor, thrustFan, trimVane, turnsBack, vehicleDeck, waterjet } from './ground-movers-3d.js';
 
 const TURN = 2 * Math.PI;
 
@@ -824,6 +824,7 @@ function figureOf(part, preview, templates) {
     return g.Rounds > 40 ? inside(m => belts(m, size, clamp(Math.round(6 * Math.sqrt(g.Rounds / 100)), 4, 24))) : inside(m => shells(m, size, g.Rounds));
   }
   if (g.SupplyPoints > 0) return inside(m => crates(m, size, clamp(Math.ceil(g.SupplyPoints / 100), 1, 8)));
+  if (g.HeadAhead) return inside(m => harvesterHead(m, size, g.HeadAhead));
   if (g.Repairs) return inside(m => recovery(m, size, roof));
   // An aircraft looks out under its chin.
   if (g.Spots && outside && outside.middle[2] < middle[2]) return inside(m => { optics(m, size, null, g.Radar, g.Thermal); chin(m, sub(outside.middle, middle), outside.size[1] / 2, g.Thermal, g.Radar); });
@@ -855,7 +856,7 @@ export function buildGround(preview, view, templates) {
     plate => [plate.Layers.join(', '), plate.SteelMm > 0 ? `worth ${plate.SteelMm} mm of steel` : ''].filter(Boolean).join('; '), preview.Person ? stand : undefined);
   for (const part of preview.Parts) {
     const kind = kindOf(part.Category), [name, colour] = KINDS[kind], held = part.Slot === 'gear.weapon', onMount = part.Slot === 'gear.mounted';
-    const outside = kind === 'RunningGear' || kind === 'Lift' || kind === 'Propulsion' || (!preview.Person && part.Slot.startsWith('gear.'));
+    const outside = kind === 'RunningGear' || kind === 'Lift' || kind === 'Propulsion' || !!part.Ground?.HeadAhead || (!preview.Person && part.Slot.startsWith('gear.'));
     present.add(kind);
     mesh.palette = paints(outside ? OLIVE : colour);
     // What is on the near side of the hull goes with that side.

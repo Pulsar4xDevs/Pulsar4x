@@ -96,6 +96,12 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
     /// <summary>The flat-sided blocks that the hull of a vehicle is made of, the body first; none for a person. The names of the plates begin with theirs.</summary>
     public IReadOnlyList<GroundBlockBlueprint> Blocks { get; private init; } = new List<GroundBlockBlueprint>();
 
+    /// <summary>Where the head of a harvester is: 1 in front of the hull, -1 behind it, 0 for a unit without one.</summary>
+    public int HeadAhead => Blocks.FirstOrDefault(b => b.Name == GroundHullWrap.HeadBlock) is not { } head ? 0 : head.Levels[0].FrontM > Blocks[0].Levels.Max(l => l.FrontM) ? 1 : -1;
+
+    /// <summary>From the head of a harvester to the hull.</summary>
+    public const double HeadGapM = GroundHullWrap.HeadGapM;
+
     /// <summary>How deep it lies in the water; 0 for what does not float.</summary>
     public double DraftM { get; private init; }
 
@@ -123,6 +129,9 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
 
     /// <summary>Whether tracks with their top so high are under the body of a hull, and not beside it.</summary>
     public static bool IsUnder(IReadOnlyList<GroundBlockBlueprint> blocks, double topM) => blocks.Count > 0 && topM <= blocks[0].Levels[0].ZM + 1e-3;
+
+    /// <summary>How high the belly of a hull on wheels, or on tracks beside it, is drawn over the ground.</summary>
+    internal const double OverGroundM = 0.15;
 
     /// <summary>Between the hull and the wheels or tracks beside it.</summary>
     internal const double BesideM = 0.05;
@@ -209,7 +218,8 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
         if (!target.IsPerson)
         {
             Vec3d forward = new(1, 0, 0), across = new(0, 1, 0);
-            var corners = target.Scene.Hull!.Faces?.SelectMany(f => f.CornersM).ToList();
+            // Without the head of a harvester, which is lower than the hull and can be wider.
+            var corners = target.Scene.Hull!.Faces?.Where(f => !f.Name.StartsWith(GroundHullWrap.HeadBlock)).SelectMany(f => f.CornersM).ToList();
             double floor = corners?.Min(c => c.Z) ?? -target.Scene.Hull.Stations.Max(s => s.HalfHeightM);
             var blocks = BlocksOf(design, data);
             bool flies = parts.Any(p => p.Lift != GroundLiftKind.None);
@@ -218,7 +228,7 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
             var tracks = target.Scene.Geometry3D!.Modules.Where(m => GroundHullLayout.IsTrack(slots[m.SlotId])).ToList();
             double innermost = tracks.Select(m => Math.Abs(m.CenterM.Y) - m.HalfExtentsM.Y).DefaultIfEmpty(0).Min();
             // A hull that stands on tracks under it is drawn with those on the ground, and else a little over it.
-            double wheelsOn = tracks.Any(m => IsUnder(blocks, m.CenterM.Z + m.HalfExtentsM.Z)) ? floor : floor - 0.15;
+            double wheelsOn = tracks.Any(m => IsUnder(blocks, m.CenterM.Z + m.HalfExtentsM.Z)) ? floor : floor - OverGroundM;
             foreach (var slot in target.Scene.Modules!)
             {
                 var part = slots[slot.SlotId];
@@ -241,7 +251,7 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
                         OnWater(slot.SlotId, part, at);
                         continue;
                     }
-                    double ground = floor - 0.15, radius = Math.Min(half.X, (at.Z + half.Z - ground) / 2), axle = ground + radius;
+                    double ground = floor - OverGroundM, radius = Math.Min(half.X, (at.Z + half.Z - ground) / 2), axle = ground + radius;
                     bool axleOnly = Math.Abs(at.Y) < 1e-6;
                     double side = axleOnly ? target.Scene.Hull.Stations.Max(s => s.HalfWidthM) : Math.Abs(at.Y) + half.Y, outside = axleOnly ? side : target.Scene.Hull.Stations.Max(s => s.HalfWidthM) + 0.05;
                     foreach (int left in axleOnly ? new[] { 1, -1 } : new[] { Math.Sign(at.Y) })

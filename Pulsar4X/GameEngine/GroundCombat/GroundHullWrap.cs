@@ -20,6 +20,7 @@ namespace Pulsar4X.GroundCombat;
 /// A vessel has a bow in front of it, in steps that get narrower.</item>
 /// <item>Axles, wings, thrusters, rotors, fan pods and what hangs under wings get blocks of their own against the body, as long as they are clear of it.
 /// One that is not is wrapped in with the rest. So do tracks that are under the floor: the hull stands on them, and they are seen.</item>
+/// <item>The head of a harvester is in front of all that, or behind it, clear of it and down on the ground. Only thin sheet is round it, and it is seen.</item>
 /// <item>Blocks touch and never go into one another.</item>
 /// </list>
 /// </summary>
@@ -44,6 +45,10 @@ internal sealed class GroundHullWrap
     /// <summary>The shortest stub wing worth drawing, well over what rounding to the tenth of a millimetre could take away.</summary>
     const double LeastStubM = 0.002;
 
+    /// <summary>The block round the head of a harvester, how thick its sheet is, and how far it is from the hull. Without a gap there would be no plates between the two.</summary>
+    public const string HeadBlock = "harvester head", HeadMaterial = "steel";
+    public const double HeadSheetMm = 1, HeadGapM = 0.3;
+
     readonly List<Box> _boxes;
     readonly GroundCustomHullSpec _spec;
     /// <summary>From a part to the outside of an upright plate.</summary>
@@ -59,17 +64,33 @@ internal sealed class GroundHullWrap
     /// <summary>Of some parts that belong together in a block of their own; no parts, only for the looks and the surface.</summary>
     sealed record Pod(GroundBlockBlueprint Block, List<int> Parts);
 
+    /// <summary>Where the head of a harvester is, and its block: in front of the other blocks, or behind them when the player put it there, and at least clear of them.</summary>
+    /// <param name="put">Where the player put it, or null.</param>
+    public static (Vec3d At, GroundBlockBlueprint Block) Head(IReadOnlyList<GroundComponentBlueprint> parts, int head, Vec3d? put, List<GroundBlockBlueprint> others)
+    {
+        double rear = others.Min(b => b.Levels.Min(l => l.RearM)), front = others.Max(b => b.Levels.Max(l => l.FrontM)), floor = others.Min(b => b.Levels[0].ZM), sheet = HeadSheetMm / 1000;
+        double Half(int axis) => parts[head].SizeM[axis] / 2;
+        // As the unit is drawn: on its feet, on tracks under it, or on wheels and tracks beside it, a little over the ground.
+        double ground = floor - (parts.Max(p => p.LegM) is > 0 and var leg ? leg : parts.All(p => p.Kind != GroundComponentKind.RunningGear) || others.Any(b => b.Name.StartsWith("track frame")) ? 0 : GroundDesignPreview.OverGroundM);
+        double away = HeadGapM + sheet + Half(0), x = put is { } own && own.X < (rear + front) / 2 ? Math.Min(own.X, rear - away) : Math.Max(put?.X ?? 0, front + away);
+        var at = new Vec3d(Math.Round(x, 3), put?.Y ?? Math.Round(others[0].CentreYM, 3), put?.Z ?? Math.Round(ground + Half(2), 3));
+        var block = Upright(HeadBlock, at.Z - Half(2) - sheet, at.Z + Half(2) + sheet, at.X - Half(0) - sheet, at.X + Half(0) + sheet, at.Y - Half(1) - sheet, at.Y + Half(1) + sheet);
+        block.Open = true;
+        return (at, block);
+    }
+
     /// <param name="onMount">Which of them are on the gun mount; null when there is none.</param>
-    public static List<GroundBlockBlueprint> Round(IReadOnlyList<GroundComponentBlueprint> parts, IReadOnlyList<Vec3d> centres, GroundCustomHullSpec spec, HashSet<int>? onMount, bool casemate)
+    /// <param name="head">The head of a harvester, which is left out (<see cref="Head"/>); -1 for none.</param>
+    public static List<GroundBlockBlueprint> Round(IReadOnlyList<GroundComponentBlueprint> parts, IReadOnlyList<Vec3d> centres, GroundCustomHullSpec spec, HashSet<int>? onMount, bool casemate, int head)
     {
         var wrap = new GroundHullWrap(parts.Select((p, i) => Box.At(centres[i], p)).ToList(), spec);
         var hung = GroundHullLayout.Hung(parts);
         var apart = Enumerable.Range(0, parts.Count).Where(i => hung.Contains(i) || GroundHullLayout.IsAxle(parts[i]) || parts[i].Lift != GroundLiftKind.None || IsUnder(parts[i], centres[i])).ToHashSet();
-        if (apart.Count == parts.Count)
+        if (apart.Count == parts.Count - (head < 0 ? 0 : 1))
             apart.Clear();
         while (true)
         {
-            var inside = Enumerable.Range(0, parts.Count).Where(i => !apart.Contains(i)).ToList();
+            var inside = Enumerable.Range(0, parts.Count).Where(i => i != head && !apart.Contains(i)).ToList();
             var body = GroundFloating.HasDeck(parts) ? wrap.Vessel(parts, apart) : onMount == null ? wrap.Body(inside) : wrap.Mounted(parts, inside, onMount, casemate);
             var pods = wrap.Pods(apart, hung, parts, body, out var stuck);
             // What the body or another block is in the way of goes into the body, until nothing is.

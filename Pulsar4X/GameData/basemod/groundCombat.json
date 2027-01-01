@@ -5809,14 +5809,15 @@
     "Payload": {
       "UniqueID": "spice-harvester-rig",
       "Name": "Spice Harvester Rig",
+      "Fitting": "fitting-harvester",
       "NeedsTech": "tech-spice-harvesting",
       "Kind": "Equipment",
-      "MassKg": 4500,
+      "MassKg": 6500,
       "HarvestKgPerDay": 1000,
-      "HitPoints": 40,
+      "HitPoints": 60,
       "SizeM": [
-        4,
-        3,
+        2.6,
+        5.2,
         2.2
       ],
       "Material": "steel"
@@ -5828,24 +5829,58 @@
       "UniqueID": "spice-harvester",
       "Name": "Spice Harvester Crawler",
       "Components": [
-        "truck-engine",
-        "small-fuel-tank",
-        "truck-axle",
-        "truck-axle",
         "crewman",
         "crewman",
+        "crewman",
+        "crewman",
+        "combustion-engine",
+        "fuel-tank",
+        "fuel-tank",
+        "tank-track",
+        "tank-track",
+        "tank-track",
+        "scout-optics",
         "spice-harvester-rig"
       ],
+      "Fittings": {
+        "combustion-engine": {
+          "PowerKw": 700
+        },
+        "fuel-tank": {
+          "LengthM": 1.2,
+          "WidthM": 1.2,
+          "HeightM": 1.2
+        },
+        "tank-track": {
+          "Wheels": 4,
+          "WheelPercent": 125,
+          "WidthPercent": 160,
+          "HeightPercent": 140
+        }
+      },
       "CustomHull": {
         "Spec": {
-          "Engine": "Front",
+          "Engine": "Rear",
           "Material": "steel",
-          "FrontMm": 6,
+          "FrontMm": 8,
           "SidesMm": 6,
           "RearMm": 6,
           "RoofMm": 6,
           "BellyMm": 8,
-          "FrontSlopeDeg": 15
+          "FrontSlopeDeg": 30,
+          "ClearanceM": 0.4,
+          "Places": [
+            {"Component": "tank-track", "Number": 1, "XM": 4.6, "YM": 1.6, "ZM": 0},
+            {"Component": "tank-track", "Number": 3, "XM": 0, "YM": 1.6, "ZM": 0},
+            {"Component": "tank-track", "Number": 5, "XM": -4.6, "YM": 1.6, "ZM": 0},
+            {"Component": "fuel-tank", "Number": 1, "XM": 0, "YM": 0, "ZM": 0.6},
+            {"Component": "fuel-tank", "Number": 2, "XM": 0, "YM": 0, "ZM": 1.9},
+            {"Component": "crewman", "Number": 1, "XM": 4, "YM": 0.45, "ZM": 3.4},
+            {"Component": "crewman", "Number": 2, "XM": 4, "YM": -0.45, "ZM": 3.4},
+            {"Component": "crewman", "Number": 3, "XM": 3, "YM": 0.45, "ZM": 3.4},
+            {"Component": "crewman", "Number": 4, "XM": 3, "YM": -0.45, "ZM": 3.4},
+            {"Component": "scout-optics", "Number": 1, "XM": 3.5, "YM": 0, "ZM": 3.6}
+          ]
         }
       }
     }

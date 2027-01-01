@@ -230,6 +230,8 @@ namespace Pulsar4X.Tests
             Assert.That(shown.Any(g => g.Lift == GroundLiftKind.Wings), Is.True, "wings");
             Assert.That(shown.Any(g => g.Kind == GroundComponentKind.Ammunition && g.Rounds > 0 && g.FiredBy != ""), Is.True, "ammunition, and the weapon that fires it");
             // No stock unit has a rotor, but there is one to build with.
+            Assert.That(shown.Where(g => g.HeadAhead != 0).Select(g => g.HeadAhead), Is.EqualTo(new[] { 1 }), "the head of the harvester, in front of it");
+
             string rotor = data.GroundComponents.Values.First(c => c.Lift == GroundLiftKind.Rotors && c.OwnerFactionId == null).UniqueID, post = data.GroundComponents.Values.First(c => c.Kind == GroundComponentKind.Crew).UniqueID;
             var craft = Ground("", rotor, post).Parts.Select(p => p.Ground).OfType<Ground3dPart>().ToList();
             Assert.That(craft.Any(g => g.Lift == GroundLiftKind.Rotors && g.BladeM > 0 && g.RoomMin != null), Is.True, "a rotor over the hull");
@@ -257,6 +259,7 @@ namespace Pulsar4X.Tests
                 ("rotor", First(c => c.Lift == GroundLiftKind.Rotors), 100, new[] { First(c => c.Lift == GroundLiftKind.Rotors), post }),
                 ("fuel tank", First(c => c.Kind == GroundComponentKind.FuelTank), 40, new[] { track, track, First(c => c.Kind == GroundComponentKind.FuelTank), post }),
                 ("power supply", First(c => c.Kind == GroundComponentKind.PowerSupply), 40, new[] { track, track, First(c => c.Kind == GroundComponentKind.PowerSupply), post }),
+                ("harvester", First(c => c.HarvestKgPerDay > 0), 1000, new[] { track, track, First(c => c.HarvestKgPerDay > 0), post }),
                 ("sight", First(GroundGunMounts.IsSight), 40, new[] { track, track, First(GroundGunMounts.IsSight), First(c => c.Kind == GroundComponentKind.Gun && c.Template != "" && !GroundDesigner.ForSoldiers(c)), post }),
             };
             var previews = units.Select(u => (u.Name, Shown: Ground("", u.Parts))).ToList();

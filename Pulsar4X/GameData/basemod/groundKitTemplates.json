@@ -1828,6 +1828,40 @@
   {
     "Type": "GroundKitTemplate",
     "Payload": {
+      "UniqueID": "fitting-harvester",
+      "Name": "Harvester head",
+      "Kind": "Fitting",
+      "Most": 1,
+      "Description": "A toothed drum that digs up the ground in front of the hull, and a throat that takes in what it digs. It is outside the armour, with only thin sheet round it: what hits it goes straight in. While it is wrecked nothing is harvested.",
+      "Properties": [
+        {"Id": "WidthPercent", "Name": "Intake width", "Unit": "%", "Description": "A wider head harvests more in the same time. It weighs more, and more shots from the front hit it.", "Min": 50, "Max": 150, "Step": 5, "Default": 100},
+        {"Id": "DrumPercent", "Name": "Drum size", "Unit": "%", "Description": "A larger drum digs deeper and harvests more. It makes the head longer, higher and much heavier.", "Min": 70, "Max": 150, "Step": 5, "Default": 100}
+      ],
+      "Formulas": {
+        "Across": "WidthPercent / 100",
+        "Size": "DrumPercent / 100",
+        "HarvestKgPerDay": "BaseHarvestKgPerDay * Across * Size",
+        "LengthM": "BaseLengthM * Size",
+        "WidthM": "BaseWidthM * Across",
+        "HeightM": "BaseHeightM * Size",
+        "MassKg": "BaseMassKg * (0.25 + 0.75 * Across) * Pow(Size, 1.5)"
+      },
+      "Stats": [
+        {"Name": "Harvests", "Text": "{HarvestKgPerDay:#,0} kg a day from a deposit that is easy to get at, less from others"},
+        {"Name": "Size", "Text": "{LengthM:0.0} m long, {WidthM:0.0} m wide and {HeightM:0.0} m high, in front of the hull"},
+        {"Name": "Weight", "Text": "{MassKg:#,0} kg"}
+      ],
+      "Component": {
+        "HarvestKgPerDay": "=Round(HarvestKgPerDay, 0)",
+        "MassKg": "=Round(MassKg, 0)",
+        "HitPoints": "=Round(BaseHitPoints * (0.5 + 0.5 * Across) * Size, 0)",
+        "SizeM": ["=Round(LengthM, 2)", "=Round(WidthM, 2)", "=Round(HeightM, 2)"]
+      }
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
       "UniqueID": "fitting-armour",
       "Name": "Worn armour",
       "Kind": "Fitting",

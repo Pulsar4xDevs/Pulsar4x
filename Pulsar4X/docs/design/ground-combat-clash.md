@@ -261,6 +261,7 @@ vehicle without running gear. `Boat` is for [vessels](#on-water). In the game da
 - **Woods** are any cell with cover of `WoodsAtCover` (30 %) or more. They slow down, and never make the ground under them faster.
 - **Soft ground** slows a vehicle that presses hard on it, and one with wide tracks less ([ground pressure](ground-kit-templates.md#parts-adjusted-on-the-unit)).
 - **A lost track** of a vehicle that has [several sets](ground-kit-templates.md#parts-adjusted-on-the-unit) slows its group to three quarters of its pace (`TrackOut`).
+- **A wrecked harvester head** (`HarvesterOut`) changes nothing in a fight. The vehicle [harvests nothing](ground-kit-templates.md#parts-adjusted-on-the-unit) until mechanics have put it right.
 - **Roads and bridges** are hard, whatever is under them, and no slower than the ground beside them. A ford is `FordSpeed` (0.4) for all.
 - **Uphill** the speed is divided by 1 plus `ClimbSlowdown` times the slope. Downhill is as level.
 - **A group goes at the pace of the member that is slowest on that very ground.** A truck is as fast as a tank on a plain and holds it back on sand. A vehicle whose

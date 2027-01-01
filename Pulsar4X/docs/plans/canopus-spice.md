@@ -175,6 +175,10 @@ use. The ground-unit harvester was added as a spice source in `GoodSources` on 2
     `CoreIds.SpiceHarvester` and its tests. The stock crawler keeps the ground design id `spice-harvester`, and the
     Spice Harvesting tech still unlocks spice and the rig. No save migration was added. The unused worm-loss code
     named in 14 is still there and was left alone on purpose.
+16. (2 Jan 2027) Jon asked for work on the harvester, and for a model of its own for the mining part, outside the armour. The rig is now
+    [a head in front of the hull](../design/ground-kit-templates.md#parts-adjusted-on-the-unit), and the stock crawler a vehicle of 53 t on three sets of
+    tracks. **Defaults:** it still harvests 1,000 kg a day, though it weighs and costs far more than before; a wrecked head harvests
+    nothing until it is repaired; one head on a vehicle; on battle maps it still looks like a supply truck.
 
 ## Tweaker flags (all placeholders)
 
@@ -182,7 +186,7 @@ use. The ground-unit harvester was added as a spice source in `GoodSources` on 2
 - Arrakis `GeoSurveyPointsRequired`: **600**; crust spice abundance **0.4**, accessibility **0.3** (below the 0.7 recon cut).
 - `spice` mineral: `ExtractionEnergy` **25** kWh/kg (sets the price), `VolumePerUnit` **0.002**, `MassPerUnit` 1.
 - `tech-spice-harvesting`: `CostFormula` **(1 + [Level]) * 1500**, MaxLevel 1.
-- `spice-harvester-rig`: `HarvestKgPerDay` **1,000 kg/day**, times the deposit's accessibility.
+- `spice-harvester-rig`: `HarvestKgPerDay` **1,000 kg/day**, times the deposit's accessibility and the two settings of `fitting-harvester` (width 50 to 150 %, drum 70 to 150 %).
 - `GameSettings.SpiceWormChancePerDay` **0.05**, `SpiceWormOutputLoss` **0.5**.
 - `GameSettings.SpicePer1000PerMonth` **0.1** kg, `SpiceSatisfactionBonus` **3** (clamped 0..10).
 

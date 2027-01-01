@@ -19,7 +19,7 @@ namespace Pulsar4X.GroundCombat;
 /// <summary>
 /// Ground-unit spice harvesting and real sandworm ground combat encounters on Arrakis (backlog item 17).
 /// Each day, armies on a body with a spice deposit that are out of battle harvest spice into their home colony's stockpile:
-/// each member that is not out harvests the <see cref="Blueprints.GroundComponentBlueprint.HarvestKgPerDay"/> of its design's parts
+/// each member that is not out, and whose harvester head is not wrecked, harvests the <see cref="Blueprints.GroundComponentBlueprint.HarvestKgPerDay"/> of its design's parts
 /// (the Spice Harvester Rig of the stock <see cref="HarvesterDesignId"/> crawler, or of a design of one's own).
 /// Harvesting draws sandworms (<see cref="Spice.WormsStrike"/>), which spawn as real ground combat
 /// armies under the <see cref="WormFactionName"/> creature faction at the harvesting army's site
@@ -175,7 +175,7 @@ public static class SpiceHarvesting
             .FirstOrDefault(c => c.IsValid && c.FactionOwnerID == factionId && c.Need<ColonyInfoDB>().PlanetEntity?.Id == bodyId);
     }
 
-    /// <summary>Kilograms of spice a day that the members of <paramref name="army"/> who are not out harvest, by the harvester rigs of their designs.</summary>
+    /// <summary>Kilograms of spice a day that the members of <paramref name="army"/> who are not out and whose harvester head is whole harvest, by the harvester rigs of their designs.</summary>
     static double HarvestKgPerDay(ArmyDB army, ModDataStore data)
     {
         double total = 0;
@@ -183,7 +183,7 @@ public static class SpiceHarvesting
         {
             foreach (var member in group.Members)
             {
-                if (member.Condition.HasFlag(GroundCondition.Out) || !data.GroundDesigns.TryGetValue(member.DesignId, out var design))
+                if ((member.Condition & (GroundCondition.Out | GroundCondition.HarvesterOut)) != 0 || !data.GroundDesigns.TryGetValue(member.DesignId, out var design))
                     continue;
                 total += member.Count * design.PartsIn(data).Sum(p => p.HarvestKgPerDay);
             }

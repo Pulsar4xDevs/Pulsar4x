@@ -413,6 +413,7 @@ public sealed partial class GroundDesignViewer : GroundUnitDesigner.IPicture
             { SupplyPoints: > 0 } => (GroundModel3D.MakeCrates(size, Math.Clamp((int)Math.Ceiling(part.SupplyPoints / 100), 1, 8)), at),
             { RationsKg: > 0 } => (GroundModel3D.MakeCrates(size, Math.Clamp((int)Math.Ceiling(part.RationsKg / 100), 1, 8)), at),
             { RepairSkill: > 0 } => (GroundModel3D.MakeRecoveryRig(size, roof), at),
+            { HarvestKgPerDay: > 0 } when shown.HeadAhead != 0 => (GroundModel3D.MakeHarvesterHead(size, (float)GroundDesignPreview.HeadGapM, shown.HeadAhead), at),
             { SpotsShare: > 1 } when room != null && Flies(shown) => (GroundModel3D.MakeChinOptics(size, outside - at, across.Y / 2, part.SmokeSeeThrough > 0, GroundDesignPreview.IsRadar(part)), at),
             { SpotsShare: > 1 } or { Kind: GroundComponentKind.Equipment, PlaceErrorShare: < 1 } => (GroundModel3D.MakeOptics(size, roof, part.SmokeSeeThrough > 0, GroundDesignPreview.IsRadar(part)), at),
             _ => null,

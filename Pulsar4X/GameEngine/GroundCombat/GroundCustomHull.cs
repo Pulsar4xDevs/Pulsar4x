@@ -66,7 +66,14 @@ internal static class GroundCustomHull
         if (mount is { Crew: null } && GroundGunMounts.AnotherDrives(parts, centres, wantedAt, onMount!))
             centres = GroundHullLayout.Arrange(parts, spec, casemate ? null : onMount, wantedAt);
 
-        var blocks = GroundHullWrap.Round(parts, centres, spec, onMount, casemate);
+        int head = GroundHullLayout.HeadOf(parts);
+        var blocks = GroundHullWrap.Round(parts, centres, spec, onMount, casemate, head);
+        var armoured = blocks.ToList();
+        if (head >= 0)
+        {
+            (centres[head], var ahead) = GroundHullWrap.Head(parts, head, wantedAt[head], blocks);
+            blocks.Add(ahead);
+        }
         var levels = blocks.SelectMany(b => b.Levels).ToList();
         double Middle(double low, double high) => Math.Round((low + high) / 2, 3);
         double[] middle =
@@ -81,7 +88,8 @@ internal static class GroundCustomHull
                 (level.ZM, level.RearM, level.FrontM) = (Math.Round(level.ZM - middle[2], 4), Math.Round(level.RearM - middle[0], 4), Math.Round(level.FrontM - middle[0], 4));
         }
 
-        var faces = GroundHullShape.Faces(blocks);
+        // The sheet round the head of a harvester counts in its own weight.
+        var faces = GroundHullShape.Faces(armoured);
         double density = data.ParticleMaterials[spec.Material].Density;
         double surface = faces.Sum(AreaM2), plates = faces.Sum(f => AreaM2(f) * PlateMm(spec, f.Zone) / 1000 * density);
         bool flies = parts.Any(p => p.Lift != GroundLiftKind.None);
@@ -92,7 +100,7 @@ internal static class GroundCustomHull
             Asked = spec, Spec = spec with { Places = parts.Select((p, i) => new GroundPartPlace(p.UniqueID, numbers[i], centres[i].X, centres[i].Y, centres[i].Z)).ToList(),
                 Mounts = mount == null ? spec.Mounts : new[] { mount with { Crew = onMount!.Order().Where(i => parts[i].Kind == GroundComponentKind.Crew).Select(i => new GroundMountCrew(parts[i].UniqueID, numbers[i])).ToList() } } },
             MiddleM = middle, PlatesKg = plates, MountKg = mountKg, SurfaceM2 = surface,
-            InsideM3 = blocks.Sum(VolumeM3) - plates / density,
+            InsideM3 = armoured.Sum(VolumeM3) - plates / density,
             Hull = new GroundComponentBlueprint
             {
                 UniqueID = HullId, Name = "Hull", Kind = GroundComponentKind.Hull, MassKg = Math.Round(plates + frame + mountKg),

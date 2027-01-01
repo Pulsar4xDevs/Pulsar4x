@@ -263,3 +263,67 @@ export function turnsBack(part, same) {
   const angle = at => +Math.atan2(at[1] - middle[1], at[0] - middle[0]).toFixed(2);
   return all.sort(([, a], [, b]) => angle(a) - angle(b)).findIndex(([p]) => p.Slot === part.Slot) % 2 === 1;
 }
+
+/** How far the head of a harvester is from the hull (GroundDesignPreview.HeadGapM). */
+const HEAD_GAP = 0.3;
+
+/**
+ * The head of a harvester: a drum across the way ahead with rows of teeth, in a hood between two cheeks, a blade that scrapes up what is left,
+ * and the throat and two lifting arms to the hull. `ahead` is 1 in front of the hull and -1 behind it.
+ */
+export function harvesterHead(m, [sx, sy, sz], ahead) {
+  const AROUND = 9, [hx, hy, hz] = [sx / 2, sy / 2, sz / 2];
+  // A head behind the hull is the same one, turned round.
+  if (ahead < 0) m.turn = ([x, y, z]) => [-x, -y, z];
+  const tip = 0.4 * sz, r = 0.74 * tip, x = hx - tip, z = -hz + tip, wide = hy - 0.035 * sy, rows = Math.max(6, Math.round(wide / 0.22));
+  const round = (angle, radius, y) => [x + radius * Math.cos(angle), y, z + radius * Math.sin(angle)];
+  m.round([x, -wide, z], [x, wide, z], r, r, 'sideDark', 'dark', 24);
+  for (let row = 0; row < rows; row++)
+    for (let i = 0; i < AROUND; i++)
+      for (const side of SIDES) {
+        const angle = (i + 2.2 * row / rows) * TURN / AROUND, y = side * (row + 0.5) * wide / rows;
+        m.bar(round(angle, 0.95 * r, y), round(angle - 0.1, 0.88 * tip, y), 0.36 * wide / rows, 'side').bar(round(angle - 0.08, 0.86 * tip, y), round(angle - 0.2, tip, y), 0.16 * wide / rows, 'metal');
+      }
+
+  // The hood, from high in front of the drum to the throat behind it: dark inside, since it is open in front.
+  const over = 1.1 * tip, rear = -hx, top = hz - 0.02 * sz, heel = x - 1.05 * over;
+  const hood = [[x + 0.62 * over, z + 0.86 * over], [x, top], [x - 0.9 * over, top], [rear, 0.55 * hz], [rear, -0.55 * hz], [heel, -0.96 * hz]];
+  for (let i = 0; i + 1 < hood.length; i++) {
+    const a = hood[i], b = hood[i + 1], out = norm([b[1] - a[1], 0, a[0] - b[0]]);
+    for (const [off, way, paint] of [[0.03, out, 'side'], [0, mul(out, -1), 'dark']]) {
+      const at = (p, y) => sum([[p[0], y, p[1]], 1], [out, off]);
+      m.facing(at(a, -wide), at(b, -wide), at(b, wide), at(a, wide), way, paint);
+    }
+    if (i < 3) for (const y of [-0.5, 0, 0.5]) m.bar([a[0], y * wide, a[1] + 0.03], [b[0], y * wide, b[1] + 0.03], 0.05, 'sideDark');
+  }
+  m.bar([hood[0][0], -wide, hood[0][1]], [hood[0][0], wide, hood[0][1]], 0.05, 'metal');
+
+  // The cheeks, with the drive of the drum outside them, and the lamps on the hood.
+  const edge = [[x + 0.5 * tip, -0.97 * hz], [x + 0.86 * tip, z], ...hood].flat(), elbow = [x - 1.15 * tip, 0.45 * hz];
+  for (const side of SIDES) {
+    const outer = side * hy, lamp = side * 0.72 * wide;
+    m.prism([0, 0, 0], [0, 1, 0], [1, 0, 0], [0, 0, 1], edge, Math.min(side * wide, outer), Math.max(side * wide, outer), 'side');
+    drum(m, x, z, outer, outer + side * 0.07, 0.5 * r, 'sideDark');
+    drum(m, x, z, outer, outer + side * 0.12, 0.24 * r, 'metal');
+    drum(m, ...elbow, outer, outer + side * 0.12, 0.28 * r, 'metal');
+    m.bar([x, outer + side * 0.04, z], [elbow[0], outer + side * 0.04, elbow[1]], 0.07, 'sideDark');
+    m.box([x - 0.12, lamp - 0.1, top], [x + 0.06, lamp + 0.1, top + 0.16], 'sideDark').box([x + 0.06, lamp - 0.08, top + 0.02], [x + 0.08, lamp + 0.08, top + 0.14], 'lamp');
+  }
+
+  // The blade behind the drum, its teeth a little way in the ground.
+  const lip = x - 0.35 * tip, teeth = Math.max(5, Math.round(sy / 0.35));
+  m.box([heel, -wide, -hz], [lip, wide, -hz + 0.05 * sz], 'metal', { front: 0.15 * tip });
+  for (let i = 0; i < teeth; i++) {
+    const y = ((i + 0.5) / teeth * 2 - 1) * 0.96 * wide;
+    m.bar([lip - 0.1 * tip, y, -hz + 0.03 * sz], [lip + 0.22 * tip, y, -hz - 0.03], 0.045, 'metal');
+  }
+
+  // The throat and the arms, to a little way into the hull, whose front can lean back.
+  const into = rear - HEAD_GAP - 0.35, throat = 0.42 * wide;
+  m.box([rear - 0.3 * HEAD_GAP, -1.25 * throat, -0.5 * hz], [rear + 0.02, 1.25 * throat, 0.5 * hz], 'sideDark').box([into, -throat, -0.4 * hz], [rear, throat, 0.4 * hz], 'dark');
+  for (const side of SIDES) {
+    const y = side * 0.72 * wide;
+    m.box([rear - 0.05, y - 0.16, -0.35 * hz], [rear + 0.06, y + 0.16, 0.45 * hz], 'sideDark').bar([rear, y, -0.15 * hz], [into, y, -0.15 * hz], 0.1, 'side').bar([rear, y, 0.3 * hz], [into, y, 0.3 * hz], 0.055, 'metal');
+  }
+  m.turn = null;
+}

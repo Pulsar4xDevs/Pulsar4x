@@ -146,7 +146,7 @@ public partial class ArmyTests
 
     /// <summary>Pictures to look at of whole units from outside. Run by name, with a folder for them in GROUND_DESIGNER_PICTURES.</summary>
     [Explicit("Writes pictures to look at.")]
-    [TestCase("aircraft"), TestCase("rotorcraft"), TestCase("vehicles"), TestCase("half-track-and-walker"), TestCase("more")]
+    [TestCase("aircraft"), TestCase("rotorcraft"), TestCase("vehicles"), TestCase("half-track-and-walker"), TestCase("harvester"), TestCase("more")]
     public void PicturesOfTheOutside(string of)
     {
         string folder = Environment.GetEnvironmentVariable("GROUND_DESIGNER_PICTURES") ?? Path.Combine(Path.GetTempPath(), "exterior-hull-wings-previews");
@@ -206,6 +206,11 @@ public partial class ArmyTests
                     OpenUnitDesigner(screen, design);
                     All(design, far);
                 }
+            if (of == "harvester")
+            {
+                OpenUnitDesigner(screen, "spice-harvester");
+                All("harvester", 30);
+            }
             if (of == "half-track-and-walker")
             {
                 OpenWalker(screen, 2, 1.5);

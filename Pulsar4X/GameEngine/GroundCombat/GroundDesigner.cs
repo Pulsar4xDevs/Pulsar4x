@@ -155,6 +155,8 @@ public static class GroundDesigner
             // With thrusters it flies wherever the gravity is low enough, and is judged where it is raised.
             if (flies && GroundFlight.Rate(parts, air, parts.Any(p => p.Lift == GroundLiftKind.Thrusters) ? FlightWorld.Earth with { GravityMs2 = GroundWorlds.LowGravityMs2 } : FlightWorld.Earth) is { Problem.Length: > 0 } rating)
                 return rating.Problem;
+            if (parts.FirstOrDefault(p => p.HarvestKgPerDay > 0) is { } digs && (flies || GroundFloating.HasDeck(parts)))
+                return $"{digs.Name} digs in the ground: it is for a vehicle on tracks, wheels or legs.";
             if (flies && parts.FirstOrDefault(p => p.RationsKg > 0) is { } unneeded)
                 return $"{unneeded.Name} is for a unit on the ground: the crew of an aircraft eats at its base. Take it off.";
             if (flies && guns.Count == 0 && parts.All(p => !p.Observer))

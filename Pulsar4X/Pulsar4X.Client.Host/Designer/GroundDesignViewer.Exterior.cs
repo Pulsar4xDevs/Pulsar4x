@@ -517,8 +517,8 @@ public sealed partial class GroundDesignViewer
     /// <summary>Of the figures of parts in the hull, only what comes out of its plates: a round body is narrower than they are here and there.</summary>
     void LeaveOutWhatIsInside(GroundDesignPreview shown, ReplayModel3D model)
     {
-        // All but the frames of tracks under the hull, which are open too.
-        if (shown.Blocks.Any(b => b.Open && !b.Name.StartsWith("track frame ")))
+        // All but the frames of tracks under the hull and the head of a harvester, which are open too.
+        if (shown.Blocks.Any(b => b.Open && b.Name != "harvester head" && !b.Name.StartsWith("track frame ")))
             return;
         var body = shown.Blocks.Where(b => b.Name is "hull" or "turret" or "deckhouse" or "casemate" or "hood" or "storey").ToList();
         bool Inside(Vector3 at) => body.Any(b =>

@@ -57,6 +57,14 @@ public class CanopusSpiceGroundUnitTests
         Assert.That(stockAfter - stockBefore, Is.EqualTo((long)Math.Floor(rigKgPerDay * accessibility)), "one crawler's rig, at the deposit's accessibility; the tank squad harvests nothing");
         Assert.That(arrakis.Manager!.GetAllEntitiesWithDataBlob<ArmyDB>().Count(), Is.EqualTo(1), "no worms on a calm day");
 
+        // With its head wrecked it is as fit as before, and harvests nothing until that is repaired.
+        var convoy = harvesters.Need<ArmyDB>();
+        var whole = convoy.Groups;
+        convoy.Groups = whole.Select(g => g with { Members = g.Members.Select(m => m.DesignId == SpiceHarvesting.HarvesterDesignId ? m with { Condition = GroundCondition.HarvesterOut } : m).ToList() }).ToList();
+        SpiceHarvesting.TickDay(game, day1);
+        Assert.That(CargoMath.GetUnitsStored(colony.Need<CargoStorageDB>(), spice, false), Is.EqualTo(stockAfter), "a wrecked head digs nothing");
+        convoy.Groups = whole;
+
         // Guaranteed worm strike: spawns a real sandworm army under the Arrakis Sandworms creature faction,
         // does NOT abstractly delete any harvester member, and enters a real ground battle via normal rules.
         var wormEvents = new List<Event>();

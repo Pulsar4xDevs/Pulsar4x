@@ -164,6 +164,7 @@ public static class GroundSceneBuilder
                 GroundComponentKind.Gun => (c.Secondary ? GroundPartRole.Minor : GroundPartRole.Weapon, ModuleRole.Weapon, BlockContents.Machinery),
                 GroundComponentKind.Ammunition when c.Secondary => (GroundPartRole.Minor, ModuleRole.Cargo, BlockContents.Cargo),
                 GroundComponentKind.Equipment when c.RationsKg > 0 => (GroundPartRole.Minor, ModuleRole.Cargo, BlockContents.Cargo),
+                GroundComponentKind.Equipment when c.HarvestKgPerDay > 0 => (GroundPartRole.Harvester, ModuleRole.Structure, BlockContents.Machinery),
                 GroundComponentKind.Equipment when c.SupplyPoints <= 0 => (GroundPartRole.Minor, ModuleRole.Sensor, BlockContents.Machinery),
                 // Supplies are mostly ammunition, and go off like it.
                 GroundComponentKind.Ammunition or GroundComponentKind.Equipment => (GroundPartRole.Ammunition, ModuleRole.Magazine, BlockContents.Explosive),
@@ -178,16 +179,27 @@ public static class GroundSceneBuilder
         var blocks = parts.Select(p => Block(p, new Vec2d(p.CentreM.X, p.CentreM.Y), p.SizeM.X, p.SizeM.Y)).ToList();
         var stations = hull.Blocks.Count > 0 ? GroundHullShape.Outline(hull.Blocks) : hull.Stations;
         double halfLength = stations.Max(s => Math.Abs(s.XM)), halfWidth = stations.Max(s => s.HalfWidthM);
-        return Target(design, data, stations, new List<Stretch> { new(null, null, hull.Layers) }, 0, parts, blocks, halfLength, halfWidth, 2 * stations.Max(s => s.HalfHeightM),
-            HullZone.Bow, HullZone.Stern, isPerson: false, hull.Blocks.Count > 0 ? GroundHullShape.Faces(hull.Blocks) : null);
+        var stretches = new List<Stretch> { new(null, null, hull.Layers) };
+        var (rear, front) = (-halfLength, halfLength);
+        // Nothing else is beside the head of a harvester, so that stretch of the hull has the sheet round it and no armour.
+        if (hull.Blocks.FirstOrDefault(b => b.Name == GroundHullWrap.HeadBlock) is { } head)
+        {
+            const double gap = GroundHullWrap.HeadGapM / 2;
+            stretches.Add(new(head.Levels[0].RearM - gap, head.Levels[0].FrontM + gap, new() { new() { Zones = Enum.GetValues<HullZone>().ToList(), Material = GroundHullWrap.HeadMaterial, ThicknessMm = GroundHullWrap.HeadSheetMm } }));
+            var armoured = GroundHullShape.Outline(hull.Blocks.Where(b => b != head).ToList());
+            (rear, front) = (armoured[0].XM, armoured[^1].XM);
+        }
+        return Target(design, data, stations, stretches, (rear + front) / 2, parts, blocks, halfLength, halfWidth, 2 * stations.Max(s => s.HalfHeightM),
+            HullZone.Bow, HullZone.Stern, isPerson: false, hull.Blocks.Count > 0 ? GroundHullShape.Faces(hull.Blocks) : null, (rear, front));
     }
 
     /// <summary>Both scenes, from the shape, the layers over it (outermost first) and the parts in it.</summary>
     /// <param name="cut">Where along X the Simple scene's layers are taken from.</param>
     /// <param name="front">The zone facing the Simple scene's +X, <paramref name="rear"/> the one facing -X; its sides are Broadside.</param>
     /// <param name="faces">The shape when it is no tube through the <paramref name="stations"/>, which are then its outline.</param>
+    /// <param name="armour">From where to where along X the Simple scene has armour; null: from end to end.</param>
     static GroundTarget Target(GroundDesignBlueprint design, ModDataStore data, List<GroundStationBlueprint> stations, List<Stretch> stretches, double cut,
-        List<Part> parts, List<SceneBlock> blocks, double halfX, double halfY, double depth, HullZone front, HullZone rear, bool isPerson, List<HullFace>? faces = null)
+        List<Part> parts, List<SceneBlock> blocks, double halfX, double halfY, double depth, HullZone front, HullZone rear, bool isPerson, List<HullFace>? faces = null, (double Rear, double Front)? armour = null)
     {
         if (stations.Count < 2)
             throw new ArgumentException("its shape needs at least two stations");
@@ -231,10 +243,11 @@ public static class GroundSceneBuilder
             return new SceneBlock(ShipSceneBuilder.ArmorPrefix + id, BlockShape.Rectangle, bounds, main.MaterialKey, BondKind.Welded, BlockContents.Armor,
                 bounds.Area * depth * materials[main.MaterialKey].DensityKgM3, thickness);
         }
-        blocks.Add(Side("front", front, new Rect2d(halfX, -halfY, 0, 2 * halfY)));
-        blocks.Add(Side("rear", rear, new Rect2d(-halfX, -halfY, 0, 2 * halfY)));
-        blocks.Add(Side("left", HullZone.Broadside, new Rect2d(-halfX, halfY, 2 * halfX, 0)));
-        blocks.Add(Side("right", HullZone.Broadside, new Rect2d(-halfX, -halfY, 2 * halfX, 0)));
+        var (from, to) = armour ?? (-halfX, halfX);
+        blocks.Add(Side("front", front, new Rect2d(to, -halfY, 0, 2 * halfY)));
+        blocks.Add(Side("rear", rear, new Rect2d(from, -halfY, 0, 2 * halfY)));
+        blocks.Add(Side("left", HullZone.Broadside, new Rect2d(from, halfY, to - from, 0)));
+        blocks.Add(Side("right", HullZone.Broadside, new Rect2d(from, -halfY, to - from, 0)));
         var outline = new List<Vec2d> { new(-halfX, -halfY), new(halfX, -halfY), new(halfX, halfY), new(-halfX, halfY) };
         var slice = new SceneSlice(ShipSceneBuilder.PlanSliceId, 2 * halfX, 2 * halfY, depth, outline, blocks);
 

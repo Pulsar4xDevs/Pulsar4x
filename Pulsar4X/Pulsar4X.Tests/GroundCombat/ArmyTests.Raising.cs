@@ -247,6 +247,6 @@ public partial class ArmyTests
         Assert.That(Problem("", 4, _heavyTank), Is.Empty);
         // Every design of the game data is one a player could make.
         foreach (var design in server.GetGroundForces(session).Designs)
-            Assert.That(server.PreviewGroundDesign(session, new GroundDesignSpec("Test", design.Species, design.Components, design.Members) { CustomHull = design.CustomHull }).Problem, Is.Empty, design.Name);
+            Assert.That(server.PreviewGroundDesign(session, new GroundDesignSpec("Test", design.Species, design.Components, design.Members) { CustomHull = design.CustomHull, Fittings = design.Fittings }).Problem, Is.Empty, design.Name);
     }
 }

@@ -26,6 +26,8 @@ namespace Pulsar4X.Blueprints
         Fuel,
         /// <summary>A track of a vehicle that has several sets of them: it goes on, slower, as long as each side has one left (<see cref="Pulsar4X.GroundCombat.GroundCondition.TrackOut"/>). It is lost at the same damage as <see cref="Mobility"/>.</summary>
         Track,
+        /// <summary>The head of a harvester: nothing is harvested without it (<see cref="Pulsar4X.GroundCombat.GroundCondition.HarvesterOut"/>). It is lost at the same damage as a <see cref="Weapon"/>.</summary>
+        Harvester,
     }
 
     /// <summary>What a selectable ground component is: which bay takes it and what its loss means.</summary>

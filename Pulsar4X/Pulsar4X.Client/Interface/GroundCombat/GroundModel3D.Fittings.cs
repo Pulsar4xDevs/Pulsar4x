@@ -521,6 +521,95 @@ internal sealed partial class GroundModel3D
         return model;
     }
 
+    /// <summary>
+    /// The head of a harvester: a drum across the way ahead, with rows of teeth that wind round it from both ends to the middle, in a hood between two cheeks. Under it a blade scrapes up what is
+    /// left, and behind it the throat and two lifting arms go to the hull. It stands on the ground.
+    /// </summary>
+    /// <param name="gapM">From the head to the hull.</param>
+    /// <param name="ahead">1 in front of the hull, -1 behind it.</param>
+    public static GroundModel3D MakeHarvesterHead(Vector3 size, float gapM, int ahead)
+    {
+        const int around = 9;
+        var half = size / 2;
+        float tip = 0.4f * size.Z, drum = 0.74f * tip, x = half.X - tip, z = -half.Z + tip, cheek = 0.035f * size.Y, wide = half.Y - cheek;
+        var model = Fitting(half.Z).Round(new(x, -wide, z), new(x, wide, z), drum, drum, GroundPaint.SideDark, GroundPaint.Dark, 24);
+        Vector3 Round(float angle, float radius, float y) => new(x + radius * MathF.Cos(angle), y, z + radius * MathF.Sin(angle));
+        int rows = Math.Max(6, (int)MathF.Round(wide / 0.22f));
+        for (int row = 0; row < rows; row++)
+            for (int i = 0; i < around; i++)
+                foreach (int side in new[] { -1, 1 })
+                {
+                    // A bucket with a tooth on its edge.
+                    float angle = (i + 2.2f * row / rows) * MathF.Tau / around, y = side * (row + 0.5f) * wide / rows;
+                    model.Bar(Round(angle, 0.95f * drum, y), Round(angle - 0.1f, 0.88f * tip, y), 0.36f * wide / rows, GroundPaint.Side);
+                    model.Bar(Round(angle - 0.08f, 0.86f * tip, y), Round(angle - 0.2f, tip, y), 0.16f * wide / rows, GroundPaint.Metal);
+                }
+
+        // The hood goes over the drum in flat plates, from high in front to the throat behind.
+        float over = 1.1f * tip, rear = -half.X, top = half.Z;
+        var hood = new List<Vector2> { new(x + 0.62f * over, z + 0.86f * over), new(x, top - 0.02f * size.Z), new(x - 0.9f * over, top - 0.02f * size.Z), new(rear, 0.55f * half.Z), new(rear, -0.55f * half.Z), new(x - 1.05f * over, -0.96f * half.Z) };
+        for (int i = 0; i + 1 < hood.Count; i++)
+        {
+            Vector2 a = hood[i], b = hood[i + 1], along = Vector2.Normalize(b - a);
+            var outwards = new Vector3(along.Y, 0, -along.X);
+            // Seen from both sides, since the hood is open in front.
+            foreach (bool outside in new[] { true, false })
+            {
+                var off = outside ? 0.03f * outwards : Vector3.Zero;
+                model.Facing(new Vector3(a.X, -wide, a.Y) + off, new Vector3(b.X, -wide, b.Y) + off, new Vector3(b.X, wide, b.Y) + off, new Vector3(a.X, wide, a.Y) + off, outside ? outwards : -outwards, outside ? GroundPaint.Side : GroundPaint.Dark);
+            }
+            if (i < 3)
+                foreach (float y in new[] { -0.5f, 0, 0.5f })
+                    model.Bar(new(a.X, y * wide, a.Y + 0.03f), new(b.X, y * wide, b.Y + 0.03f), 0.05f, GroundPaint.SideDark);
+        }
+        model.Bar(new(hood[0].X, -wide, hood[0].Y), new(hood[0].X, wide, hood[0].Y), 0.05f, GroundPaint.Metal);
+
+        // The cheeks, with the bearings and the drive of the drum outside them.
+        var edge = new[] { new Vector2(x + 0.5f * tip, -0.97f * half.Z), new Vector2(x + 0.86f * tip, z), hood[0], hood[1], hood[2], hood[3], hood[4], hood[5] };
+        var middle = new Vector2(x - 0.5f * tip, z);
+        foreach (int side in new[] { -1, 1 })
+        {
+            float inner = side * wide, outer = side * half.Y;
+            for (int i = 0; i < edge.Length; i++)
+            {
+                Vector2 a = edge[i], b = edge[(i + 1) % edge.Length];
+                foreach (var (y, way) in new[] { (outer, side), (inner, -side) })
+                    model._faces.Add(new Face(new(middle.X, y, middle.Y), way > 0 ? new(b.X, y, b.Y) : new(a.X, y, a.Y), way > 0 ? new(a.X, y, a.Y) : new(b.X, y, b.Y), way * Vector3.UnitY, GroundPaint.Side, false));
+                var out_ = (a + b) / 2 - middle;
+                model.Facing(new(a.X, inner, a.Y), new(b.X, inner, b.Y), new(b.X, outer, b.Y), new(a.X, outer, a.Y), new(out_.X, 0, out_.Y), GroundPaint.SideDark);
+            }
+            model.Drum(x, z, outer, outer + side * 0.07f, 0.5f * drum, GroundPaint.SideDark).Drum(x, z, outer, outer + side * 0.12f, 0.24f * drum, GroundPaint.Metal);
+            model.Bar(new(x, outer + side * 0.04f, z), new(x - 1.15f * tip, outer + side * 0.04f, 0.45f * half.Z), 0.07f, GroundPaint.SideDark).Drum(x - 1.15f * tip, 0.45f * half.Z, outer, outer + side * 0.12f, 0.28f * drum, GroundPaint.Metal);
+            model.Box(new(hood[1].X - 0.12f, side * 0.72f * wide - 0.1f, top - 0.02f * size.Z), new(hood[1].X + 0.06f, side * 0.72f * wide + 0.1f, top + 0.14f), GroundPaint.SideDark)
+                .Box(new(hood[1].X + 0.06f, side * 0.72f * wide - 0.08f, top), new(hood[1].X + 0.08f, side * 0.72f * wide + 0.08f, top + 0.12f), GroundPaint.Lamp);
+        }
+
+        // The blade behind the drum, its teeth a little way in the ground.
+        float low = -half.Z, lip = x - 0.35f * tip, heel = x - 1.05f * over;
+        model.Box(new(heel, -wide, low), new(lip, wide, low + 0.05f * size.Z), GroundPaint.Metal, front: 0.15f * tip);
+        int teeth = Math.Max(5, (int)MathF.Round(size.Y / 0.35f));
+        for (int i = 0; i < teeth; i++)
+            model.Bar(new(lip - 0.1f * tip, ((i + 0.5f) / teeth * 2 - 1) * 0.96f * wide, low + 0.03f * size.Z), new(lip + 0.22f * tip, ((i + 0.5f) / teeth * 2 - 1) * 0.96f * wide, low - 0.03f), 0.045f, GroundPaint.Metal);
+
+        // The throat and the arms, to a little way into the hull, whose front can lean back.
+        float into = rear - gapM - 0.35f, throat = 0.42f * wide;
+        model.Box(new(rear - 0.3f * gapM, -1.25f * throat, -0.5f * half.Z), new(rear + 0.02f, 1.25f * throat, 0.5f * half.Z), GroundPaint.SideDark).Box(new(into, -throat, -0.4f * half.Z), new(rear, throat, 0.4f * half.Z), GroundPaint.Dark);
+        foreach (int side in new[] { -1, 1 })
+        {
+            float y = side * 0.72f * wide;
+            model.Box(new(rear - 0.05f, y - 0.16f, -0.35f * half.Z), new(rear + 0.06f, y + 0.16f, 0.45f * half.Z), GroundPaint.SideDark).Bar(new(rear, y, -0.15f * half.Z), new(into, y, -0.15f * half.Z), 0.1f, GroundPaint.Side)
+                .Bar(new(rear, y, 0.3f * half.Z), new(into, y, 0.3f * half.Z), 0.055f, GroundPaint.Metal);
+        }
+        if (ahead < 0)
+            for (int i = 0; i < model._faces.Count; i++)
+            {
+                static Vector3 Turned(Vector3 v) => new(-v.X, -v.Y, v.Z);
+                var f = model._faces[i];
+                model._faces[i] = f with { A = Turned(f.A), B = Turned(f.B), C = Turned(f.C), Normal = Turned(f.Normal) };
+            }
+        return model;
+    }
+
     /// <summary>The smoke dischargers of one side: a cluster of four tubes for each salvo, one behind the other, that point ahead, out and up.</summary>
     public static GroundModel3D MakeDischargers(Vector3 size, int salvos, int left)
     {

@@ -110,6 +110,8 @@ public sealed record Ground3dPart(string Component, GroundComponentKind Kind, do
     public string FiredBy { get; init; } = "";
     public double SupplyPoints { get; init; }
     public bool Repairs { get; init; }
+    /// <summary>Of the head of a harvester: 1 in front of the hull, -1 behind it. 0 for all else.</summary>
+    public int HeadAhead { get; init; }
     public bool Spots { get; init; }
     public bool Radar { get; init; }
     /// <summary>What a gunner aims through.</summary>
@@ -249,7 +251,7 @@ public static class Web3dPreview
             ReplayModule3D? room = null;
             if (made != null) rooms.Remove("gear." + module.SlotId, out room);
             string firedBy = made is { Kind: GroundComponentKind.Ammunition } ? guns.FirstOrDefault(g => g.AlsoFires.Prepend(g.Round).Contains(made.Round))?.UniqueID ?? "" : "";
-            parts.Add(PartOf(module, category, made?.Name) with { Ground = made == null ? null : GroundOf(made, room) with { FiredBy = firedBy } });
+            parts.Add(PartOf(module, category, made?.Name) with { Ground = made == null ? null : GroundOf(made, room) with { FiredBy = firedBy, HeadAhead = made.HarvestKgPerDay > 0 ? shown.HeadAhead : 0 } });
         }
         foreach (var gear in rooms.Values)
         {

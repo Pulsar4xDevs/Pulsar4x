@@ -20,6 +20,7 @@ namespace Pulsar4X.GroundCombat;
 /// <item>An aircraft has its guns in the nose, then crew, ammunition and equipment, cargo and engine. Wings go under it with racks and stores
 /// under them, rotors and beating wings on top with the stores under the belly, thrusters under both sides with the stores inside, and pods with fans beside it.</item>
 /// <item>A vessel or a hovercraft has its gun on the deck in front with the ammunition under it, then the deckhouse with the crew, cargo, engine, and the drive at the stern.</item>
+/// <item>The head of a harvester is not among them: it goes in front of the hull once that is wrapped round the rest (<see cref="GroundHullWrap.Head"/>).</item>
 /// <item>A part that the player put somewhere stays there. One that arranged itself into its way goes to the nearest free place.</item>
 /// </list>
 /// Lengths are metres: to the front, to the left and up.
@@ -66,6 +67,10 @@ internal sealed class GroundHullLayout
     public static bool IsAxle(GroundComponentBlueprint part) => part.Kind == GroundComponentKind.RunningGear && part.SizeM[1] > part.SizeM[0];
 
     public static bool IsTrack(GroundComponentBlueprint part) => part.Kind == GroundComponentKind.RunningGear && part.Wheels > 1;
+
+    /// <summary>The head of a harvester, which digs in front of the hull and has no armour over it: which of the parts it is, or -1 for none. What flies or floats has it in the hull like any cargo, and so has a vehicle with nothing else in it; neither is a sound design.</summary>
+    public static int HeadOf(IReadOnlyList<GroundComponentBlueprint> parts)
+        => parts.Count < 2 || GroundFloating.HasDeck(parts) || parts.Any(p => p.Lift != GroundLiftKind.None) ? -1 : Enumerable.Range(0, parts.Count).Where(i => parts[i].HarvestKgPerDay > 0).Append(-1).First();
 
     /// <summary>The tracks of a vehicle by their sets, each a left and a right one.</summary>
     static List<List<int>> TrackSets(IReadOnlyList<GroundComponentBlueprint> parts)
@@ -140,10 +145,11 @@ internal sealed class GroundHullLayout
         bool IsPut(int i) => put[i] != null || tracks.Contains(i);
         var at = layout._at.Select((p, i) => put[i] is { } own && !tracks.Contains(i) ? own : new Vec3d(Math.Round(p.X, 3), Math.Round(p.Y, 3), Math.Round(p.Z, 3))).ToList();
         // The player's first: the others make room for them, in their order.
-        var settled = Enumerable.Range(0, parts.Count).Where(IsPut).Select(i => Box.At(at[i], parts[i])).ToList();
+        int head = HeadOf(parts);
+        var settled = Enumerable.Range(0, parts.Count).Where(i => i != head && IsPut(i)).Select(i => Box.At(at[i], parts[i])).ToList();
         for (int i = 0; i < parts.Count; i++)
         {
-            if (IsPut(i))
+            if (i == head || IsPut(i))
                 continue;
             at[i] = NearestFree(at[i], parts[i], settled);
             settled.Add(Box.At(at[i], parts[i]));
@@ -228,13 +234,14 @@ internal sealed class GroundHullLayout
         var ammunition = Those(p => p.Kind == GroundComponentKind.Ammunition && p.Rounds > 0);
         // On the main gun, wherever that comes to stand.
         var sights = guns.Count > 0 ? Those(GroundGunMounts.IsSight) : new();
-        var rest = Enumerable.Range(0, _parts.Count).Except(gear).Except(guns).Except(crew).Except(engines).Except(ammunition).Except(sights).ToList();
+        var outside = gear.Append(HeadOf(_parts)).ToList();
+        var rest = Enumerable.Range(0, _parts.Count).Except(outside).Except(guns).Except(crew).Except(engines).Except(ammunition).Except(sights).ToList();
         var small = rest.Where(i => IsSmall(_parts[i])).ToList();
         var cargo = rest.Except(small).ToList();
         bool front = _spec.Engine == GroundEnginePlace.Front || _spec.Engine == GroundEnginePlace.Auto && cargo.Count > 0;
         bool turret = _turret != null;
 
-        var inside = turret || guns.Count == 0 ? Enumerable.Range(0, _parts.Count).Except(gear).Except(guns) : Enumerable.Range(0, _parts.Count).Except(gear);
+        var inside = turret || guns.Count == 0 ? Enumerable.Range(0, _parts.Count).Except(outside).Except(guns) : Enumerable.Range(0, _parts.Count).Except(outside);
         _width = inside.Select(Wide).Append(WidthM).Max();
         _height = inside.Except(crew).Except(guns).Select(High).Append(HeightM).Max();
 

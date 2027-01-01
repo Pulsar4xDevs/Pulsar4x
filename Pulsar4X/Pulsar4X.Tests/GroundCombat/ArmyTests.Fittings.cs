@@ -30,6 +30,7 @@ public partial class ArmyTests
         ("tank", "shell-rack-75mm-he", "FillPercent", 50, 200, true), ("troop-carrier", "shell-box-30mm-ap", "FillPercent", 50, 200, true), ("attack-jet", "bomb-pair", "FillPercent", 50, 200, true),
         ("attack-rotorcraft", "rocket-load-70mm", "FillPercent", 50, 200, true), ("light-scout-tank", "scout-optics", "AperturePercent", 50, 200, true), ("light-scout-tank", "scout-optics", "Thermal", 0, 1, false), ("anti-air-vehicle", "air-search-radar", "AperturePercent", 50, 200, true),
         ("recon-jet", "recon-camera-suite", "AperturePercent", 50, 200, true), ("tank", "smoke-dischargers", "Salvos", 1, 4, false), ("recovery-truck", "recovery-rig", "SizePercent", 50, 200, true),
+        ("spice-harvester", "spice-harvester-rig", "WidthPercent", 50, 150, true), ("spice-harvester", "spice-harvester-rig", "DrumPercent", 70, 150, true),
         ("rifle-soldier", "rifle-magazines", "FillPercent", 50, 200, false),
         ("tank", "tank-engine", "PowerKw", 100, 1200, true), ("tank", "large-fuel-tank", "LengthM", 0.2, 2.4, true), ("tank", "large-fuel-tank", "WidthM", 0.2, 1.8, true), ("tank", "large-fuel-tank", "HeightM", 0.2, 1.2, true), ("fuel-truck", "tanker-tank", "LengthM", 0.5, 2.4, true), ("troop-carrier", "carrier-engine", "PowerKw", 60, 800, true), ("supply-truck", "truck-engine", "PowerKw", 40, 500, true),
         ("fighter-jet", "jet-engine", "ThrustKn", 20, 120, true), ("fighter-jet", "jet-engine", "BypassPercent", 0, 100, true), ("attack-rotorcraft", "turboshaft-engine", "ShaftKw", 600, 5000, true),
@@ -146,6 +147,24 @@ public partial class ArmyTests
                         Assert.That(top.Y, Is.EqualTo(wide / 2).Within(0.01), what);
                         Assert.That(low.Y, Is.EqualTo(-wide / 2 - 0.052).Within(0.01), what + ": joined to the hull on its inside");
                     }
+    }
+
+    /// <summary>The head of a harvester stands on the ground, with its arms to the hull behind it, or in front of it when the head is behind the hull.</summary>
+    [Test]
+    public void AHarvesterHead_FillsItsRoom_AndReachesTheHull_InFrontAndBehind()
+    {
+        foreach (var size in new[] { new Vector3(2.6f, 5.2f, 2.2f), new Vector3(1.8f, 2.6f, 1.5f), new Vector3(3.9f, 7.8f, 3.3f) })
+            foreach (int ahead in new[] { 1, -1 })
+            {
+                var (low, top) = Around(GroundModel3D.MakeHarvesterHead(size, 0.3f, ahead).Faces.Select(f => new XRayRenderer.ModuleTri(f.A, f.B, f.C, f.Normal, default)));
+                string what = $"{size}, {ahead}";
+                var (dig, arms) = ahead > 0 ? (top.X, -low.X) : (-low.X, top.X);
+                Assert.That(dig, Is.EqualTo(size.X / 2).Within(0.1), what);
+                Assert.That(arms, Is.InRange(size.X / 2 + 0.3f, size.X / 2 + 0.7f), what);
+                Assert.That(low.Z, Is.EqualTo(-size.Z / 2).Within(0.1), what);
+                Assert.That(top.Z, Is.EqualTo(size.Z / 2).Within(0.2), what);
+                Assert.That((top - low).Y, Is.EqualTo(size.Y).Within(0.3), what);
+            }
     }
 
     /// <summary>Pictures to look at of every part that is adjusted on the unit, small and large. Run by name.</summary>

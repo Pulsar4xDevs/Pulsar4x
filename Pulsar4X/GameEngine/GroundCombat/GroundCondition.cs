@@ -33,21 +33,23 @@ public enum GroundCondition
     TankOut = 128,
     /// <summary>A vehicle with several sets of tracks: one track was shot off, and it goes on, slower, on those it has left. With none left on one side it cannot move either, and so it is when it loses a second one.</summary>
     TrackOut = 256,
+    /// <summary>A harvester: its head, which has no armour, is wrecked. It harvests nothing until that is repaired (<see cref="SpiceHarvesting"/>).</summary>
+    HarvesterOut = 512,
 }
 
 /// <summary>Turns an engine's part damage into conditions. The engine says how hurt each part is; what that means is decided here only.</summary>
 public static class GroundConditions
 {
     /// <summary>What mechanics can put right on a vehicle that is not out.</summary>
-    public const GroundCondition Repairable = GroundCondition.WeaponOut | GroundCondition.MobilityOut | GroundCondition.TankOut | GroundCondition.TrackOut;
+    public const GroundCondition Repairable = GroundCondition.WeaponOut | GroundCondition.MobilityOut | GroundCondition.TankOut | GroundCondition.TrackOut | GroundCondition.HarvesterOut;
 
     /// <summary>Dead or destroyed: out, and nobody has saved it.</summary>
     public static bool IsLost(GroundCondition c) => (c & (GroundCondition.Out | GroundCondition.Stabilised)) == GroundCondition.Out;
 
-    /// <summary>How many different sets of flags a hit can have: a row counts its shots by the flags' value, in an array of this length or up to <see cref="WithoutTanks"/> when no tank and no track of several sets was lost.</summary>
-    public const int Combinations = 512;
+    /// <summary>How many different sets of flags a hit can have: a row counts its shots by the flags' value, in an array of this length or up to <see cref="WithoutTanks"/> when no tank, no track of several sets and no head of a harvester was lost.</summary>
+    public const int Combinations = 1024;
 
-    /// <summary>The same for hits that hole no tank and shoot off no track of several sets.</summary>
+    /// <summary>The same for hits that hole no tank, shoot off no track of several sets and wreck no head of a harvester.</summary>
     public const int WithoutTanks = 32;
 
     /// <param name="woundShare">Of the round (<see cref="GroundRoundBlueprint.WoundShare"/>). It counts for people only.</param>
@@ -57,7 +59,7 @@ public static class GroundConditions
         var lostShare = damage.Where(d => target.Roles.ContainsKey(d.SlotId)).ToDictionary(d => d.SlotId, d => (target.Roles[d.SlotId] == GroundPartRole.Power ? 1 : wounds) * (d.Destroyed ? 1.0 : 1.0 - d.NewHealth));
         if (lostShare.Count == 0)
             return GroundCondition.NoEffect;
-        bool Lost(string slot, GroundPartRole role) => lostShare.TryGetValue(slot, out double share) && share >= rules.LostAtDamage[role is GroundPartRole.Power or GroundPartRole.Track ? GroundPartRole.Mobility : role];
+        bool Lost(string slot, GroundPartRole role) => lostShare.TryGetValue(slot, out double share) && share >= rules.LostAtDamage[role is GroundPartRole.Power or GroundPartRole.Track ? GroundPartRole.Mobility : role == GroundPartRole.Harvester ? GroundPartRole.Weapon : role];
         bool AnyLost(GroundPartRole role) => target.Roles.Any(r => r.Value == role && Lost(r.Key, role));
         bool Hurt(string slot) => lostShare.TryGetValue(slot, out double share) && share >= rules.HurtAtDamage;
 
@@ -69,6 +71,8 @@ public static class GroundConditions
         if (AnyLost(GroundPartRole.Track))
             // The left and the right tracks have odd and even numbers in turn.
             result |= GroundCondition.TrackOut | (target.Roles.Where(r => r.Value == GroundPartRole.Track).GroupBy(r => (r.Key[^1] - '0') % 2).Any(side => side.All(r => Lost(r.Key, GroundPartRole.Track))) ? GroundCondition.MobilityOut : 0);
+        if (AnyLost(GroundPartRole.Harvester))
+            result |= GroundCondition.HarvesterOut;
         if (AnyLost(GroundPartRole.Fuel))
             result |= GroundCondition.TankOut | (target.Roles.Where(r => r.Value == GroundPartRole.Fuel).All(r => Lost(r.Key, GroundPartRole.Fuel)) ? GroundCondition.MobilityOut : 0);
         if (target.IsPerson)
@@ -85,7 +89,7 @@ public static class GroundConditions
             result |= GroundCondition.CrewHurt;
         if (crew.Count > 0 && crew.All(slot => Lost(slot, GroundPartRole.Crew)))
             result |= GroundCondition.Out;
-        var others = target.Roles.Where(r => r.Value is not (GroundPartRole.Ammunition or GroundPartRole.Minor or GroundPartRole.Fuel)).Select(r => r.Key).ToList();
+        var others = target.Roles.Where(r => r.Value is not (GroundPartRole.Ammunition or GroundPartRole.Minor or GroundPartRole.Fuel or GroundPartRole.Harvester)).Select(r => r.Key).ToList();
         if (AnyLost(GroundPartRole.Ammunition)
             && others.Count(slot => lostShare.TryGetValue(slot, out double share) && share >= 1) >= rules.CatastrophicAtShare * others.Count)
             result |= GroundCondition.Out | GroundCondition.Catastrophic;
