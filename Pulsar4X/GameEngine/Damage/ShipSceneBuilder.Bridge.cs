@@ -504,6 +504,81 @@ public static partial class ShipSceneBuilder
             stations.Add(new HullStation(xs[i], hw, hh));
             mould.Add(row);
         }
+        // Fair any remaining abrupt transition around the bridges. Moving the lower skin outward keeps every part enclosed.
+        var bridgeLimits = new List<(double X0, double X1, double Z)>();
+        foreach (var slotId in rooms)
+        {
+            var solids = volumes.Where(v => v.SlotId == slotId && v.Solid != null).Select(v => v.Solid!).ToList();
+            var room = solids.FirstOrDefault(z => z.ZoneId == "pressure-hull");
+            if (room == null) continue;
+            var bounds = solids.Select(Bounds).ToList();
+            bridgeLimits.Add((bounds.Min(b => b.X0), bounds.Max(b => b.X1),
+                room.CenterM.Z - room.HeightM / 2 + 0.78 * room.HeightM));
+        }
+        var rows = mould.Select(m => m.ToArray()).ToArray();
+        double slope = layout.Ends.SideSlope;
+        double Plain(int i, int k)
+        {
+            var (u, v) = HullSection.Unit(hull, 2 * Math.PI * k / n);
+            var st = stations[i];
+            return Math.Sqrt(st.HalfWidthM * u * st.HalfWidthM * u + st.HalfHeightM * v * st.HalfHeightM * v);
+        }
+        double Factor(int i, int k) => rows[i].All(f => f >= 1) ? 1 : rows[i][k];
+        bool Fixed(int i) => i == 0 || i == stations.Count - 1
+            || stations[i].HalfWidthM <= 1e-6 || stations[i].HalfHeightM <= 1e-6
+            || (hull.Openings?.Any(o => stations[i].XM >= o.MinXM - 1e-6 && stations[i].XM <= o.MaxXM + 1e-6) ?? false);
+
+        void FairPair(int i)
+        {
+            int j = i - 1;
+            if (!changedStations[i] && !changedStations[j]) return;
+            if (!rows[i].Any(f => f < 1) && !rows[j].Any(f => f < 1)) return;
+            double dx = stations[i].XM - stations[j].XM;
+            for (int k = 0; k < n; k++)
+            {
+                double pi = Plain(i, k), pj = Plain(j, k);
+                double ri = pi * Factor(i, k), rj = pj * Factor(j, k);
+                double allowed = Math.Max(slope * dx, Math.Abs(pi - pj));
+                if (Math.Abs(ri - rj) <= allowed + 1e-4) continue;
+                int low = ri < rj ? i : j;
+                double desired = Math.Max(ri, rj) - Math.Max(0, slope * dx) * 0.9;
+                double current = Math.Min(ri, rj);
+                if (Fixed(low) || desired <= current) continue;
+                var st = stations[low];
+                var (u, v) = HullSection.Unit(hull, 2 * Math.PI * k / n);
+                double plain = Plain(low, k);
+                if (plain <= 1e-9) continue;
+                // Leave the raised cab of every bridge standing above its roof.
+                if (v > 1e-9)
+                    foreach (var limit in bridgeLimits)
+                        if (st.XM >= limit.X0 - 1e-6 && st.XM <= limit.X1 + 1e-6)
+                        {
+                            double upward = st.HalfHeightM * v / plain;
+                            desired = Math.Min(desired, Math.Max(current, limit.Z / upward));
+                        }
+                if (desired <= current + 1e-9) continue;
+                double factor = desired / plain;
+                rows[low][k] = factor;
+                if (factor > 1)
+                {
+                    stations[low] = new HullStation(st.XM, st.HalfWidthM * factor, st.HalfHeightM * factor);
+                    for (int q = 0; q < n; q++) rows[low][q] /= factor;
+                }
+                changedStations[low] = true;
+            }
+        }
+        for (int pass = 0; pass < 2; pass++)
+        {
+            for (int i = 1; i < stations.Count; i++) FairPair(i);
+            for (int i = stations.Count - 1; i >= 1; i--) FairPair(i);
+        }
+        for (int i = 0; i < mould.Count; i++)
+        {
+            bool same = true;
+            for (int k = 0; k < n; k++)
+                if (mould[i][k] != rows[i][k]) { same = false; break; }
+            if (!same) mould[i] = rows[i];
+        }
         return hull with { Stations = stations, Mould = mould };
     }
 }
