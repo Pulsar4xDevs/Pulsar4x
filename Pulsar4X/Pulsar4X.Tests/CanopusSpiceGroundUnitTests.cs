@@ -45,13 +45,16 @@ public class CanopusSpiceGroundUnitTests
             new Dictionary<string, int> { [SpiceHarvesting.HarvesterGroupId] = 1, ["tank-squad"] = 1 }, ArmyPosture.Defend);
 
         long stockBefore = CargoMath.GetUnitsStored(colony.Need<CargoStorageDB>(), spice, false);
+        double rigKgPerDay = game.StartingGameData.GroundComponents["spice-harvester-rig"].HarvestKgPerDay;
+        double accessibility = arrakis.Need<MineralsDB>().Minerals[spice.ID].Accessibility;
+        Assert.That(rigKgPerDay, Is.EqualTo(1000), "the crawler's rig harvests the old facility's 1,000 kg a day");
 
         // Calm day: harvests into colony stock with no worms spawned
         game.Settings.SpiceWormChancePerDay = 0;
         var day1 = game.TimePulse.GameGlobalDateTime.AddDays(1);
         SpiceHarvesting.TickDay(game, day1);
         long stockAfter = CargoMath.GetUnitsStored(colony.Need<CargoStorageDB>(), spice, false);
-        Assert.That(stockAfter, Is.GreaterThan(stockBefore), "harvester deposited spice into colony stockpile");
+        Assert.That(stockAfter - stockBefore, Is.EqualTo((long)Math.Floor(rigKgPerDay * accessibility)), "one crawler's rig, at the deposit's accessibility; the tank squad harvests nothing");
         Assert.That(arrakis.Manager!.GetAllEntitiesWithDataBlob<ArmyDB>().Count(), Is.EqualTo(1), "no worms on a calm day");
 
         // Guaranteed worm strike: spawns a real sandworm army under the Arrakis Sandworms creature faction,

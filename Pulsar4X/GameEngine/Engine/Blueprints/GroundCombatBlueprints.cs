@@ -476,6 +476,11 @@ namespace Pulsar4X.Blueprints
         public double MedicalCare { get; set; }
         /// <summary>Equipment only: it makes its unit a mechanic, who can look after so many vehicles. As <see cref="MedicalCare"/>, for vehicles.</summary>
         public double RepairSkill { get; set; }
+        /// <summary>
+        /// Equipment only: kilograms of spice that it harvests in a day, out of battle on a body with a spice deposit, before the deposit's
+        /// accessibility (<see cref="Pulsar4X.GroundCombat.SpiceHarvesting"/>). A vehicle with it needs no gun.
+        /// </summary>
+        public double HarvestKgPerDay { get; set; }
         /// <summary>Worn armour only: a suit with air of its own. Its wearer can fight in a vacuum and in bad air.</summary>
         public bool Sealed { get; set; }
         /// <summary>Equipment only: the breaching charges it holds, for fights inside ships and buildings.</summary>

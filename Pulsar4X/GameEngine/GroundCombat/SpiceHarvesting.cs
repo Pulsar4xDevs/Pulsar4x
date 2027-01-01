@@ -9,6 +9,7 @@ using Pulsar4X.Extensions;
 using Pulsar4X.Factions;
 using Pulsar4X.Factions.Ai;
 using Pulsar4X.Industry;
+using Pulsar4X.Modding;
 using Pulsar4X.Movement;
 using Pulsar4X.Names;
 using Pulsar4X.Storage;
@@ -17,8 +18,9 @@ namespace Pulsar4X.GroundCombat;
 
 /// <summary>
 /// Ground-unit spice harvesting and real sandworm ground combat encounters on Arrakis (backlog item 17).
-/// Each day, armies on a body with a spice deposit that are out of battle and carry fit
-/// <see cref="HarvesterDesignId"/> crawlers harvest spice into their home colony's stockpile.
+/// Each day, armies on a body with a spice deposit that are out of battle harvest spice into their home colony's stockpile:
+/// each member that is not out harvests the <see cref="Blueprints.GroundComponentBlueprint.HarvestKgPerDay"/> of its design's parts
+/// (the Spice Harvester Rig of the stock <see cref="HarvesterDesignId"/> crawler, or of a design of one's own).
 /// Harvesting draws sandworms (<see cref="Spice.WormsStrike"/>), which spawn as real ground combat
 /// armies under the <see cref="WormFactionName"/> creature faction at the harvesting army's site
 /// and fight through the normal ground combat battle rules (escorts fight them off).
@@ -30,7 +32,6 @@ public static class SpiceHarvesting
     public const string WormDesignId = "sandworm";
     public const string WormGroupId = "sandworm-brood";
     public const string WormFactionName = "Arrakis Sandworms";
-    public const double DefaultKgPerHarvesterPerDay = 1000.0;
 
     /// <summary>True when <paramref name="colony"/> is on a body with spice and its faction has researched Spice Harvesting.</summary>
     public static bool CanRaiseHarvester(Entity colony)
@@ -89,8 +90,8 @@ public static class SpiceHarvesting
                 if (deposit.Amount.Actual <= 0)
                     continue;
 
-                int fitHarvesters = CountFitMembers(army, HarvesterDesignId);
-                if (fitHarvesters <= 0)
+                double kgPerDay = HarvestKgPerDay(army, game.StartingGameData);
+                if (kgPerDay <= 0)
                     continue;
 
                 Entity? colony = ResolveDepositColony(system, armyEntity.FactionOwnerID, army.HomeColonyId, body.Id);
@@ -99,7 +100,7 @@ public static class SpiceHarvesting
                 if (!storage.TypeStores.ContainsKey(spiceMineral.CargoTypeID))
                     continue;
 
-                long harvested = (long)Math.Min(Math.Floor(fitHarvesters * DefaultKgPerHarvesterPerDay * deposit.Accessibility), deposit.Amount.Actual);
+                long harvested = (long)Math.Min(Math.Floor(kgPerDay * deposit.Accessibility), deposit.Amount.Actual);
                 if (harvested <= 0)
                     continue;
 
@@ -174,15 +175,17 @@ public static class SpiceHarvesting
             .FirstOrDefault(c => c.IsValid && c.FactionOwnerID == factionId && c.Need<ColonyInfoDB>().PlanetEntity?.Id == bodyId);
     }
 
-    static int CountFitMembers(ArmyDB army, string designId)
+    /// <summary>Kilograms of spice a day that the members of <paramref name="army"/> who are not out harvest, by the harvester rigs of their designs.</summary>
+    static double HarvestKgPerDay(ArmyDB army, ModDataStore data)
     {
-        int total = 0;
+        double total = 0;
         foreach (var group in army.Groups)
         {
             foreach (var member in group.Members)
             {
-                if (member.DesignId == designId && !member.Condition.HasFlag(GroundCondition.Out))
-                    total += member.Count;
+                if (member.Condition.HasFlag(GroundCondition.Out) || !data.GroundDesigns.TryGetValue(member.DesignId, out var design))
+                    continue;
+                total += member.Count * design.PartsIn(data).Sum(p => p.HarvestKgPerDay);
             }
         }
         return total;
