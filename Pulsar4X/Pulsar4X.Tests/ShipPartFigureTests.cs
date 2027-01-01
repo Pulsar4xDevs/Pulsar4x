@@ -166,8 +166,8 @@ public class ShipPartFigureTests
     /// <summary>
     /// Item 47 R2: the Command Room, the Hardened Command Room and the crew quarters, on a stock ship with no armour, where every part shows:
     /// the map's near model draws each as the designer's figure, corner for corner and in the designer's colours. Their skin is sorted
-    /// behind the windows on it (<see cref="MeshColour.Backed"/>), and the windows are not. With armour the Command Room's deck still
-    /// shows outside the hull, and the hardened room, inside, does not.
+    /// behind the windows on it (<see cref="MeshColour.Backed"/>), and the windows are not. With armour the Command Room still
+    /// shows whole (item 47 R3: no hull drawn over it), and the hardened room, inside, does not.
     /// </summary>
     [TestCase("ship-command")]
     [TestCase("ship-command-hardened")]
@@ -223,7 +223,8 @@ public class ShipPartFigureTests
                 Assert.That(Enumerable.Range(0, mesh.TriangleCount).Where(t => (mesh.Colours![t] & 0xFFFFFF) == litRgb).All(t => !MeshColour.IsBacked(mesh.Colours![t])), templateId + ": its windows are not");
             }
             else if (templateId == "ship-command")
-                Assert.That(found, Is.GreaterThan(0.2 * paints.Length), "the Command Room's deck shows outside the hull");
+                // Item 47 R3: the room is out in the open, so the map leaves out the hull over it and draws it whole, as the designer does.
+                Assert.That(found, Is.GreaterThan(0.8 * paints.Length), "the Command Room shows whole over the hull moulded round it");
             else if (templateId == "ship-command-hardened")
                 Assert.That(found, Is.EqualTo(0), "the Hardened Command Room is inside the hull");
         }

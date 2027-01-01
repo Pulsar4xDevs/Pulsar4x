@@ -99,8 +99,32 @@ namespace Pulsar4X.Damage
                 mesh.Points.Add((float)v.Y);
                 mesh.Points.Add((float)v.Z);
             }
+            // Item 47 R3: a Command Room's deck and tower are out in the open, and the hull is moulded round the room all the same. The
+            // room is drawn whole and the hull's plates inside it are left out, so the armour does not cover it, as the designer shows it.
+            // A plate is over the room when its middle, or a point up to half the room's size in under it (the armour's standoff), is in it.
+            var shown = new HashSet<string>(StringComparer.Ordinal);
+            var cutters = new List<(Hider Body, float Depth)>();
+            foreach (var module in model.Modules)
+                if (kinds.ContainsKey(module.SlotId) && !internalSlots.Contains(module.SlotId) && module.Solids != null && module.Solids.Any(s => ShipPartFigures.IsOutInTheOpen(s.Solid)))
+                {
+                    shown.Add(module.SlotId);
+                    foreach (var s in module.Solids.Where(s => !s.IsContents).Select(s => s.Solid).Distinct())
+                        cutters.Add((new Hider(s), (float)(0.5 * Math.Min(s.WidthM, s.HeightM))));
+                }
             foreach (var p in model.Plates)
             {
+                if (cutters.Count > 0 && p.Name != DesignModel3D.DoorPlateName)
+                {
+                    Vec3d a = model.Vertices[p.A], b = model.Vertices[p.B], c = model.Vertices[p.C];
+                    var middle = new Vector3((float)((a.X + b.X + c.X) / 3), (float)((a.Y + b.Y + c.Y) / 3), (float)((a.Z + b.Z + c.Z) / 3));
+                    var inward = -new Vector3((float)p.Normal.X, (float)p.Normal.Y, (float)p.Normal.Z);
+                    bool over = false;
+                    foreach (var (room, depth) in cutters)
+                        for (int k = 0; k <= 6 && !over; k++)
+                            over = room.Inside(middle + inward * (depth * k / 6));
+                    if (over)
+                        continue;
+                }
                 mesh.Triangles.Add(p.A);
                 mesh.Triangles.Add(p.B);
                 mesh.Triangles.Add(p.C);
@@ -135,7 +159,9 @@ namespace Pulsar4X.Damage
                 if (internalSlots.Contains(module.SlotId) && !module.Solids.Any(s => s.Solid.Form == SolidForm.Torus))
                     continue;
                 // The part of a straddling component inside the hull is hidden by it: only what reaches outside is kept.
-                bool Hidden(SolidMeshes.SolidTri t) => hull.Inside(t.A) && hull.Inside(t.B) && hull.Inside(t.C);
+                // Not so a room out in the open, whose hull plates are left out instead.
+                bool open = shown.Contains(module.SlotId);
+                bool Hidden(SolidMeshes.SolidTri t) => !open && hull.Inside(t.A) && hull.Inside(t.B) && hull.Inside(t.C);
                 if (!coarse)
                 {
                     Faces(module.Solids, module.Category, faces, fine);

@@ -67,6 +67,12 @@ namespace Pulsar4X.Damage
         /// <summary>A station's frame, and a plain body of one.</summary>
         public const string Frame = "station-frame", Body = "station-body";
 
+        /// <summary>
+        /// Item 47 R3: whether a solid is one the officers look out of, out in the open (a Command Room's observation deck or tower). The
+        /// map draws such a part whole, over the hull moulded round it (<see cref="ShipMapModels"/>).
+        /// </summary>
+        public static bool IsOutInTheOpen(ZoneSolid3D solid) => solid.ZoneId is "observation-deck";
+
         /// <summary>What such a solid is made of; null for any other.</summary>
         public static ShipPartPaint? PaintOf(ZoneSolid3D solid) => solid.ZoneId switch
         {
@@ -707,17 +713,8 @@ namespace Pulsar4X.Damage
                 for (int i = 0; i <= bays; i++)
                     Hoop(z, a + i * bay, frame, i == 0 || i == bays ? 1f : 0.985f, i == 0 || i == bays ? ShipPartPaint.Metal : ShipPartPaint.SidePale);
                 int big = bridge ? Math.Max(1, bays / 2) : 0;
-                float degrees = Math.Clamp(0.5f / (z.S / 2) * 57.3f, 5f, 9f);
-                int lights = Count(bay, Math.Max(0.9f, 0.16f * z.S), 1, 3);
                 for (int i = 0; i < bays - big; i++)
-                    foreach (float row in new[] { 24f, -8f, 156f, 188f })
-                        for (int j = 0; j < lights; j++)
-                        {
-                            float x = a + (i + (j + 0.5f) / lights) * bay, half = z.S / 2 * degrees / 57.3f * 0.8f;
-                            Panel(z, x - 1.45f * half, x + 1.45f * half, row - 1.45f * degrees, row + 1.45f * degrees, 0.92f, 0.962f, ShipPartPaint.Steel);
-                            // One in three is dark: somebody is asleep.
-                            Panel(z, x - half, x + half, row - degrees, row + degrees, 0.92f, 0.99f, (i * 7 + j * 3 + (int)row) % 3 == 0 ? ShipPartPaint.Glass : ShipPartPaint.Lit);
-                        }
+                    Windows(z, a + i * bay + frame, a + (i + 1) * bay - frame, i);
                 if (big > 0)
                 {
                     float x0 = b - big * bay + 0.10f * bay, x1 = b - 0.08f * bay;
@@ -740,6 +737,41 @@ namespace Pulsar4X.Damage
                     float x0 = way < 0 ? z.Aft : z.Fore - 0.03f * z.L, x1 = x0 + 0.03f * z.L, tip = way < 0 ? 0.010f * z.L : 0;
                     Loft(Ellipse(0.42f * z.S, 0.42f * z.S, 14), z.Y, z.Z, ShipPartPaint.Metal, false, (x0 + tip, 1), (x1 - 0.010f * z.L + tip, 1));
                     Loft(Ellipse(0.30f * z.S, 0.30f * z.S, 12), z.Y, z.Z, ShipPartPaint.SideDark, false, (x0, 1), (x1, 1));
+                }
+            }
+
+            /// <summary>
+            /// Item 47 R3: a habitat bay's windows, two decks of them down each side, between two stations. Near, each is an upright pane
+            /// in a frame of four bars laid round it, not under it, so no face covers another and the map's depth sort cannot put the
+            /// frame over the glass. Seen from further off (not fine) each deck of a bay is one strip of glass, which still reads as a
+            /// row of windows a few pixels high. One window in three is dark: somebody is asleep.
+            /// </summary>
+            void Windows(Zone z, float x0, float x1, int bayIndex)
+            {
+                const float pane = 0.975f, bar = 0.985f, sill = 0.992f;
+                // A window about a metre high, half as wide, on any size of room; the bars a tenth of it.
+                float degrees = Math.Clamp(0.5f / (z.S / 2) * 57.3f, 4.5f, 8.5f);
+                float high = z.S / 2 * degrees / 57.3f, wide = 0.55f * high, fa = 0.22f * degrees, fx = 0.22f * high;
+                foreach (float row in new[] { 24f, -8f, 156f, 188f })
+                {
+                    if (!_fine)
+                    {
+                        var paint = (bayIndex + (int)row) % 3 == 0 ? ShipPartPaint.Glass : ShipPartPaint.Lit;
+                        Panel(z, x0 + 0.08f * (x1 - x0), x1 - 0.08f * (x1 - x0), row - degrees, row + degrees, 0.92f, pane, paint);
+                        continue;
+                    }
+                    int lights = Count(x1 - x0, Math.Max(3.2f * wide, 0.85f), 1, 4);
+                    for (int j = 0; j < lights; j++)
+                    {
+                        float x = x0 + (j + 0.5f) / lights * (x1 - x0);
+                        var glass = (bayIndex * 7 + j * 3 + (int)row) % 3 == 0 ? ShipPartPaint.Glass : ShipPartPaint.Lit;
+                        Panel(z, x - wide, x + wide, row - degrees, row + degrees, 0.92f, pane, glass);
+                        // The frame: a post each side, a head above and a deeper sill below, each beside the pane.
+                        Panel(z, x - wide - fx, x - wide, row - degrees - 1.6f * fa, row + degrees + fa, 0.92f, bar, ShipPartPaint.Metal);
+                        Panel(z, x + wide, x + wide + fx, row - degrees - 1.6f * fa, row + degrees + fa, 0.92f, bar, ShipPartPaint.Metal);
+                        Panel(z, x - wide, x + wide, row + degrees, row + degrees + fa, 0.92f, bar, ShipPartPaint.Metal);
+                        Panel(z, x - wide, x + wide, row - degrees - 1.6f * fa, row - degrees, 0.92f, sill, ShipPartPaint.SidePale);
+                    }
                 }
             }
 
