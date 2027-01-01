@@ -18,8 +18,8 @@ namespace Pulsar4X.Tests.Weapons;
 /// <summary>
 /// No missile is shown by rule: a faction sees and draws a hostile missile only while it holds a sensor contact on it,
 /// which <see cref="MissileContacts"/> keeps up each second from the faction's own receivers. Each new contact is
-/// logged once (<see cref="EventType.ContactGained"/>); a contact regained within
-/// <see cref="Pulsar4X.Engine.Sensors.SystemSensorContacts.ReacquireLogGap"/> is flicker and is not logged again.
+/// logged once (<see cref="EventType.ContactGained"/>); when a faction
+/// regains a lost contact, that sighting is counted in the contact's one log entry.
 /// </summary>
 [TestFixture]
 [NonParallelizable]
@@ -99,7 +99,7 @@ public class MissileContactTests
     }
 
     [Test]
-    public void ANewContact_IsLoggedOnce_AndAgainOnlyWhenRegainedAfterTheGap()
+    public void ANewContact_IsLoggedOnce_AndEveryRegainCountsInTheSameEntry()
     {
         var missile = Launch();
         var now = Manager.StarSysDateTime;
@@ -115,27 +115,31 @@ public class MissileContactTests
         Assert.That(mine[0].Message, Does.StartWith("New contact: missile"));
         Assert.That(mine[0].StarDate, Is.EqualTo(now));
 
-        // Lost and regained within the gap: flicker, not logged.
+        // Lost and regained: another sighting, marked known.
         Blind(true);
         MissileContacts.Update(Manager, now.AddSeconds(10));
         Assume.That(Manager.HasSensorContact(player, missile.Id), Is.False, "lost");
         Blind(false);
         MissileContacts.Update(Manager, now.AddSeconds(11));
         Assume.That(Manager.HasSensorContact(player, missile.Id), Is.True, "regained");
-        Assert.That(gained.Count(e => e.FactionId == player && e.EntityId == missile.Id), Is.EqualTo(1), "a quick reacquire is not logged again");
+        Assert.That(gained.Count(e => e.FactionId == player && e.EntityId == missile.Id), Is.EqualTo(2), "a quick reacquire is another sighting");
 
-        // Lost for longer than the gap, then regained: logged again.
+        // Lost for longer, then regained: another sighting in the same entry.
         Blind(true);
         MissileContacts.Update(Manager, now.AddSeconds(20));
         Assume.That(Manager.HasSensorContact(player, missile.Id), Is.False, "lost again");
         Blind(false);
-        var later = now.AddSeconds(11) + Pulsar4X.Engine.Sensors.SystemSensorContacts.ReacquireLogGap;
+        var later = now.AddSeconds(11) + TimeSpan.FromHours(6);
         MissileContacts.Update(Manager, later);
         var all = gained.Where(e => e.FactionId == player && e.EntityId == missile.Id).ToList();
-        Assert.That(all, Has.Count.EqualTo(2), "regained after the gap: a new entry");
-        Assert.That(all[1].StarDate, Is.EqualTo(later));
-        Assert.That(all.Select(e => e.ContactTraits), Is.EqualTo(new[] { Pulsar4X.Api.ContactTraits.None, Pulsar4X.Api.ContactTraits.Known }),
-            "the second entry is a known contact, though the faction keeps no memory of a lost missile");
+        Assert.That(all, Has.Count.EqualTo(3), "each regain is a sighting");
+        Assert.That(all[2].StarDate, Is.EqualTo(later));
+        Assert.That(all.Select(e => e.ContactTraits), Is.EqualTo(new[] { Pulsar4X.Api.ContactTraits.None, Pulsar4X.Api.ContactTraits.Known, Pulsar4X.Api.ContactTraits.Known }),
+            "a later sighting is a known contact, though the faction keeps no memory of a lost missile");
+        var entries = ((Pulsar4X.Factions.FactionInfoDB)_kit.Faction.GetDataBlob<Pulsar4X.Factions.FactionInfoDB>()).EventLog.GetEvents()
+            .Where(e => e.EventType == EventType.ContactGained && e.EntityId == missile.Id).ToList();
+        Assert.That(entries, Has.Count.EqualTo(1));
+        Assert.That(entries[0].SightingCount, Is.EqualTo(3));
         Assert.That(gained.Any(e => e.FactionId == _enemy.Id && e.EntityId == missile.Id), Is.False, "a side does not log its own missile");
     }
 }

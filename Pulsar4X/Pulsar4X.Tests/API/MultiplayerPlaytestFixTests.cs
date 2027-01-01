@@ -52,7 +52,7 @@ namespace Pulsar4X.Tests
 
         [TestCase(true)]
         [TestCase(false)]
-        public void AShipContact_IsLoggedAgainOnlyAfterTheReacquireGap_WithOneHumanOrSeveral(bool severalHumans)
+        public void AShipContact_CountsEveryReSightingInOneEntry_WithOneHumanOrSeveral(bool severalHumans)
         {
             var (game, player) = EarlyTechMultiplayerStartTests.StartGame();
             var humans = game.Factions.Keys.Where(game.IsHumanFaction).OrderBy(k => k).ToList();
@@ -83,21 +83,25 @@ namespace Pulsar4X.Tests
             List<Event> Mine() => gained.Where(e => e.FactionId == observer && e.EntityId == ship.Id).ToList();
 
             var now = manager.StarSysDateTime;
-            var gap = SystemSensorContacts.ReacquireLogGap;
-            Assert.That(gap, Is.EqualTo(TimeSpan.FromHours(6)), "the default long gap");
             contacts.AddContact(new SensorContact(game.Factions[observer], ship, now));
             Assert.That(Mine(), Has.Count.EqualTo(1), "first detection is logged");
 
-            // Below the horizon for a few hours, then back: inside the gap, not logged again.
+            // Every return is counted, short gap or long, in the same entry.
+            Assert.That(game.Factions[observer].TryGetDataBlob<FactionInfoDB>(out var observerInfo), Is.True);
+            var log = observerInfo!.EventLog;
+            List<Event> Entries() => log.GetEvents().Where(e => e.EventType == EventType.ContactGained && e.EntityId == ship.Id).ToList();
+            int before = Entries().Single().SightingCount;
+            Assert.That(before, Is.GreaterThanOrEqualTo(1));
+
             contacts.RemoveContact(ship.Id);
             contacts.AddContact(new SensorContact(game.Factions[observer], ship, now.AddHours(3)));
-            Assert.That(Mine(), Has.Count.EqualTo(1), "regained within the gap: not logged again");
+            Assert.That(Entries().Single().SightingCount, Is.EqualTo(before + 1));
 
-            // Lost for longer than the gap, then back: logged again, as a known contact.
             contacts.RemoveContact(ship.Id);
-            contacts.AddContact(new SensorContact(game.Factions[observer], ship, now.AddHours(3) + gap));
-            Assert.That(Mine(), Has.Count.EqualTo(2), "regained after the gap: logged again");
-            Assert.That(Mine().Last().ContactTraits.HasFlag(ContactTraits.Known), Is.True, "a ship seen before is a known contact");
+            contacts.AddContact(new SensorContact(game.Factions[observer], ship, now.AddHours(12)));
+            Assert.That(Entries().Single().SightingCount, Is.EqualTo(before + 2));
+            Assert.That(Entries().Single().StarDate, Is.EqualTo(now.AddHours(12)));
+            Assert.That(Entries().Single().ContactTraits.HasFlag(ContactTraits.Known), Is.True, "a ship seen before is a known contact");
         }
 
         [Test]

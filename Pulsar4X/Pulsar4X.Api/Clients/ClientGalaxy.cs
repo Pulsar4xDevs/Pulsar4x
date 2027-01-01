@@ -91,7 +91,7 @@ internal sealed class ClientGalaxy : IClientGalaxy
     }
 
     internal void AddLogEvents(IEnumerable<LogEvent> events)
-        => _eventLog.AddRange(events);
+        => ContactLogEntries.Append(_eventLog, events);
 
     internal void SetKnownSystems(IEnumerable<SystemSummary> summaries)
     {

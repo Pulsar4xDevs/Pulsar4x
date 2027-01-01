@@ -81,7 +81,7 @@ namespace Pulsar4X.Client
         /// <summary>True when this filter shows the game-log event <paramref name="e"/>.</summary>
         public bool Shows(LogEvent e, int viewerFactionId) => Shows(CategoryOf(e, viewerFactionId), TextOf(e), e.EntityName);
 
-        static string TextOf(LogEvent e) => e.EventType + " " + e.EntityName + " " + e.Message;
+        static string TextOf(LogEvent e) => e.EventType + " " + e.EntityName + " " + GameLogWindow.DisplayMessage(e);
 
         /// <summary>A ship's-log filter on its lines: the line's own category, the search on its text. There is no entity filter.</summary>
         public List<ShipLogLine> Apply(IReadOnlyList<ShipLogLine> lines)
