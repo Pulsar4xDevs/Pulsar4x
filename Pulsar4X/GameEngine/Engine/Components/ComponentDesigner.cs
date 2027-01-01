@@ -5,6 +5,7 @@ using Newtonsoft.Json;
 using Pulsar4X.Blueprints;
 using Pulsar4X.Datablobs;
 using Pulsar4X.DataStructures;
+using Pulsar4X.Energy;
 using Pulsar4X.Engine;
 using Pulsar4X.Extensions;
 using Pulsar4X.Factions;
@@ -418,6 +419,9 @@ namespace Pulsar4X.Components
 
         readonly FactionDataStore _factionDataStore;
         internal FactionDataStore FactionData => _factionDataStore;
+
+        /// <summary>The solar cells last worked out for this design and the choices they come from (<see cref="SolarPanelInputs.Cells"/>).</summary>
+        internal (string Key, SolarCellStack Cells)? LastSolarCells;
 
         /// <summary>Build energy of one unit, kWh (energy economy phase 3).</summary>
         public double EnergyCostValue => _design.EnergyCost;

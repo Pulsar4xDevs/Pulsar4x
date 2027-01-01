@@ -214,12 +214,12 @@ public class StarTypeTests
         var system = Generate(3);
         var star = StarsOf(system)[0];
         var info = star.Blob<StarInfoDB>();
-        var panel = new EnergySolarGenerationAtb(550, 300, 20, 10, 100);
+        var panel = SolarSpectrumTests.OneLayer(1110, 0.5, 100);
         double at = Math.Max(Au, 3 * star.Blob<MassVolumeDB>().RadiusInM);
         double output = EnergyGenHotloopProcessor.SolarAt(system, star.Blob<Movement.PositionDB>().AbsolutePosition + new Vector3(at, 0, 0), new[] { panel });
         AssertFinite(output, info.Class + " solar output");
         if (StarTypes.IsNeutronStarOrBlackHole(kind.type) || StarTypes.IsBrownDwarf(kind.type))
-            Assert.That(output, Is.Zero, info.Class + " gives a panel nothing");
+            Assert.That(output, Is.LessThan(3), info.Class + " gives a panel next to nothing: under a tenth of the 30 kW it makes at the Sun, and only from X-rays");
         else if (StarTypes.IsClassicType(kind.type) && kind.type != SpectralType.M || kind.type == SpectralType.W)
             Assert.That(output, Is.GreaterThan(0), info.Class);
     }

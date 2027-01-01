@@ -283,8 +283,6 @@ public static class ComponentUpgradeHelper
         "Efficiency",
         "Cell Efficiency",
         "Generator Efficiency",
-        "Best Efficiency",
-        "Worst Efficiency",
         "Size Efficiency",
         "Exhaust Velocity",
         "Thrust",

@@ -327,10 +327,8 @@ All placeholders, all in `ThrumbroodSettings` (per faction; the two pairs marked
 | `Density_kgm3` | `1_000` | core |
 | `OrganTemplates` | `(table, see code)` | core |
 | `SolarArea_m2PerKg` | `1` | core |
-| `SolarPeakWavelength_nm` | `550` | core |
-| `SolarBandwidth_nm` | `300` | core |
-| `SolarBestEfficiency_pct` | `24.4` | core |
-| `SolarWorstEfficiency_pct` | `12.2` | core |
+| `SolarCutoff_nm` | `700` | core |
+| `SolarQuality` | `0.332` | core |
 | `StoreKJPerKg` | `500` | core |
 | `StoreCRate` | `1` | core |
 | `StoreEfficiency` | `0.9` | core |

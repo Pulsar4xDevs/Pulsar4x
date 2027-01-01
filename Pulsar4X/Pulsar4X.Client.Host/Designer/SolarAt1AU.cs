@@ -77,7 +77,7 @@ namespace Pulsar4X.Client
                 : "the system being viewed (" + SystemName + ")";
             return whatAbsorbs + " 1 AU from " + StarName + " (L = "
                 + Luminosity.ToString("0.00") + "), the main star of " + where + ".\n"
-                + "Uses the star's emission spectrum and each panel's absorption band, as the running ship does.\n"
+                + "Uses the star's spectrum and the cells of each panel, as the running ship does.\n"
                 + "Output falls with the square of distance and differs around other stars.";
         }
 

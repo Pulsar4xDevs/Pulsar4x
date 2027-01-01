@@ -229,7 +229,7 @@ namespace Pulsar4X.Client
                 : "at " + name + "'s distance from " + star!.GetName(factionId) + " now (" + au.ToString("0.000", Inv) + " AU)";
             if ((light ?? SensorDesignPreview.StarFor(body, factionId)) is { } lit)
                 rows.Add(new PreviewRow("Lit by", $"{lit.Name}, peak {lit.Peak_nm:0} nm, {lit.Flux_Wm2:0} W/m²",
-                    "A panel works best with its ideal absorption wavelength at the star's peak (\"Tune to star\"),\nand gives less under a star of another colour."));
+                    "How well a panel does depends on the colour of the light: its cells lose all that is redder than their cutoff,\nand part of what is bluer."));
             rows.Add(new PreviewRow(
                 "Solar Output (" + au.ToString("0.00", Inv) + " AU)",
                 double.IsFinite(space) ? Stringify.Power(space) : "unknown",
@@ -388,10 +388,6 @@ namespace Pulsar4X.Client
                 "On " + name + ": " + string.Join(";\n", parts) + ".\nOutside its range the part supports no one there.", Verdict(ok)));
             return rows;
         }
-
-        /// <summary>The designer's input for the wavelength its solar panels absorb best, or null (a prefab's is fixed).</summary>
-        public static ComponentDesignProperty? SolarWavelength(ComponentDesigner designer)
-            => designer.ComponentDesignProperties.TryGetValue("Ideal Absorption Wavelength", out var wavelength) && wavelength.IsEnabled ? wavelength : null;
 
         /// <summary>All the preview rows for the part being designed, at <paramref name="body"/>.</summary>
         /// <param name="light">For a sensor or solar panels: a preset star to light them instead of the body's (<see cref="SensorDesignPreview.Presets"/>).</param>

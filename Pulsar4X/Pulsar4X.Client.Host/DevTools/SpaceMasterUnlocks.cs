@@ -6,8 +6,8 @@ using Pulsar4X.Factions;
 namespace Pulsar4X.Client;
 
 /// <summary>
-/// Space Master: the rows of the Unlocks tab, one per tech, component template, cargo type, cargo good, armour or industry type a
-/// faction's data knows, locked or not, and the unlocks the tab's buttons make (<see cref="FactionDataStore.Unlock"/>, which only
+/// Space Master: the rows of the Unlocks tab, one per tech, component template, cargo type, cargo good, armour, industry type or solar
+/// cell material a faction's data knows, locked or not, and the unlocks the tab's buttons make (<see cref="FactionDataStore.Unlock"/>, which only
 /// adds). No ImGui here, so the tab's logic is tested on its own.
 /// </summary>
 public static class SpaceMasterUnlocks
@@ -20,10 +20,11 @@ public static class SpaceMasterUnlocks
         CargoGood,
         Armor,
         IndustryType,
+        SolarCell,
     }
 
     /// <summary>The tab names, in <see cref="Kind"/> order.</summary>
-    public static readonly IReadOnlyList<string> KindNames = new[] { "Techs", "Component templates", "Cargo types", "Cargo goods", "Armour", "Industry types" };
+    public static readonly IReadOnlyList<string> KindNames = new[] { "Techs", "Component templates", "Cargo types", "Cargo goods", "Armour", "Industry types", "Solar cells" };
 
     /// <summary>One thing the faction may have unlocked. <paramref name="Level"/> and <paramref name="MaxLevel"/> are a tech's (else 0).</summary>
     public sealed record Row(Kind Kind, string Id, string Name, bool Unlocked, int Level = 0, int MaxLevel = 0)
@@ -84,6 +85,12 @@ public static class SpaceMasterUnlocks
                     rows.Add(new Row(kind, id, t.Name, false));
                 foreach (var (id, t) in data.IndustryTypes)
                     rows.Add(new Row(kind, id, t.Name, true));
+                break;
+            case Kind.SolarCell:
+                foreach (var (id, cell) in data.LockedSolarCells)
+                    rows.Add(new Row(kind, id, cell.Name, false));
+                foreach (var (id, cell) in data.SolarCells)
+                    rows.Add(new Row(kind, id, cell.Name, true));
                 break;
         }
 

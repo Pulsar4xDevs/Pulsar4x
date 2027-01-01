@@ -253,13 +253,13 @@ namespace Pulsar4X.Tests
             string battery = CreatePart(session, "battery-bank", "Solar Ship Battery");
             string solar = CreatePart(session, "solarArray", "Solar Ship Panel");
             Info(session).ComponentDesigns[solar].AttributesByType[typeof(EnergySolarGenerationAtb)] =
-                new EnergySolarGenerationAtb(550, 300, efficiency, efficiency * 0.5, area);
+                SolarSpectrumTests.OneLayer(1110, efficiency / 100, area);
             var parts = new List<ShipComponentCount> { new(engine, 1), new(battery, 1), new(solar, panelCount) };
             if (malformedCompanion)
             {
                 string bad = CreatePart(session, "solarArray", "Malformed Solar Companion");
                 Info(session).ComponentDesigns[bad].AttributesByType[typeof(EnergySolarGenerationAtb)] =
-                    new EnergySolarGenerationAtb(550, 300, 20, 10, double.NaN);
+                    SolarSpectrumTests.OneLayer(1110, 0.2, double.NaN);
                 parts.Add(new ShipComponentCount(bad, 1));
             }
             if (includeReactor)

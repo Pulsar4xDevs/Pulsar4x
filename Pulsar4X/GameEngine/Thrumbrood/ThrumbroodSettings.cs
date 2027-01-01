@@ -115,11 +115,13 @@ public class ThrumbroodSettings
 
     /// <summary>Solar organ: panel area per kg of organ (m²/kg). Output scales with it.</summary>
     public double SolarArea_m2PerKg = 1;
-    public double SolarPeakWavelength_nm = 550;
-    public double SolarBandwidth_nm = 300;
-    /// <summary>Absorption efficiency at the peak and at the band edges, percent. With the flat top of a starting panel (0.5) that makes power of 12 % of the Sun's light: between a Solar Array of tech level 0 and one of level 1. Grown, so no tech changes it.</summary>
-    public double SolarBestEfficiency_pct = 24.4;
-    public double SolarWorstEfficiency_pct = 12.2;
+    /// <summary>
+    /// The skin works as one layer of solar cells (<see cref="Pulsar4X.Energy.SolarCellStack"/>): a pigment that takes light bluer than
+    /// this, and the share, 0-1, of an ideal layer's current it gives. They make power of 12 % of the Sun's light: between
+    /// a Solar Array of tech level 0 and one of level 1. Grown, so no tech changes it.
+    /// </summary>
+    public double SolarCutoff_nm = 700;
+    public double SolarQuality = 0.332;
 
     /// <summary>Energy store organ: capacity per kg (kJ/kg; the battery-bank template is 500), C-rate (per hour) and round-trip efficiency.</summary>
     public double StoreKJPerKg = 500;

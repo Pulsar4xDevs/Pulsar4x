@@ -66,6 +66,7 @@ public class BlueprintsWindow : UniquePulsarGuiWindow<BlueprintsWindow>
                     DisplayBlueprintCategory("Industry Types", GameLifecycle.Instance!.Game!.StartingGameData.IndustryTypes.Keys.ToList());
                     DisplayBlueprintCategory("Minerals", GameLifecycle.Instance!.Game!.StartingGameData.Minerals.Keys.ToList());
                     DisplayBlueprintCategory("Processed Materials", GameLifecycle.Instance!.Game!.StartingGameData.ProcessedMaterials.Keys.ToList());
+                    DisplayBlueprintCategory("Solar Cells", GameLifecycle.Instance!.Game!.StartingGameData.SolarCells.Keys.ToList());
                     DisplayBlueprintCategory("Stars", GameLifecycle.Instance!.Game!.StartingGameData.Stars.Keys.ToList());
                     DisplayBlueprintCategory("Systems", GameLifecycle.Instance!.Game!.StartingGameData.Systems.Keys.ToList());
                     DisplayBlueprintCategory("System Bodies", GameLifecycle.Instance!.Game!.StartingGameData.SystemBodies.Keys.ToList());
@@ -103,6 +104,8 @@ public class BlueprintsWindow : UniquePulsarGuiWindow<BlueprintsWindow>
                         DisplayMineralBlueprint((MineralBlueprint)_selectedBlueprint);
                     else if(_selectedBlueprint is ProcessedMaterialBlueprint)
                         DisplayProcessedMaterialBlueprint((ProcessedMaterialBlueprint)_selectedBlueprint);
+                    else if(_selectedBlueprint is SolarCellBlueprint)
+                        DisplaySolarCellBlueprint((SolarCellBlueprint)_selectedBlueprint);
                     else if(_selectedBlueprint is StarBlueprint)
                         DisplayStarBlueprint((StarBlueprint)_selectedBlueprint);
                     else if(_selectedBlueprint is SystemBlueprint)
@@ -145,6 +148,8 @@ public class BlueprintsWindow : UniquePulsarGuiWindow<BlueprintsWindow>
             return GameLifecycle.Instance!.Game!.StartingGameData.Minerals[key];
         if(GameLifecycle.Instance!.Game!.StartingGameData.ProcessedMaterials.ContainsKey(key))
             return GameLifecycle.Instance!.Game!.StartingGameData.ProcessedMaterials[key];
+        if(GameLifecycle.Instance!.Game!.StartingGameData.SolarCells.ContainsKey(key))
+            return GameLifecycle.Instance!.Game!.StartingGameData.SolarCells[key];
         if(GameLifecycle.Instance!.Game!.StartingGameData.Stars.ContainsKey(key))
             return GameLifecycle.Instance!.Game!.StartingGameData.Stars[key];
         if(GameLifecycle.Instance!.Game!.StartingGameData.Systems.ContainsKey(key))
@@ -367,6 +372,19 @@ public class BlueprintsWindow : UniquePulsarGuiWindow<BlueprintsWindow>
                 DisplayKeyValue(kvp.Key, kvp.Value);
             }
         }
+    }
+
+    private void DisplaySolarCellBlueprint(SolarCellBlueprint cell)
+    {
+        DisplayKeyValue("Name", cell.Name);
+        DisplayKeyValue("Description", cell.Description);
+        DisplayKeyValue("Cutoff (nm)", cell.MinCutoff_nm == cell.MaxCutoff_nm ? cell.MinCutoff_nm.ToString() : $"{cell.MinCutoff_nm} - {cell.MaxCutoff_nm}");
+        DisplayKeyValue("Quality", cell.Quality.ToString());
+        DisplayKeyValue("ThinFilm", cell.ThinFilm.ToString());
+        DisplayKeyValue("KnownAtStart", cell.KnownAtStart.ToString());
+        DisplayKeyValue("Credits per m²", cell.CreditCost_perM2.ToString());
+        foreach (var (id, kg) in cell.Resources_kgPerM2)
+            DisplayKeyValue($"{id} (kg/m²)", kg.ToString());
     }
 
     private void DisplayGasBlueprint(GasBlueprint gasBlueprint)

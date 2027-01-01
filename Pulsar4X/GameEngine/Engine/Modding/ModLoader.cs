@@ -758,6 +758,9 @@ namespace Pulsar4X.Modding
                 case ModInstruction.DataType.ProcessedMaterial:
                     ApplyModGeneric<ProcessedMaterial>(baseData.ProcessedMaterials, mod, modNamespace);
                     break;
+                case ModInstruction.DataType.SolarCell:
+                    ApplyModGeneric<SolarCellBlueprint>(baseData.SolarCells, mod, modNamespace);
+                    break;
                 case ModInstruction.DataType.SystemGenSettings:
                     ApplyModGeneric<SystemGenSettingsBlueprint>(baseData.SystemGenSettings, mod, modNamespace);
                     break;

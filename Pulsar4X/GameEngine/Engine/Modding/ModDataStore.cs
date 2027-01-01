@@ -22,6 +22,8 @@ namespace Pulsar4X.Modding
         public Dictionary<string, IndustryTypeBlueprint> IndustryTypes { get; set; } = new();
         public Dictionary<string, Mineral> Minerals { get; set; } = new ();
         public Dictionary<string, ProcessedMaterial> ProcessedMaterials { get; set; } = new ();
+        /// <summary>The materials solar panels can be made of (basemod solarCells.json).</summary>
+        public Dictionary<string, SolarCellBlueprint> SolarCells { get; set; } = new ();
         public Dictionary<string, SystemGenSettingsBlueprint> SystemGenSettings { get; set; } = new ();
         public Dictionary<string, TechBlueprint> Techs { get; set; } = new ();
         public Dictionary<string, TechCategoryBlueprint> TechCategories { get; set; } = new ();

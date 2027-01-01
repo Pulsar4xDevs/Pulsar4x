@@ -208,11 +208,13 @@ public class TargetBodyPreviewTests
         var dwarf = SensorDesignPreview.Presets.Single(p => p.Name.StartsWith("Red dwarf"));
         var designer = Designer(templateId);
         double Output() => SolarAt1AU.Under(dwarf, Installed(SolarAt1AU.LivePanel(designer)!));
+        _info.Data.Unlock("solar-cell-ingaas");
+        designer.ComponentDesignProperties["Layer 1 Material"].SetValueFromDictionaryExpression("Indium gallium arsenide");
         double untuned = Output();
 
-        TargetBodyPreview.SolarWavelength(designer)!.SetValueFromInput(dwarf.Peak_nm);
+        designer.ComponentDesignProperties["Star Temperature"].SetValueFromInput(dwarf.Temperature_K);
+        designer.ComponentDesignProperties["Tuned For"].SetValueFromDictionaryExpression("This star");
 
-        Assert.That(SolarAt1AU.LivePanel(designer)!.AbsorptionWaveformCapability.WavelengthAverage_nm, Is.EqualTo(dwarf.Peak_nm).Within(0.5));
         Assert.That(Output(), Is.GreaterThan(untuned));
         var rows = TargetBodyPreview.Rows(designer, Body("Mars"), _factionId, dwarf);
         Assert.That(Row(rows, "Lit by").Value, Does.StartWith("Red dwarf"));

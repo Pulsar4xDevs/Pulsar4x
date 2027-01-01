@@ -118,8 +118,7 @@ None of these is on the "do not add LogScale" list. The ones that also have a lo
 | beam-fire-control | Tracking Speed | speed |
 | beam-fire-control | Size vs Range, Size vs TrackingSpeed | ratio, 0.25 steps |
 | reactor | Lifetime | a time (kept by caution) |
-| solarArray, solar-farm | Ideal Absorption Wavelength | wavelength |
-| solarArray, solar-farm | Bandwidth | min is TechData * 0.5 |
+| solarArray, solar-farm | Star Temperature | a temperature; set by the "Tuned for" choice, not a slider of its own |
 | thermal-plant | Output | power in MW; tests design 3.5 MW plants (`ColonyPowerEnforcementTests`); `ThermalPlantOutputTests` pins MaxMin |
 | oxidiser-turbine | Size | power in MW, as thermal |
 | fission-plant | Size | power in MW, as thermal |

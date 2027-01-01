@@ -61,6 +61,7 @@ public static class TechTreeData
         Add(unlockables, store.Armor, "armor", a => string.IsNullOrEmpty(a.ResourceID) ? a.UniqueID : a.ResourceID);
         Add(unlockables, store.CargoTypes, "cargo-type", c => c.Name);
         Add(unlockables, store.IndustryTypes, "industry-type", i => i.Name);
+        Add(unlockables, store.SolarCells, "solar-cell", c => c.Name);
         Add(unlockables, store.Minerals, "mineral", m => m.Name);
         Add(unlockables, store.ProcessedMaterials, "material", m => m.Name);
         return new TechTreeInput(techs, unlockables);
@@ -105,6 +106,7 @@ public static class TechTreeData
                         ScanFormula(prop.MaxFormula, $"Max {pname}", target, techMap, AddEffect);
                         ScanFormula(prop.MinFormula, $"Min {pname}", target, techMap, AddEffect);
                         ScanFormula(prop.StepFormula, $"Step {pname}", target, techMap, AddEffect);
+                        ScanFormula(prop.GuiIsEnabledFormula, $"Opens {pname}", target, techMap, AddEffect);
                     }
                 }
             }

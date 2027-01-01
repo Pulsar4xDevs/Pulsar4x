@@ -467,7 +467,7 @@ namespace Pulsar4X.Sensors
         public static EMWaveForm BlackbodyWaveform(double kelvin)
         {
             double peak = 2898000.0 / Math.Max(1, kelvin);
-            return new EMWaveForm(peak * 0.5, peak, peak * 3);
+            return new EMWaveForm(peak * 0.5, peak, peak * 3, Math.Max(1, kelvin));
         }
 
         /// <summary>
@@ -617,7 +617,7 @@ namespace Pulsar4X.Sensors
                 return BlackbodyWaveform(temperatureC + 273.15);
             double peak = StarPeakWavelengthNm(temperatureC);
             // The hottest stars peak below 300 nm: their light starts at a tenth of the peak, not below zero.
-            return new EMWaveForm(Math.Max(peak * 0.1, peak - 300), peak, peak + 600);
+            return new EMWaveForm(Math.Max(peak * 0.1, peak - 300), peak, peak + 600, temperatureC + 273.15);
         }
 
         /// <summary>
