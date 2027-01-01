@@ -504,7 +504,7 @@
           "ClearArcDeg": 0,
           "SideDoors": true
         },
-        "Form": "Column",
+        "Form": "Cuboid",
         "Zones": [
           {
             "Id": "wall",
@@ -615,7 +615,7 @@
           "Faces": "None",
           "ClearArcDeg": 0
         },
-        "Form": "Cylinder",
+        "Form": "Cuboid",
         "Zones": [
           {
             "Id": "pressure-hull",
@@ -1111,7 +1111,7 @@
           "ClearArcDeg": 0,
           "SpansBeam": true
         },
-        "Form": "Column",
+        "Form": "Cuboid",
         "Zones": [
           {
             "Id": "hangar",
@@ -1387,7 +1387,7 @@
           "ClearArcDeg": 0,
           "SpansBeam": true
         },
-        "Form": "Column",
+        "Form": "Cuboid",
         "Zones": [
           {
             "Id": "bay",
@@ -1493,7 +1493,7 @@
           "ClearArcDeg": 0,
           "SpansBeam": true
         },
-        "Form": "Column",
+        "Form": "Cuboid",
         "Zones": [
           {
             "Id": "truss",
@@ -1557,7 +1557,7 @@
       "UniqueID": "ship-command",
       "Name": "Command Room",
       "Formulas": {
-        "Description": "Command Room: the officer seats of a ship or station. A Captain seat makes it the bridge that runs the ship; with no captain the ship is at Helm (plotted actions only). A room with no Captain seat is an operations room: it keeps the ship at Helm if the bridge is lost. A rated Flag Deck adds the Flag Officer seat, for fleet command from a flagship or a station headquarters.",
+        "Description": "Command Room: the officer seats of a ship or station. A Captain seat makes it the bridge that runs the ship; with no captain the ship is at Helm (plotted actions only). A room with no Captain seat is an operations room: it keeps the ship at Helm if the bridge is lost. A rated Flag Deck adds the Flag Officer seat, for fleet command from a flagship or a station headquarters. It sits through the hull with its observation deck out in the open, where the officers can see, and where a hit can find it; the Hardened Command Room is the one built inside.",
         "Mass": "500 * PropertyValue('Seat Factor') * PropertyValue('Flag Deck Factor')",
         "Volume": "[Mass] * 0.1",
         "HTK": "0.5",
@@ -1575,47 +1575,47 @@
       },
       "Shape": {
         "Envelope": {
-          "Aspect": 1.5
+          "Aspect": 2.0,
+          "Height": 0.7
         },
         "Placement": {
-          "Exposure": "Internal",
-          "Faces": "None",
+          "Exposure": "External",
+          "Faces": "Fore, Port, Starboard",
           "ClearArcDeg": 0
         },
-        "Form": "Cylinder",
+        "Form": "Cuboid",
         "Zones": [
           {
             "Id": "pressure-hull",
             "Side": "Center",
             "Op": "shell",
             "X": 0.0,
-            "W": 1.0,
+            "W": 0.62,
             "H": 1.0,
             "Thickness": 0.06,
             "Resources": {
               "pressure-vessel": 1.0,
               "light-structure": 0.4
-            }
+            },
+            "ArmorLineX": 0.5
           },
           {
-            "Id": "bridge",
+            "Id": "life-support",
             "Side": "Center",
             "Op": "rect",
-            "X": 0.06,
-            "W": 0.5,
+            "X": 0.04,
+            "W": 0.14,
             "H": 0.88,
             "Resources": {
-              "light-structure": 0.6,
-              "control-unit": 0.5
-            },
-            "Contents": "crew"
+              "fluid-system": 1.0
+            }
           },
           {
             "Id": "computer-core",
             "Side": "Center",
             "Op": "rect",
-            "X": 0.56,
-            "W": 0.2,
+            "X": 0.18,
+            "W": 0.12,
             "H": 0.6,
             "Resources": {
               "control-unit": 0.5,
@@ -1623,15 +1623,30 @@
             }
           },
           {
-            "Id": "life-support",
-            "Side": "Fore",
+            "Id": "bridge",
+            "Side": "Center",
             "Op": "rect",
-            "X": 0.76,
-            "W": 0.18,
+            "X": 0.3,
+            "W": 0.29,
             "H": 0.88,
             "Resources": {
-              "fluid-system": 1.0
-            }
+              "light-structure": 0.4,
+              "control-unit": 0.5
+            },
+            "Contents": "crew"
+          },
+          {
+            "Id": "observation-deck",
+            "Side": "Fore",
+            "Op": "rect",
+            "X": 0.62,
+            "W": 0.38,
+            "H": 0.72,
+            "Resources": {
+              "light-structure": 0.2,
+              "pressure-vessel": 0.3
+            },
+            "Contents": "crew"
           }
         ],
         "Hardpoints": [
@@ -1645,7 +1660,7 @@
           {
             "Id": "data",
             "Kind": "data",
-            "X": 0.66,
+            "X": 0.24,
             "Y": 0.0,
             "Faces": "Port"
           }
@@ -1659,6 +1674,245 @@
         {
           "Name": "Flag Deck",
           "DescriptionFormula": "'None is a plain Command Room. Well, System or Sector makes it a Flag Bridge too: a seat for a Flag Officer, who runs fleet goals over a well, a system, or a system and its neighbours (System needs a rank 6 officer, Sector rank 8).'",
+          "GuiHint": "GuiEnumSelectionList",
+          "EnumTypeName" : "GameEngine.People.FlagReach",
+          "MaxFormula": "3",
+          "MinFormula": "0",
+          "StepFormula": "1",
+          "PropertyFormula": "0"
+        },
+        {
+          "Name": "Seat 1",
+          "DescriptionFormula": "'Officer seats in this room: Captain, Sensors, Weapons or Engineering. Fill one and an empty one follows, up to six; set one to None to remove it. A second seat of a role, here or in another room, is a backup: it gives nothing until the first is lost.'",
+          "GuiHint": "GuiEnumSelectionList",
+          "EnumTypeName": "GameEngine.People.OfficerSeatRole",
+          "MaxFormula": "4",
+          "MinFormula": "0",
+          "StepFormula": "1",
+          "PropertyFormula": "1"
+        },
+        {
+          "Name": "Seat 2",
+          "DescriptionFormula": "'The next officer seat in this room, or None. Several seats share one room, so each costs less than a room of its own.'",
+          "GuiHint": "GuiEnumSelectionList",
+          "GuiIsEnabledFormula": "if(PropertyValue('Seat 1') > 0, true, false)",
+          "EnumTypeName": "GameEngine.People.OfficerSeatRole",
+          "MaxFormula": "4",
+          "MinFormula": "0",
+          "StepFormula": "1",
+          "PropertyFormula": "0"
+        },
+        {
+          "Name": "Seat 3",
+          "DescriptionFormula": "'The next officer seat in this room, or None.'",
+          "GuiHint": "GuiEnumSelectionList",
+          "GuiIsEnabledFormula": "if(PropertyValue('Seat 2') > 0, true, false)",
+          "EnumTypeName": "GameEngine.People.OfficerSeatRole",
+          "MaxFormula": "4",
+          "MinFormula": "0",
+          "StepFormula": "1",
+          "PropertyFormula": "0"
+        },
+        {
+          "Name": "Seat 4",
+          "DescriptionFormula": "'The next officer seat in this room, or None.'",
+          "GuiHint": "GuiEnumSelectionList",
+          "GuiIsEnabledFormula": "if(PropertyValue('Seat 3') > 0, true, false)",
+          "EnumTypeName": "GameEngine.People.OfficerSeatRole",
+          "MaxFormula": "4",
+          "MinFormula": "0",
+          "StepFormula": "1",
+          "PropertyFormula": "0"
+        },
+        {
+          "Name": "Seat 5",
+          "DescriptionFormula": "'The next officer seat in this room, or None.'",
+          "GuiHint": "GuiEnumSelectionList",
+          "GuiIsEnabledFormula": "if(PropertyValue('Seat 4') > 0, true, false)",
+          "EnumTypeName": "GameEngine.People.OfficerSeatRole",
+          "MaxFormula": "4",
+          "MinFormula": "0",
+          "StepFormula": "1",
+          "PropertyFormula": "0"
+        },
+        {
+          "Name": "Seat 6",
+          "DescriptionFormula": "'The last officer seat in this room, or None.'",
+          "GuiHint": "GuiEnumSelectionList",
+          "GuiIsEnabledFormula": "if(PropertyValue('Seat 5') > 0, true, false)",
+          "EnumTypeName": "GameEngine.People.OfficerSeatRole",
+          "MaxFormula": "4",
+          "MinFormula": "0",
+          "StepFormula": "1",
+          "PropertyFormula": "0"
+        },
+        {
+          "Name": "Officer Seats",
+          "DescriptionFormula": "'Officer seats in this room.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "Min(1, PropertyValue('Seat 1')) + Min(1, PropertyValue('Seat 2')) + Min(1, PropertyValue('Seat 3')) + Min(1, PropertyValue('Seat 4')) + Min(1, PropertyValue('Seat 5')) + Min(1, PropertyValue('Seat 6'))"
+        },
+        {
+          "Name": "Seat Factor",
+          "DescriptionFormula": "'The room against one with a single seat, in mass, volume, crew and cost: each seat after the first adds 35 %. A separate room for each seat costs 100 %, but one hit does not take them all.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "1 + 0.35 * Max(0, PropertyValue('Officer Seats') - 1)"
+        },
+        {
+          "Name": "Flag Deck Factor",
+          "DescriptionFormula": "'The room against one with no Flag Deck, in mass, volume, crew and cost: 25 % more for Well, 50 % for System, 75 % for Sector.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "1 + 0.25 * PropertyValue('Flag Deck')"
+        },
+        {
+          "Name": "DBargsOfficerSeats",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Seat 1'), PropertyValue('Seat 2'), PropertyValue('Seat 3'), PropertyValue('Seat 4'), PropertyValue('Seat 5'), PropertyValue('Seat 6'))",
+          "AttributeType": "GameEngine.People.OfficerSeatsAtb"
+        },
+        {
+          "Name": "DBargs",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(0, 5 * PropertyValue('Seat Factor'))",
+          "AttributeType": "GameEngine.People.AdminSpaceAtb"
+        },
+        {
+          "Name": "DBargsFlag",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Flag Deck'), 5)",
+          "AttributeType": "GameEngine.People.FlagBridgeAtb"
+        },
+        {
+          "Name": "Officer Slots",
+          "DescriptionFormula": "'Cabins in the room for officers: one a seat and one for the Flag Officer of a rated Flag Deck, at least 2. The operators are crew and sleep in crew quarters.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "Max(2, PropertyValue('Officer Seats') + if(PropertyValue('Flag Deck') > 0, 1, 0))"
+        },
+        {
+          "Name": "Life Support at Full Officer Slots",
+          "Units": "kW",
+          "DescriptionFormula": "'Life support with every officer slot filled: 1 kW per person x the Closed-Loop Life Support factor at design time. Display only.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Officer Slots') * TechData('tech-life-support-efficiency')"
+        },
+        {
+          "Name": "DBargsOfficerSlots",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Officer Slots'))",
+          "AttributeType": "Pulsar4X.Ships.OfficerSlotsAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "ship-command-hardened",
+      "Name": "Hardened Command Room",
+      "Formulas": {
+        "Description": "Hardened Command Room: a combat bridge. The same officer seats and Flag Deck as a Command Room, run the same way, but built deep inside the hull behind a thick blast shell with no windows. It weighs, costs and takes half as long again to build as a Command Room, and takes about twice the damage before it stops working.",
+        "Mass": "750 * PropertyValue('Seat Factor') * PropertyValue('Flag Deck Factor')",
+        "Volume": "[Mass] * 0.1",
+        "HTK": "0.33",
+        "CrewReq": "1.25 * PropertyValue('Seat Factor') * PropertyValue('Flag Deck Factor')",
+        "ResearchCost": "0",
+        "CreditCost": "180 * PropertyValue('Seat Factor') * PropertyValue('Flag Deck Factor')",
+        "BuildPointCost": "[Mass]"
+      },
+      "ResourceCost": {
+        "pressure-vessel": "[Mass] * 0.20",
+        "light-structure": "[Mass] * 0.30",
+        "fluid-system": "[Mass] * 0.10",
+        "power-harness": "[Mass] * 0.15",
+        "control-unit": "[Mass] * 0.25"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.5,
+          "Height": 0.8
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Form": "Cuboid",
+        "Zones": [
+          {
+            "Id": "blast-shell",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 1.0,
+            "Thickness": 0.14,
+            "Resources": {
+              "pressure-vessel": 1.0,
+              "light-structure": 0.6
+            }
+          },
+          {
+            "Id": "life-support",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.14,
+            "W": 0.16,
+            "H": 0.72,
+            "Resources": {
+              "fluid-system": 1.0
+            }
+          },
+          {
+            "Id": "computer-core",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.3,
+            "W": 0.14,
+            "H": 0.5,
+            "Resources": {
+              "control-unit": 0.5,
+              "power-harness": 1.0
+            }
+          },
+          {
+            "Id": "bridge",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.44,
+            "W": 0.42,
+            "H": 0.72,
+            "Resources": {
+              "light-structure": 0.4,
+              "control-unit": 0.5
+            },
+            "Contents": "crew"
+          }
+        ],
+        "Hardpoints": [
+          {
+            "Id": "hatch",
+            "Kind": "mount",
+            "X": 0.0,
+            "Y": 0.5,
+            "Faces": "Aft"
+          },
+          {
+            "Id": "data",
+            "Kind": "data",
+            "X": 0.37,
+            "Y": 0.0,
+            "Faces": "Port"
+          }
+        ]
+      },
+      "ComponentType": "Admin",
+      "MountType": "ShipComponent, ShipCargo",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Flag Deck",
+          "DescriptionFormula": "'None is a plain Hardened Command Room. Well, System or Sector makes it a Flag Bridge too: a seat for a Flag Officer, who runs fleet goals over a well, a system, or a system and its neighbours (System needs a rank 6 officer, Sector rank 8).'",
           "GuiHint": "GuiEnumSelectionList",
           "EnumTypeName" : "GameEngine.People.FlagReach",
           "MaxFormula": "3",

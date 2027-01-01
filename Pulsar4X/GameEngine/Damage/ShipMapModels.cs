@@ -178,14 +178,18 @@ namespace Pulsar4X.Damage
             faces.Clear();
             var look = ShipPartFigures.LookOf(solids, fine, new List<ReplaySolid3D>());
             var side = ShipPartFigures.CategoryColour(category) ?? ShipPartFigures.CategoryColour("Other")!.Value;
+            // Item 47 R2: a figure's main skin has its windows, hatches and gauges standing on it; the map sorts it behind them (MeshColour.Backed).
+            // Not an engine's: its nozzle is no detail on its body, and stands well out from the hull behind it.
+            uint backed = look.Figure != null && category != "Engine" ? MeshColour.Backed : 0;
             uint ColourOf(ShipPartPaint paint)
             {
                 var c = look.Painted ? ShipPartFigures.Colour(paint, side) : side;
                 uint face = paint switch
                 {
-                    ShipPartPaint.Side => MeshColour.Body,
+                    ShipPartPaint.Side => MeshColour.Body | backed,
                     // A tank's second liquid is a darker band of the hull's colour on the map.
-                    ShipPartPaint.SideDark or ShipPartPaint.Oxidiser => MeshColour.Body | MeshColour.Dark,
+                    ShipPartPaint.Oxidiser => MeshColour.Body | MeshColour.Dark | backed,
+                    ShipPartPaint.SideDark => MeshColour.Body | MeshColour.Dark,
                     ShipPartPaint.SidePale => MeshColour.Body | MeshColour.Pale,
                     _ => MeshColour.Plain,
                 };
@@ -276,7 +280,7 @@ namespace Pulsar4X.Damage
                 if (!kinds.ContainsKey(module.SlotId))
                     continue;
                 foreach (var s in module.Solids)
-                    if (!s.IsContents && s.Solid.Form is SolidForm.Column or SolidForm.Cylinder && !s.Solid.Dish)
+                    if (!s.IsContents && s.Solid.Form is SolidForm.Cuboid or SolidForm.Cylinder && !s.Solid.Dish)
                         bodies.Add((s.Solid, figured ? Core(s.Solid) : s.Solid));
             }
             foreach (var module in model.Modules)
@@ -475,7 +479,7 @@ namespace Pulsar4X.Damage
                 }
                 u /= _halfW;
                 v /= _halfH;
-                return _solid.Form == SolidForm.Column && !_solid.Elliptic ? Math.Abs(u) < 1 && Math.Abs(v) < 1 : u * u + v * v < 0.97;
+                return _solid.Form == SolidForm.Cuboid && !_solid.Elliptic ? Math.Abs(u) < 1 && Math.Abs(v) < 1 : u * u + v * v < 0.97;
             }
         }
 

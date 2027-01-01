@@ -285,12 +285,12 @@ public class ComponentShapeEditorLogicTests
 
         var engine = new ComponentShapeSpec { Zones = { new ShapeZone { Id = "nozzle", Op = ZoneOp.Bell }, new ShapeZone { Id = "chamber" } } };
         Assert.That(ComponentShapeEditorLogic.InheritedForm(engine, null, thruster: true), Is.EqualTo(ZoneForm.Cylinder));
-        Assert.That(ComponentShapeEditorLogic.InheritedForm(engine, null, thruster: false), Is.EqualTo(ZoneForm.Column));
+        Assert.That(ComponentShapeEditorLogic.InheritedForm(engine, null, thruster: false), Is.EqualTo(ZoneForm.Cuboid));
         engine.Form = ZoneForm.Sphere;
-        engine.Zones[1].Form = ZoneForm.Column;
+        engine.Zones[1].Form = ZoneForm.Cuboid;
         Assert.That(ComponentShapeEditorLogic.InheritedForm(engine, engine.Zones[0], thruster: true), Is.EqualTo(ZoneForm.Bell), "a Bell zone");
         Assert.That(ComponentShapeEditorLogic.InheritedForm(engine, engine.Zones[1], thruster: true), Is.EqualTo(ZoneForm.Sphere), "the shape's, not its own");
-        Assert.That(engine.Zones[1].Form, Is.EqualTo(ZoneForm.Column), "asking leaves the zone as it was");
+        Assert.That(engine.Zones[1].Form, Is.EqualTo(ZoneForm.Cuboid), "asking leaves the zone as it was");
     }
 
     [Test]

@@ -321,6 +321,7 @@ All placeholders, all in `ThrumbroodSettings` (per faction; the two pairs marked
 | `SpawnInterval_days` | `30` | core |
 | `SpawnMassCost_kg` | `400` | core |
 | `ReserveKgPerKWh` | `0.05` | core |
+| `BroodSacReserve_kgPerKg` | `1` | item 18 (1 Jan 2027) |
 | `MaxPerSystem` | `30` | core |
 | `NewQueenGrowth_days` | `365` | core |
 | `Density_kgm3` | `1_000` | core |
@@ -345,6 +346,7 @@ All placeholders, all in `ThrumbroodSettings` (per faction; the two pairs marked
 | `AsteroidGrowthYield` | `0.2` | core |
 | `EatRange_km` | `100` | core |
 | `EdibleBodyTypes` | `(list, see code)` | core |
+| `LarvaGraze_kgPerDay` | `20` | item 18 (1 Jan 2027) |
 | `KillLostOrganShare` | `0.5` | A |
 | `ChitinId` | `"thrumbrood-chitin"` | A |
 | `TissueId` | `"thrumbrood-tissue"` | A |
@@ -413,6 +415,7 @@ All placeholders, all in `ThrumbroodSettings` (per faction; the two pairs marked
 | `MigrateMinStage` | `6` | E |
 | `MigrateFoodFloor_kg` | `100_000` | E |
 | `JumpGateRange_km` | `1_000` | E |
+| `MoveRetry_days` | `5` | item 18 (1 Jan 2027) |
 | `CandidateShare` | `0.5` | G |
 | `CarryLoad_kg` | `500` | G |
 | `FeedRange_km` | `100` | G |

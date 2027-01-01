@@ -44,7 +44,12 @@ public static class ThrumbroodGrowth
         if (biomass == null || !(biomass.MassPerUnit > 0))
             return 0;
         long units = (long)Math.Floor(kg / biomass.MassPerUnit + 1e-9);
-        return units > 0 ? cargo.AddCargoByUnit(biomass, units) * biomass.MassPerUnit : 0;
+        if (units <= 0)
+            return 0;
+        long added = cargo.AddCargoByUnit(biomass, units);
+        if (added > 0 && creature.TryGetDataBlob<MassVolumeDB>(out var mass))
+            mass.UpdateMassTotal(cargo); // the stores' biomass is mass the drive has to push
+        return added * biomass.MassPerUnit;
     }
 
     /// <summary>
@@ -60,7 +65,7 @@ public static class ThrumbroodGrowth
         var settings = factionDB.Settings;
         if (db.IsQueen)
         {
-            db.SpawnReserve_kg += kg;
+            AddToReserve(db, kg, settings);
             return;
         }
 
@@ -109,18 +114,42 @@ public static class ThrumbroodGrowth
         return true;
     }
 
+    /// <summary>The organ that holds a queen's spawn reserve.</summary>
+    public const string BroodSac = "brood-sac";
+
+    /// <summary>
+    /// The most spawn reserve (kg) the creature can hold: its living brood sac's mass × <see cref="ThrumbroodSettings.BroodSacReserve_kgPerKg"/>.
+    /// 0 with no living brood sac.
+    /// </summary>
+    public static double ReserveCap_kg(ThrumbroodDB db, ThrumbroodSettings settings)
+        => db.Organs.Where(o => !o.Lost && o.Id == BroodSac).Sum(o => o.Mass_kg) * settings.BroodSacReserve_kgPerKg;
+
+    /// <summary>
+    /// Adds <paramref name="kg"/> to a queen's spawn reserve, up to what her brood sac holds; the rest is lost. A reserve above what
+    /// the sac holds now (the sac was hurt or lost) spills down to it.
+    /// </summary>
+    internal static void AddToReserve(ThrumbroodDB db, double kg, ThrumbroodSettings settings)
+    {
+        db.SpawnReserve_kg = Math.Min(ReserveCap_kg(db, settings), db.SpawnReserve_kg + Math.Max(0, kg));
+    }
+
     /// <summary>The organs grown from what the creatures ate (slice D).</summary>
     public const string JumpOrgan = "jump-organ";
     public const string ReactorOrgan = "reactor-organ";
 
     /// <summary>
     /// Dry mass = the body's structural supports plus the living organs (the carapace, the body's armour, is one of them), so nothing
-    /// counts twice; before the first growth step the design's own mass. Volume from the body density.
+    /// counts twice; before the first growth step the design's own mass. Volume from the body density. The total mass adds what
+    /// the stores hold (item 18, 1 Jan 2027: before this the new blob's total was the dry mass alone, so the drive's Δv was worked
+    /// out as if the biomass weighed nothing, and came out NaN once the stores outweighed the body).
     /// </summary>
     internal static void UpdateMass(Entity creature, ThrumbroodDB db, ThrumbroodSettings settings)
     {
         var body = ThrumbroodBody.BodyOf(creature);
         double mass = (body != null ? body.SupportMassKg : (creature.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB) ? shipInfoDB : throw new KeyNotFoundException(nameof(ShipInfoDB))).Design.MassPerUnit) + db.OrganMass_kg;
-        creature.SetDataBlob(MassVolumeDB.NewFromMassAndVolume(mass, mass / settings.Density_kgm3));
+        var massVolume = MassVolumeDB.NewFromMassAndVolume(mass, mass / settings.Density_kgm3);
+        creature.SetDataBlob(massVolume);
+        if (creature.TryGetDataBlob<CargoStorageDB>(out var cargo))
+            massVolume.UpdateMassTotal(cargo);
     }
 }

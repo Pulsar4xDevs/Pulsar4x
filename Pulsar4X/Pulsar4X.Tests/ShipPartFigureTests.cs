@@ -163,6 +163,72 @@ public class ShipPartFigureTests
         }
     }
 
+    /// <summary>
+    /// Item 47 R2: the Command Room, the Hardened Command Room and the crew quarters, on a stock ship with no armour, where every part shows:
+    /// the map's near model draws each as the designer's figure, corner for corner and in the designer's colours. Their skin is sorted
+    /// behind the windows on it (<see cref="MeshColour.Backed"/>), and the windows are not. With armour the Command Room's deck still
+    /// shows outside the hull, and the hardened room, inside, does not.
+    /// </summary>
+    [TestCase("ship-command")]
+    [TestCase("ship-command-hardened")]
+    [TestCase("crew-quarters")]
+    public void TheBridges_AndTheCrewQuarters_AreDrawnOnTheMapAsInTheDesigner(string templateId)
+    {
+        var created = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.WarpTechStart", 12345);
+        var data = created.Game.StartingGameData;
+        var info = created.Faction.Blob<FactionInfoDB>();
+        var part = Pulsar4X.Engine.Factories.ComponentDesignFromJson.Create(created.Faction, info.Data, new Pulsar4X.Blueprints.ComponentDesignBlueprint
+        {
+            UniqueID = "drift-" + templateId, Name = templateId, TemplateId = templateId,
+            Properties = new List<Pulsar4X.Blueprints.ComponentDesignBlueprint.Property>(),
+        });
+        var stock = info.ShipDesigns.Values.Single(d => d.Name == "Freighter");
+        var rows = stock.Components.Where(c => c.design.TemplateID != "ship-command" || templateId == "crew-quarters").Append((part, 1)).ToList();
+        foreach (float armour in new[] { 0f, 3f })
+        {
+            var design = new Pulsar4X.Ships.ShipDesign(info, "drift " + templateId, rows, (stock.Armor.type, armour));
+            design.GetOrCreateLayout(data);
+            var model = DesignModel3D.From(ShipSceneBuilder.BuildForDesign(design, data)!);
+            string slot = Pulsar4X.Ships.ShipFactory.SlotIdFor(design.Components, design.Components.FindIndex(c => c.design == part), 0);
+            int index = model.Modules.ToList().FindIndex(m => m.SlotId == slot);
+            var module = model.Modules[index];
+            var placed = ShipPartFigures.Of(module.Solids!, true, new());
+            Assert.That(placed, Is.Not.Null, templateId + " has its figure");
+            var mesh = ShipMapModels.Of(design, data)!.Fine;
+            var drawn = new HashSet<(Vector3, uint)>();
+            for (int t = 0; t < mesh.TriangleCount; t++)
+                for (int k = 0; k < 3; k++)
+                {
+                    int v = 3 * mesh.Triangles[3 * t + k];
+                    drawn.Add((new Vector3(mesh.Points[v], mesh.Points[v + 1], mesh.Points[v + 2]), mesh.Colours![t] & 0xFFFFFF));
+                }
+            var (points, tris, _) = new Pulsar4X.Client.XRayRenderer().MeshOf(model, index, new Pulsar4X.Client.XRayOptions())!.Value;
+            var side = Pulsar4X.Client.XRayRenderer.CategoryColour(module.Category);
+            var paints = placed!.Value.Figure.Paints;
+            int first = tris.Length - paints.Length, found = 0;
+            for (int t = 0; t < paints.Length; t++)
+            {
+                var c = ShipPartFigures.Colour(paints[t], side);
+                uint rgb = MeshColour.Of(c.X, c.Y, c.Z, 0);
+                var (a, b, d) = tris[first + t];
+                if (drawn.Contains((points[a], rgb)) && drawn.Contains((points[b], rgb)) && drawn.Contains((points[d], rgb)))
+                    found++;
+            }
+            if (armour == 0)
+            {
+                Assert.That(found, Is.GreaterThan(0.8 * paints.Length), $"{templateId}: drawn on the map as in the designer");
+                var lit = ShipPartFigures.Colour(ShipPartPaint.Lit, side);
+                uint litRgb = MeshColour.Of(lit.X, lit.Y, lit.Z, 0);
+                Assert.That(Enumerable.Range(0, mesh.TriangleCount).Any(t => MeshColour.IsBacked(mesh.Colours![t]) && MeshColour.Face(mesh.Colours[t]) == MeshColour.Body), templateId + ": skin sorted behind its detail");
+                Assert.That(Enumerable.Range(0, mesh.TriangleCount).Where(t => (mesh.Colours![t] & 0xFFFFFF) == litRgb).All(t => !MeshColour.IsBacked(mesh.Colours![t])), templateId + ": its windows are not");
+            }
+            else if (templateId == "ship-command")
+                Assert.That(found, Is.GreaterThan(0.2 * paints.Length), "the Command Room's deck shows outside the hull");
+            else if (templateId == "ship-command-hardened")
+                Assert.That(found, Is.EqualTo(0), "the Hardened Command Room is inside the hull");
+        }
+    }
+
     // Whether an outside part of an armoured ship reaches clear of the hull's box.
     static bool Outside(ReplayModel3D model, ReplayModule3D module)
         => module.Min.X < model.Vertices.Min(v => v.X) - 0.1 || module.Max.X > model.Vertices.Max(v => v.X) + 0.1

@@ -546,7 +546,7 @@
           "Faces": "None",
           "ClearArcDeg": 0
         },
-        "Form": "Column",
+        "Form": "Cuboid",
         "Zones": [
           {
             "Id": "housing",
@@ -774,7 +774,7 @@
           "Faces": "None",
           "ClearArcDeg": 0
         },
-        "Form": "Column",
+        "Form": "Cuboid",
         "Zones": [
           {
             "Id": "housing",
@@ -922,7 +922,7 @@
           "Faces": "None",
           "ClearArcDeg": 0
         },
-        "Form": "Column",
+        "Form": "Cuboid",
         "Zones": [
           {
             "Id": "housing",
@@ -1072,7 +1072,7 @@
           "Faces": "None",
           "ClearArcDeg": 0
         },
-        "Form": "Column",
+        "Form": "Cuboid",
         "Zones": [
           {
             "Id": "housing",

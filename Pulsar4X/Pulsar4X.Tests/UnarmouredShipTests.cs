@@ -217,10 +217,11 @@ public class UnarmouredShipTests
         Assert.That(engines, Is.GreaterThan(0));
         Assert.That(plain, Is.GreaterThan(0));
 
+        // Without the Backed mark, which changes only the order the faces are drawn in, so both copies sort alike.
         static Mesh3D Only(Mesh3D mesh, List<int> keep, bool ownColours)
             => new(mesh.Points, keep.SelectMany(k => mesh.Triangles.Skip(3 * k).Take(3)).ToArray(), keep.SelectMany(k => mesh.Normals.Skip(3 * k).Take(3)).ToArray(),
                 keep.Select(k => ownColours ? mesh.Parts[k] : (byte)ExternalPartKind.Tank).ToArray())
-            { Colours = ownColours ? keep.Select(k => mesh.Colours![k]).ToArray() : null };
+            { Colours = ownColours ? keep.Select(k => mesh.Colours![k] & ~MeshColour.Backed).ToArray() : null };
         static SDL3.SDL.Vertex[] Drawn(Mesh3D mesh, (byte, byte, byte) hull, ShipLivery? livery)
         {
             var renderer = new ShipModelRenderer();

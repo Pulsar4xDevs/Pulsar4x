@@ -204,17 +204,43 @@ public class ArmourStandoffTests
         int checkedPlates = 0;
         foreach (var module in model.Modules.Where(m => mounts.Contains(m.SlotId)))
         {
-            var plates = (module.Solids ?? Array.Empty<ReplaySolid3D>()).Where(s => s.MaterialKey == model.Plates.FirstOrDefault()?.MaterialKey && s.Solid.Form == SolidForm.Column).ToList();
+            var plates = (module.Solids ?? Array.Empty<ReplaySolid3D>()).Where(s => s.MaterialKey == model.Plates.FirstOrDefault()?.MaterialKey && s.Solid.Form == SolidForm.Cuboid).ToList();
             foreach (var plate in plates)
             {
                 var c = plate.Solid.CenterM;
                 double l = plate.Solid.LengthM / 2, w = plate.Solid.WidthM / 2;
                 // The end of the plate nearer the hull lies in it: across the ship on the side, along it off the nose or stern.
                 bool end = c.X + l > hull.Stations[^1].XM + 1e-6 || c.X - l < hull.Stations[0].XM - 1e-6;
+                double atX = c.X;
+                if (plate.Solid.ZoneId == ShipPartFigures.MountPlate)
+                {
+                    // A side part near the nose may reach past the hull's end: its plate still runs across the ship.
+                    var own = scene.Geometry3D!.Modules.Where(m => m.SlotId == module.SlotId).ToList();
+                    if (own.Count > 0)
+                    {
+                        double minX = own.Min(m => m.CenterM.X - m.HalfExtentsM.X), maxX = own.Max(m => m.CenterM.X + m.HalfExtentsM.X);
+                        end = minX >= hull.Stations[^1].XM - 1e-6 || maxX <= hull.Stations[0].XM + 1e-6;
+                        if (!end)
+                        {
+                            double lo = Math.Max(c.X - l, hull.Stations[0].XM), hi = Math.Min(c.X + l, hull.Stations[^1].XM);
+                            if (lo <= hi)
+                                atX = Math.Clamp(c.X, lo, hi);
+                        }
+                    }
+                }
                 var inner = end
                     ? new Vec3d(c.X - Math.Sign(c.X - (hull.Stations[0].XM + hull.Stations[^1].XM) / 2) * l, c.Y, c.Z)
-                    : new Vec3d(c.X, c.Y - Math.Sign(c.Y) * w, c.Z);
-                Assert.That(HullPokeThrough.Outside(hull, inner), Is.LessThanOrEqualTo(HullPokeThrough.ToleranceM), $"{module.SlotId}: its plate reaches the skin");
+                    : new Vec3d(atX, c.Y - Math.Sign(c.Y) * w, c.Z);
+                double outside = HullPokeThrough.Outside(hull, inner);
+                if (!end && (c.X > hull.Stations[^1].XM || c.X < hull.Stations[0].XM))
+                {
+                    // Its middle is past the pointed end: any part of the inner edge that meets the hull joins it there.
+                    double lo = Math.Max(c.X - l, hull.Stations[0].XM), hi = Math.Min(c.X + l, hull.Stations[^1].XM);
+                    if (lo <= hi)
+                        for (int k = 0; k <= 20; k++)
+                            outside = Math.Min(outside, HullPokeThrough.Outside(hull, new Vec3d(lo + (hi - lo) * k / 20.0, inner.Y, inner.Z)));
+                }
+                Assert.That(outside, Is.LessThanOrEqualTo(HullPokeThrough.ToleranceM), $"{module.SlotId}: its plate reaches the skin");
                 checkedPlates++;
             }
         }

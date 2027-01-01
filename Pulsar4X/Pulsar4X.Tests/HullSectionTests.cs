@@ -113,9 +113,19 @@ public partial class HullSectionTests
         {
             bool outside = HullParts.IsSection(design) || HullParts.IsThruster(design) || ShipDesignLayout.CategoryOf(design) is Pulsar4X.Ships.Layout.CoreCategory.Solar or Pulsar4X.Ships.Layout.CoreCategory.Weapons;
             bool inside = ShipDesignLayout.CategoryOf(design) is Pulsar4X.Ships.Layout.CoreCategory.Bridge or Pulsar4X.Ships.Layout.CoreCategory.Crew or Pulsar4X.Ships.Layout.CoreCategory.Fuel or Pulsar4X.Ships.Layout.CoreCategory.Cargo;
+            // Item 47 R2: the standard Command Room sits through the hull; the Hardened Command Room stays inside.
+            if (design.TemplateID == "ship-command")
+            {
+                inside = false;
+                outside = true;
+            }
+            else if (design.TemplateID == "ship-command-hardened")
+                inside = true;
             if (outside || inside)
                 Assert.That(HullParts.GoesInside(design, _data), Is.EqualTo(inside), design.Name);
         }
+        Assert.That(HullParts.GoesInside(Section("ship-command"), _data), Is.False, "the standard Command Room sits through the hull");
+        Assert.That(HullParts.GoesInside(Section("ship-command-hardened"), _data), Is.True, "the Hardened Command Room is inside");
     }
 
     [Test]
@@ -240,7 +250,7 @@ public partial class HullSectionTests
         var node = Section("hull-node");
         var ship = Built(new ShipHullSpec(new[] { Root(0, node), End(1, Short, "aft", 0, point, roll) }), node, Short);
         var pose = ship.Parts[1].Pose;
-        var box = new ZoneSolid3D(SolidForm.Column, new Vec3d(1, 2, 3), Vec3d.Fore, 8, 4, 2, 64);
+        var box = new ZoneSolid3D(SolidForm.Cuboid, new Vec3d(1, 2, 3), Vec3d.Fore, 8, 4, 2, 64);
         var moved = pose.Apply(box);
         var tris = new List<SolidMeshes.SolidTri>();
         SolidMeshes.Tessellate(new ReplaySolid3D(moved, 0, 1, null, false), 0, tris, new());

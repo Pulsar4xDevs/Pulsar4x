@@ -18,7 +18,7 @@ namespace Pulsar4X.Damage;
 /// <summary>
 /// Builds the <see cref="ShipScene"/> a damage engine works on from a missile's design, the way <see cref="ShipSceneBuilder"/> builds a
 /// ship's: the same frame (+X nose, +Y port), one top-down slice "plan" πD/4 deep, each part cut into the zones of its
-/// <see cref="ComponentShapeSpec"/> (Column, Cylinder, Sphere or Bell solids, their resources' PartMat blends), and the armour as plates.
+/// <see cref="ComponentShapeSpec"/> (Cuboid, Cylinder, Sphere or Bell solids, their resources' PartMat blends), and the armour as plates.
 /// <para>The body is <see cref="MissileBody.Compute"/>'s: the sections nose first along +X, each part row one slot per part
 /// (<see cref="SlotIdOf"/>), centred on the axis at its own designed diameter, and the fuel tank as slot <see cref="FuelSlotId"/>: the tank is the
 /// design's full one (so the body and the scene hash do not change as the fuel burns), the fuel left filling it from the aft end across the

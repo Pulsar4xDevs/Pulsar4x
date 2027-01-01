@@ -48,7 +48,7 @@ namespace Pulsar4X.Ships.Shapes
         /// <summary>
         /// A zone's 3D form: its own <see cref="ShapeZone.Form"/>; else a <see cref="ZoneOp.Bell"/> zone is a
         /// <see cref="ZoneForm.Bell"/>; else the shape's <see cref="ComponentShapeSpec.Form"/>; else a
-        /// <see cref="ZoneForm.Cylinder"/> for a thruster (<paramref name="thruster"/>) and a <see cref="ZoneForm.Column"/> for
+        /// <see cref="ZoneForm.Cylinder"/> for a thruster (<paramref name="thruster"/>) and a <see cref="ZoneForm.Cuboid"/> for
         /// anything else.
         /// </summary>
         public static ZoneForm FormOf(ComponentShapeSpec spec, ShapeZone zone, bool thruster)
@@ -57,7 +57,7 @@ namespace Pulsar4X.Ships.Shapes
                 return own;
             if (zone.Op == ZoneOp.Bell)
                 return ZoneForm.Bell;
-            return spec.Form ?? (thruster ? ZoneForm.Cylinder : ZoneForm.Column);
+            return spec.Form ?? (thruster ? ZoneForm.Cylinder : ZoneForm.Cuboid);
         }
 
         /// <summary>

@@ -170,7 +170,7 @@ public static class GroundSceneBuilder
                 GroundComponentKind.Sensor => (GroundPartRole.Minor, ModuleRole.Sensor, BlockContents.Machinery),
                 _ => throw new ArgumentException($"a vehicle cannot carry {c.Name} ({c.Kind})"),
             };
-            return new Part(p.SlotId, c.UniqueID, c.Name, role, module, contents, c.Material, c.MassKg, c.HitPoints, SolidForm.Column, p.CentreM, Vec(c.SizeM));
+            return new Part(p.SlotId, c.UniqueID, c.Name, role, module, contents, c.Material, c.MassKg, c.HitPoints, SolidForm.Cuboid, p.CentreM, Vec(c.SizeM));
         }).ToList();
 
         var blocks = parts.Select(p => Block(p, new Vec2d(p.CentreM.X, p.CentreM.Y), p.SizeM.X, p.SizeM.Y)).ToList();
@@ -241,10 +241,10 @@ public static class GroundSceneBuilder
             double box = p.SizeM.X * p.SizeM.Y * p.SizeM.Z;
             double volume = p.Form switch
             {
-                SolidForm.Column => box,
+                SolidForm.Cuboid => box,
                 SolidForm.Cylinder => box * Math.PI / 4,
                 SolidForm.Sphere => box * Math.PI / 6,
-                _ => throw new ArgumentException($"{p.SlotId} is a {p.Form}; a part is a Column, Cylinder or Sphere"),
+                _ => throw new ArgumentException($"{p.SlotId} is a {p.Form}; a part is a Cuboid, Cylinder or Sphere"),
             };
             return new ModuleVolume3D(p.SlotId, p.CentreM, p.SizeM * 0.5, p.Material, p.MassKg, p.Contents)
             {

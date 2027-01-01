@@ -19,10 +19,10 @@ public class ZoneSolidsTests
     static readonly Dictionary<string, long> Steel = new() { ["stainless-steel"] = 100 };
 
     [Test]
-    public void Forms_DefaultToColumn_TanksAndThrustersCylinder_NozzlesBell_AndAZoneMayNameItsOwn()
+    public void Forms_DefaultToCuboid_TanksAndThrustersCylinder_NozzlesBell_AndAZoneMayNameItsOwn()
     {
         var plain = ComponentShapes.Default(Steel);
-        Assert.That(ComponentShapes.FormOf(plain, plain.Zones[0], thruster: false), Is.EqualTo(ZoneForm.Column));
+        Assert.That(ComponentShapes.FormOf(plain, plain.Zones[0], thruster: false), Is.EqualTo(ZoneForm.Cuboid));
         Assert.That(ComponentShapes.FormOf(plain, plain.Zones[0], thruster: true), Is.EqualTo(ZoneForm.Cylinder));
 
         var tank = ComponentShapes.Tank(Steel, "fuel");
@@ -35,7 +35,7 @@ public class ZoneSolidsTests
 
         var sphere = new ShapeZone { Id = "ball", Op = ZoneOp.Disc, Form = ZoneForm.Sphere };
         Assert.That(ComponentShapes.FormOf(tank, sphere, thruster: false), Is.EqualTo(ZoneForm.Sphere));
-        Assert.That(ComponentShapes.FormOf(plain, new ShapeZone { Op = ZoneOp.Bell, Form = ZoneForm.Column }, thruster: true), Is.EqualTo(ZoneForm.Column));
+        Assert.That(ComponentShapes.FormOf(plain, new ShapeZone { Op = ZoneOp.Bell, Form = ZoneForm.Cuboid }, thruster: true), Is.EqualTo(ZoneForm.Cuboid));
     }
 
     [Test]
@@ -65,7 +65,7 @@ public class ZoneSolidsTests
     static double Volume(ComponentShapeSpec shape, IReadOnlyList<ZoneForm> forms, double length, double width, double[] heights)
         => shape.Zones.Select((z, i) => ZoneSolids.SectionM2(z, forms[i], length, width) * heights[i]).Sum();
 
-    [TestCase(ZoneForm.Column, 1.0)]
+    [TestCase(ZoneForm.Cuboid, 1.0)]
     [TestCase(ZoneForm.Cylinder, 4 / Math.PI)]
     [TestCase(ZoneForm.Sphere, 6 / Math.PI)]
     public void TheShareRule_GivesEachZoneItsPlanAreaShare_ItsFormSettingItsHeight(ZoneForm form, double heightOverH0)
@@ -73,7 +73,7 @@ public class ZoneSolidsTests
         var shape = new ComponentShapeSpec { Zones = { new ShapeZone { Id = "a", W = 0.6 }, new ShapeZone { Id = "b", X = 0.6, W = 0.4, H = 0.5 } } };
         var placement = Placed(10, 4);
         double volume = 50;
-        double h0 = ZoneSolids.ColumnHeightM(shape, 10, 4, volume, 1);
+        double h0 = ZoneSolids.CuboidHeightM(shape, 10, 4, volume, 1);
         Assert.That(h0, Is.EqualTo(volume / (6 * 4 + 4 * 2)).Within(1e-12), "the volume over the zones' plan areas");
 
         var forms = new[] { form, form };
@@ -90,12 +90,12 @@ public class ZoneSolidsTests
     }
 
     [Test]
-    public void APartWithColumns_KeepsItsRoundFormsRound_AndItsColumnsHoldTheRest()
+    public void APartWithCuboids_KeepsItsRoundFormsRound_AndItsCuboidsHoldTheRest()
     {
         // A gun: a mount block and a barrel a quarter as wide.
         var shape = new ComponentShapeSpec
         {
-            Form = ZoneForm.Column,
+            Form = ZoneForm.Cuboid,
             Zones = { new ShapeZone { Id = "mount", W = 0.4 }, new ShapeZone { Id = "barrel", X = 0.4, W = 0.6, H = 0.25, Form = ZoneForm.Cylinder } },
         };
         var forms = Forms(shape);
@@ -148,12 +148,12 @@ public class ZoneSolidsTests
     }
 
     [Test]
-    public void ABell_IsRoundInAPartWithColumns_AndATurnedPartTurnsItsAxis()
+    public void ABell_IsRoundInAPartWithCuboids_AndATurnedPartTurnsItsAxis()
     {
         var nozzle = new ShapeZone { Id = "nozzle", Op = ZoneOp.Bell, W = 0.4, H = 0.8 };
         var shape = new ComponentShapeSpec { Zones = { nozzle, new ShapeZone { Id = "chamber", X = 0.4, W = 0.6, H = 0.6 } } };
         var placement = Placed(10, 5, rotation: 180);
-        var forms = new[] { ZoneForm.Bell, ZoneForm.Column };
+        var forms = new[] { ZoneForm.Bell, ZoneForm.Cuboid };
         var heights = ZoneSolids.Heights(shape, forms, 10, 5, 40, 100, 1);
         var bell = ZoneSolids.Of(placement, nozzle, ZoneForm.Bell, heights[0]);
         Assert.That(bell.Form, Is.EqualTo(SolidForm.Bell));

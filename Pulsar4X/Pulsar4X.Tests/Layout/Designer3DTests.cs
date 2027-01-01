@@ -453,7 +453,7 @@ public class Designer3DTests
             double half = across ? spoke.HalfExtentsM.Y : spoke.HalfExtentsM.Z;
             Assert.That(centre + half, Is.EqualTo(radius).Within(1e-6), "the spoke reaches the ring");
             Assert.That(centre - half, Is.LessThan(across ? station.HalfWidthM : station.HalfHeightM), "and goes in through the armour");
-            Assert.That(spoke.Solid!.Form, Is.EqualTo(across ? SolidForm.Cylinder : SolidForm.Column));
+            Assert.That(spoke.Solid!.Form, Is.EqualTo(across ? SolidForm.Cylinder : SolidForm.Cuboid));
             Assert.That(spoke.MassKg, Is.GreaterThan(0));
         }
 
@@ -468,7 +468,7 @@ public class Designer3DTests
         // Each pylon: fins as thick as the band or so, unbroken from inside the hull to over the ring, and braced fore and aft.
         foreach (var (y, z) in ShipSceneBuilder.WarpSpokes)
         {
-            var fins = drawn.Where(x => x.Solid.Form == SolidForm.Column && Math.Abs(x.Solid.AxisM.Y - y) < 1e-9 && Math.Abs(x.Solid.AxisM.Z - z) < 1e-9
+            var fins = drawn.Where(x => x.Solid.Form == SolidForm.Cuboid && Math.Abs(x.Solid.AxisM.Y - y) < 1e-9 && Math.Abs(x.Solid.AxisM.Z - z) < 1e-9
                                         && Math.Abs(x.Solid.CenterM.X - bead.CenterM.X) < 1e-9).Select(x => x.Solid).ToList();
             double Out(ZoneSolid3D s) => s.CenterM.Y * y + s.CenterM.Z * z;
             Assert.That(fins, Has.Count.EqualTo(3), $"pylon toward {y}, {z}: fin, root and saddle");

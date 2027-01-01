@@ -1020,7 +1020,7 @@
           "Material": "human-tissue",
           "MassKg": 6,
           "HitPoints": 3,
-          "Form": "Column",
+          "Form": "Cuboid",
           "CentreM": [
             1.25,
             0,
@@ -1056,7 +1056,7 @@
           "Material": "human-tissue",
           "MassKg": 7,
           "HitPoints": 4,
-          "Form": "Column",
+          "Form": "Cuboid",
           "CentreM": [
             0.98,
             0,

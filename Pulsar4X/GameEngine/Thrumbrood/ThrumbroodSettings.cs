@@ -64,6 +64,12 @@ public class ThrumbroodSettings
     /// </summary>
     public double ReserveKgPerKWh = 0.05;
 
+    /// <summary>
+    /// The brood sac holds the queen's spawn reserve: at most this many kg of reserve per kg of living brood sac (item 18 stretch,
+    /// 1 Jan 2027). Food and solar intake beyond it are lost, and a queen whose brood sac is shot off cannot spawn until it grows back.
+    /// </summary>
+    public double BroodSacReserve_kgPerKg = 1;
+
     /// <summary>Most Thrumbrood of one faction in one system, the queen included.</summary>
     public int MaxPerSystem = 30;
 
@@ -142,6 +148,12 @@ public class ThrumbroodSettings
 
     /// <summary>Rock (kg) a day that <see cref="NewOrganMass_kg"/> of mandibles bites off an asteroid; scales with mandible mass.</summary>
     public double AsteroidBite_kgPerDay = 50;
+
+    /// <summary>
+    /// Rock (kg) a day a creature with no living mandibles grazes off the rock it is at (item 18, 1 Jan 2027). Mandibles come at
+    /// stage 4, and without this a larva of stage 1 to 3 could never eat or grow. A flat rate, slower than one new pair of mandibles.
+    /// </summary>
+    public double LarvaGraze_kgPerDay = 20;
 
     /// <summary>Growth (kg) from each kg of rock eaten. Below 1: most of the rock is waste.</summary>
     public double AsteroidGrowthYield = 0.2;
@@ -352,6 +364,12 @@ public class ThrumbroodSettings
 
     /// <summary>A creature this close (km) to a jump point jumps through it.</summary>
     public double JumpGateRange_km = 1_000;
+
+    /// <summary>
+    /// Days before a move that could not be ordered (<see cref="ThrumbroodDB.MoveNote"/>) is tried again for the same target
+    /// (item 18, 1 Jan 2027). Before this it waited for a new target, so a grazer with no biomass to burn never set off.
+    /// </summary>
+    public double MoveRetry_days = 5;
 
     // ----- slice G: queen rivalry, migration and the start setting (thrumbrood.md section 3, Q15-Q21) -----
 
