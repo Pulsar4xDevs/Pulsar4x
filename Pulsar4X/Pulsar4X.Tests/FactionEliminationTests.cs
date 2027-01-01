@@ -13,6 +13,7 @@ using Pulsar4X.Extensions;
 using Pulsar4X.Factions;
 using Pulsar4X.Factions.Ai;
 using Pulsar4X.GroundCombat;
+using Pulsar4X.Technology;
 
 namespace Pulsar4X.Tests;
 
@@ -104,11 +105,20 @@ public class FactionEliminationTests
         pirate.Need<FactionInfoDB>().AutoHires = true;
         FactionAi.Attach(game, pirate, FactionAiProfileKind.Pirate);
 
+        // The NPC's labs are entities of their own beside the colony.
+        var labs = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ResearcherDB>())
+            .Where(l => l.FactionOwnerID == npc.Id).ToList();
+        Assert.That(labs, Is.Not.Empty, "the rival starts with a lab");
+
         // Destroy NPC's last colony directly (no occupation) -> Sweep removes NPC immediately.
         colony.Destroy();
         FactionElimination.Sweep(game, now);
 
         Assert.That(game.Factions.ContainsKey(npc.Id), Is.False, "NPC with no colonies and no occupation removed");
+        Assert.That(labs.All(l => !l.IsValid), Is.True, "its labs go with it");
+        // A lab left behind made the research processor look up the fallen faction.
+        game.TimePulse.TimeStep(game.TimePulse.GameGlobalDateTime.AddDays(2));
+        Assert.That(game.TimePulse.LastFault, Is.Null, game.TimePulse.LastFault?.Report);
         Assert.That(game.Factions.ContainsKey(player.Id), Is.True, "player faction is exempt");
         Assert.That(game.Factions.ContainsKey(pirate.Id), Is.True, "pirate faction is exempt");
         Assert.That(game.Factions.ContainsKey(game.GameMasterFaction.Id), Is.True, "GM faction is exempt");
