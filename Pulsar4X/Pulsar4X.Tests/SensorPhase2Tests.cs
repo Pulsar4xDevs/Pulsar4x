@@ -234,7 +234,11 @@ public class SensorPhase2Tests
         var heat = colony.OrderByDescending(e => e.Magnitude).First();
         Assert.That(Range(thermal, heat.WaveForm, heat.Magnitude), Is.GreaterThan(colony.Max(e => Range(scanner, e.WaveForm, e.Magnitude))),
             "the thermal scanner hears a colony's waste heat further than the optical scanner sees its lights");
-        Assert.That(Range(thermal, sunWave, rock_W), Is.EqualTo(0), "and is blind to sunlight");
+        // Sunlight follows Planck's curve now, which has an infrared tail past the old triangle's end at 1,079 nm, so the
+        // thermal scanner sees a sunlit rock, but only close: far short of the optical scanner's reach.
+        double thermalSun = Range(thermal, sunWave, rock_W);
+        Assert.That(thermalSun, Is.GreaterThan(0), "the thermal scanner sees the infrared tail of sunlight");
+        Assert.That(thermalSun, Is.LessThan(0.1 * Range(scanner, sunWave, rock_W)), "but only much closer than the optical scanner");
         Assert.That(Range(t10, heat.WaveForm, heat.Magnitude), Is.GreaterThan(Range(s50, heat.WaveForm, heat.Magnitude)),
             "the ships' T10 hears a colony that the optical S50 cannot");
         Assert.That(Range(t10, heatWave, hull300K_W), Is.InRange(1e7, 1e9), "and a warm hull at 10,000 to 1,000,000 km");
