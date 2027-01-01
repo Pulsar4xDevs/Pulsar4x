@@ -388,17 +388,18 @@ namespace Pulsar4X.Colonies.Layout
             }
             var at = exit - along * (SlipwayPadGapM + radius);
             double downrange = OutwardHeadingRad(complex.Transform);
-            if (complex.LaunchPads.Count > 0 && (complex.LaunchPads[0].PositionM - at).Length < 1e-6)
-                return;
-            // Pads from an earlier alignment (before the shipyard or spaceport was built) are dropped: the spaceport's own pads all lie on it.
-            var portPlot = layout.Plots.FirstOrDefault(p => p.ComplexId == complex.Id && p.Role == "spaceport");
-            var outward = Outward(complex.Transform);
-            // The spaceport model's pads sit on its outward half; anything else (an earlier Pad 0, from before the shipyard was built) is dropped.
-            var portRect = portPlot == null ? null : portPlot.Footprint ?? (RotatedRect?)portPlot.Envelope;
-            var rest = complex.LaunchPads.Where(p => (p.PositionM - at).Length > 1 && (portPlot == null || portPlot.Envelope.Expanded(1).Contains(p.PositionM))
-                && (portRect == null || Dot(p.PositionM - portRect.Value.Centre, outward) > 0)).ToList();
+            // The spaceport model's own pads swap ends when the complex is mirrored, so they are not used as the other launch pads.
+            // The other pads stand on the apron past the slipway exit, on the outward side, in the complex's own frame, so mirrored and rotated complexes match.
+            // Placed from Pad 0 along the slipway's own exit direction, so a mirrored complex (whose shipyard is not turned) puts them on the same side.
+            var exitDir = along * -1;
+            var outward = new Vec2(Math.Cos(downrange), Math.Sin(downrange));
+            var rest = new List<ColonyLaunchPad>
+            {
+                new(at - exitDir * 101 + outward * 146, downrange),
+                new(at + exitDir * 9 + outward * 146, downrange),
+            };
             complex.LaunchPads = new List<ColonyLaunchPad> { new(at, downrange) };
-            complex.LaunchPads.AddRange(rest);
+            complex.LaunchPads.AddRange(rest.Where(p => (p.PositionM - at).Length > 1));
         }
 
         /// <summary>The two approach zones past the ends of the longest runway, widening outward.</summary>

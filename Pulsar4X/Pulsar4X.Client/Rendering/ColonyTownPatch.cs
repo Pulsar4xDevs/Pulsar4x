@@ -162,7 +162,7 @@ namespace Pulsar4X.Client.Rendering
                     AddCarPark(draft, p, at, floor + 0.01, paved);
                 if (p.FootprintCentre is { } middle && p.Status == "Built" && lot != null)
                 {
-                    AddFacility(draft, lot, copies[design], middle.X, middle.Y, p.HeadingRad, floor);
+                    AddFacility(draft, lot, copies[design], middle.X, middle.Y, p.HeadingRad, floor, skipSpaceportPads: saved.LaunchPads.Count > 0);
                     if (p.Role == "spaceport" && landing.Source == ColonyPadSource.SiteCentre)
                         landing = new ColonyPadAnchor(middle.X, middle.Y, floor + RoofOf(lot), ColonyPadSource.SpaceportCell);
                 }
@@ -171,11 +171,6 @@ namespace Pulsar4X.Client.Rendering
             // Item 74: Pad 0 stands outside the shipyard slipway, off the spaceport model, so it and its 36 m tower are drawn here.
             foreach (var pad in saved.LaunchPads)
             {
-                bool onPort = plots.Any(p => p.Role == "spaceport" && p.FootprintCentre is { } fc
-                    && Math.Abs(pad.Position.X - fc.X) <= p.FootprintLengthM / 2 + 1 && Math.Abs(pad.Position.Y - fc.Y) <= p.FootprintLengthM / 2 + 1
-                    && InsideTurned(p, pad.Position.X, pad.Position.Y));
-                if (onPort)
-                    continue;
                 double up = (complexes.TryGetValue(pad.ComplexId, out double pu) ? pu : town.At(pad.Position.X, pad.Position.Y)) + ApronHeightM;
                 double radius = 46;
                 var port = plots.FirstOrDefault(p => p.Role == "spaceport" && p.FootprintCentre != null);
