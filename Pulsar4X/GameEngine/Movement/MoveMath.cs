@@ -294,30 +294,14 @@ public static class MoveMath
             NewtonSimpleProcessor.GetRelativeState(entity, datetime);
         }
 
-        if (entity.HasDataBlob<ColonyInfoDB>() && Pulsar4X.Colonies.ColonySites.RelativePositionAt(entity, datetime) is { } site)
-        {
-            // The site as the body has turned now, moving with the ground about the body's pole (map-zoom item 9).
-            if (!entity.TryGetDataBlob<ColonyInfoDB>(out var entityColonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
-            return (site, Pulsar4X.Colonies.ColonySites.GroundVelocity(entityColonyInfoDB.PlanetEntity, site));
-        }
         if (entity.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB))
         {
-            if (!colonyInfoDB.PlanetEntity.TryGetDataBlob<SystemBodyInfoDB>(out var systemBodyInfoDB)) throw new KeyNotFoundException(nameof(SystemBodyInfoDB));
-            var daylen = systemBodyInfoDB.LengthOfDay.TotalSeconds;
-            // The ground turns about the system's Z axis: a colony at a latitude circles at its distance from that axis.
-            var radius = Math.Sqrt(pos.X * pos.X + pos.Y * pos.Y);
-            var d = 2 * Math.PI * radius;
-            double speed = 0;
-            if(daylen !=0)
-               speed = d / daylen;
-
-            Vector3 vel = new Vector3(0, speed, 0);
-
-            var posAngle = Math.Atan2(pos.Y, pos.X);
-            var mtx = Matrix3d.IDRotateZ(posAngle + (Math.PI * 0.5));
-
-            Vector3 transformedVector = mtx.Transform(vel);
-            return (pos, transformedVector);
+            // Sited colonies turn with their site; siteless colonies (older saves) still use the tilted ground velocity about the body's pole.
+            var rel = Pulsar4X.Colonies.ColonySites.RelativePositionAt(entity, datetime) ?? pos;
+            var vel = colonyInfoDB.PlanetEntity is { } planet
+                ? Pulsar4X.Colonies.ColonySites.GroundVelocity(planet, rel)
+                : Vector3.Zero;
+            return (rel, vel);
         }
         if (entity.TryGetDataBlob<WarpMovingDB>(out var warpdb))
         {

@@ -77,7 +77,7 @@ static class EnergyPriceOracle
         // 1.32e8 / 57,568 x 1000 = 2,292,941 m/s, no longer rounded to whole m/s. Bleed-capped at 0.73 (level 1).
         // Bubble: 1.32e8 x 0.04 x 0.88^2 = 4,088,832 kJ to open, 1.32e8 x 6e-7 x 0.88^2 = 61.33 kW to hold (level 2).
         // 25-28 Dec structural supports and hull sections (-489 kg, 57,079 kg): 1.32e8 / 57,079 x 1000 = 2,312,584 m/s.
-        double speed = 1.32e8 / 57079 * 1000 * 0.73;
+        double speed = 1.32e8 / 60336 * 1000 * 0.73;
         double legKJ = 1.32e8 * 0.04 * 0.88 * 0.88 + 1.32e8 * 0.0000006 * 0.88 * 0.88 * (au * UniversalConstants.Units.MetersPerAu / speed);
         // Energy phase 6: the turbine's fissile fuel for that energy (50 kW of heat per 15 kW,
         // 40e9 kJ per kg) at its embodied energy.

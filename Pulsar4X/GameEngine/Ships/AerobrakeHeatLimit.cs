@@ -12,8 +12,9 @@ namespace Pulsar4X.Ships;
 /// pass. A pass under it does no harm at all; the game has no pass over it.
 /// <para>
 /// The armour is a hot structure standing off the parts inside, so it is the whole skin and only its own limit binds (Jon's choice,
-/// 2026-12-27; the parts and supports behind it do not). A design without armour is flown as bare parts in a skin
-/// <see cref="BareSkinMm"/> thick of its support material (aluminium unless the design says otherwise).
+/// 2026-12-27; the parts and supports behind it do not). The air finds the weaker of the two armours, the sides' and the top and
+/// bottom's. A design without armour is flown as bare parts in a skin <see cref="BareSkinMm"/> thick of its support material (aluminium
+/// unless the design says otherwise), and so is a side left bare.
 /// </para>
 /// <para>
 /// The limit comes from 1D conduction through the skin's thickness: the air heats the face as half a sine wave over
@@ -43,8 +44,14 @@ public static class AerobrakeHeatLimit
     /// <summary>The design's peak heat flux limit, W/m²; 0 when its skin has no PartMat.</summary>
     public static double Of(ShipDesign design, ModDataStore data)
     {
-        if (!design.IsUnarmoured)
-            return Of(design.Armor.type, design.Armor.thickness, data);
+        if (design.IsUnarmoured)
+            return OfBareSkin(design, data);
+        double Face(float mm) => mm > 0 ? Of(design.Armor.type, mm, data) : OfBareSkin(design, data);
+        return Math.Min(Face(design.Armor.thickness), Face(design.ArmorTopBottomMm));
+    }
+
+    static double OfBareSkin(ShipDesign design, ModDataStore data)
+    {
         if (design.SupportMaterialId == null || !data.Armor.TryGetValue(design.SupportMaterialId, out var support))
             data.Armor.TryGetValue(ShipSupports.DefaultMaterialId, out support);
         return support == null ? 0 : Of(support, BareSkinMm, data);

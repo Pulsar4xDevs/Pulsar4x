@@ -32,25 +32,29 @@ namespace Pulsar4X.Weapons
 
         public void Init(Game game) { }
 
+        readonly record struct BodyGroundTick(BodyOrientation.Turn Turn, Vector3 InertialSpin);
+
         public void ProcessEntity(Entity entity, int deltaSeconds)
         {
+            Dictionary<Entity, BodyGroundTick>? groundTicks = null;
             if (entity.IsValid && entity.TryGetDataBlob<MissileGuidanceDB>(out var db))
-                Update(entity, db);
+                Update(entity, db, ref groundTicks);
         }
 
         public int ProcessManager(EntityManager manager, int deltaSeconds)
         {
             var dbs = manager.GetAllDataBlobsOfType<MissileGuidanceDB>().ToList();
+            Dictionary<Entity, BodyGroundTick>? groundTicks = null;
             foreach (var db in dbs)
             {
                 var entity = db.OwningEntity;
                 if (entity != null && entity.IsValid)
-                    Update(entity, db);
+                    Update(entity, db, ref groundTicks);
             }
             return dbs.Count;
         }
 
-        static void Update(Entity missile, MissileGuidanceDB db)
+        static void Update(Entity missile, MissileGuidanceDB db, ref Dictionary<Entity, BodyGroundTick>? groundTicks)
         {
             DateTime now = missile.StarSysDateTime;
             var game = missile.Manager.Game;
@@ -75,7 +79,7 @@ namespace Pulsar4X.Weapons
             // A ground attack missile at a colony flies by its own guidance (GroundAttackGuidance).
             if (db.GroundAttack && GroundStrike.IsGroundTarget(target))
             {
-                FlyGroundAttack(missile, db, target, now, game);
+                FlyGroundAttack(missile, db, target, now, game, ref groundTicks);
                 return;
             }
 
@@ -192,7 +196,7 @@ namespace Pulsar4X.Weapons
         /// Launched to burn later (<see cref="MissileGuidanceDB.BurnAt"/>), it only coasts until then, and then burns its de-orbit burn.
         /// It self-destructs at its flight time limit, or when it no longer flies about the colony's body.
         /// </summary>
-        static void FlyGroundAttack(Entity missile, MissileGuidanceDB db, Entity colony, DateTime now, Game game)
+        static void FlyGroundAttack(Entity missile, MissileGuidanceDB db, Entity colony, DateTime now, Game game, ref Dictionary<Entity, BodyGroundTick>? groundTicks)
         {
             var body = GroundStrike.BodyOf(colony);
             string name = ShipCombatLog.TargetNameForLauncher(missile, colony);
@@ -215,8 +219,21 @@ namespace Pulsar4X.Weapons
             if (!missile.TryGetDataBlob<PositionDB>(out var missilePositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
             Vector3 missilePos = missilePositionDB.AbsolutePosition;
             Vector3 p = missilePos - bodyPos, v = move.CurrentVector_ms;
+            // Reuse one body turn and inertial spin per body per tick across all ground-attack missiles aimed at it.
+            groundTicks ??= new();
+            if (!groundTicks.TryGetValue(body, out var bodyTick))
+            {
+                var turn = BodyOrientation.TurnAt(body, now);
+                bodyTick = new BodyGroundTick(turn, BodyOrientation.InertialSpin(body, now, turn));
+                groundTicks[body] = bodyTick;
+            }
             // The site at this second: the colony's position is only moved with the orbits, every few minutes.
-            Vector3 up = Vector3.Normalise(Pulsar4X.Colonies.ColonySites.RelativePositionAt(colony, now) ?? colonyPos.AbsolutePosition - bodyPos);
+            Vector3? siteRel = colony.TryGetDataBlob<GroundCombat.GroundBattleDB>(out var battle)
+                ? bodyTick.Turn.SiteUp(battle.Site.LatitudeDeg, battle.Site.LongitudeDeg) * bodyMv.RadiusInM
+                : colony.TryGetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>(out var colonyInfo) && colonyInfo.SiteLatitudeDeg is { } lat && colonyInfo.SiteLongitudeDeg is { } lon
+                    ? bodyTick.Turn.SiteUp(lat, lon) * bodyMv.RadiusInM
+                    : null;
+            Vector3 up = Vector3.Normalise(siteRel ?? colonyPos.AbsolutePosition - bodyPos);
             var design = MissileDamage.DesignOf(missile);
             var ground = new GroundAttackGuidance.Ground(GeneralMath.StandardGravitationalParameter(bodyMv.MassDry), bodyMv.RadiusInM,
                 Pulsar4X.Colonies.Impact.EntryAir.Of(body)?.TopM ?? 0, up * bodyMv.RadiusInM)
@@ -224,7 +241,7 @@ namespace Pulsar4X.Weapons
                 Air = design != null ? GroundAttackGuidance.AirPath.For(design, body, game.StartingGameData) : null,
                 BrakeToMs = !double.IsNaN(db.AirBrakeToMs) ? db.AirBrakeToMs
                     : design != null ? GroundAttackGuidance.BrakeToMsFor(design, body, game.StartingGameData) : 0,
-                Spin = Pulsar4X.Galaxy.BodyOrientation.InertialSpin(body, now),
+                Spin = bodyTick.InertialSpin,
             };
 
             // Coasting to its burn above the air: nothing to work out until then.

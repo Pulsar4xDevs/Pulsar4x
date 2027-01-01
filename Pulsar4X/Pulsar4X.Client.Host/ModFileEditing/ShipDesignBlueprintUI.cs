@@ -74,9 +74,11 @@ public class ShipDesignBlueprintUI : BluePrintsUI
             }
             ImGui.Columns(1);
 
-            if (ImGui.BeginTable("Armor", 2, ImGuiTableFlags.Borders | ImGuiTableFlags.Resizable))
+            if (ImGui.BeginTable("Armor", 3, ImGuiTableFlags.Borders | ImGuiTableFlags.Resizable))
             {
-                ImGui.TableSetupColumn("Thckness", ImGuiTableColumnFlags.WidthFixed, 40f);
+                ImGui.TableSetupColumn("Sides", ImGuiTableColumnFlags.WidthFixed, 40f);
+                // -1: as thick as the sides.
+                ImGui.TableSetupColumn("Top/bottom (-1: as sides)", ImGuiTableColumnFlags.WidthFixed, 40f);
                 ImGui.TableSetupColumn("Type");
 
                 ImGui.TableHeadersRow(); // Optional header row
@@ -85,15 +87,19 @@ public class ShipDesignBlueprintUI : BluePrintsUI
                 ImGui.TableNextColumn();
                 _editInt = Array.IndexOf(_armorBlueprints, selectedItem.Armor.Id);
                 int thickness = (int)selectedItem.Armor.Thickness;
-                if (IntEditWidget.Display("##thinkness", ref thickness, int.MaxValue, (int)uint.MinValue))
+                int topBottom = (int?)selectedItem.Armor.TopBottomThickness ?? -1;
+                bool edited = IntEditWidget.Display("##thinkness", ref thickness, int.MaxValue, (int)uint.MinValue);
+                ImGui.TableNextColumn();
+                edited |= IntEditWidget.Display("##top-bottom-thickness", ref topBottom, int.MaxValue, -1);
+                if (edited)
                 {
-                    selectedItem.Armor = new ShipDesignBlueprint.ShipArmorBlueprint() { Id = _armorBlueprints[_editInt], Thickness = (uint)thickness, };
+                    selectedItem.Armor = selectedItem.Armor with { Id = _armorBlueprints[_editInt], Thickness = (uint)thickness, TopBottomThickness = topBottom < 0 ? null : (uint)topBottom };
                 }
                 ImGui.TableNextColumn();
                 
                 if (SelectFromListWiget.Display("##armor", _armorBlueprints, ref _editInt))
                 {
-                    selectedItem.Armor = new ShipDesignBlueprint.ShipArmorBlueprint() { Id = _armorBlueprints[_editInt], Thickness = (uint)thickness, };
+                    selectedItem.Armor = selectedItem.Armor with { Id = _armorBlueprints[_editInt], Thickness = (uint)thickness, TopBottomThickness = topBottom < 0 ? null : (uint)topBottom };
                 }
 
 

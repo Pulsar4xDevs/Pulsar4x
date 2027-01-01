@@ -31,7 +31,7 @@ public class PassengerLifeSupportPreviewTests
     }
 
     [Test]
-    public void StockFreighter_CountsItsPassengerBerths_AndTheWarpWarningShows()
+    public void StockFreighter_CountsItsPassengerBerths_AndTheWarpWarningShowsWithoutSolar()
     {
         var (_, player) = Start();
         var info = player.GetDataBlob<FactionInfoDB>();
@@ -60,7 +60,8 @@ public class PassengerLifeSupportPreviewTests
 
         var warnings = WarpMath.DesignWarpWarnings(parts, CrewTech.LifeSupportFactor(info.Data), Pulsar4X.Engine.GameSettings.DefaultShipLifeSupport_kWPerCrew, info.Data.CargoGoods);
         foreach (var w in warnings) TestContext.Out.WriteLine("warning: " + w);
-        Assert.That(warnings.Any(w => w.StartsWith("Can't warp") && w.Contains("life support")), Is.True, "the Freighter full of passengers cannot power warp plus life support");
+        // Item 73: refit with the 10 t reactor and two solar arrays; on its plant alone it is still short.
+        Assert.That(warnings.Any(w => w.StartsWith("Can't warp") && w.Contains("Life support")), Is.True, "the plant alone cannot power warp plus full life support");
     }
 
     [Test]

@@ -143,6 +143,8 @@ public class ArmourStandoffTests
         Assert.That(hull.Stations.Max(s => s.HalfHeightM), Is.GreaterThan(plainScene.Hull!.Stations.Max(s => s.HalfHeightM) + 0.9 * standoff));
         Assert.That(ArmourMassKg(scene), Is.GreaterThan(ArmourMassKg(plainScene) * 1.05), "the armour's mass grows with its perimeter");
         Assert.That(HullAreaM2(scene), Is.GreaterThan(HullAreaM2(plainScene) * 1.05), "the 3D hull's skin grows");
+        // Overlap audit M3: the design's own armour mass follows the layout skin, so the standoff costs mass too.
+        Assert.That(spaced.ArmorMassKg, Is.GreaterThan(plain.ArmorMassKg * 1.05), "the design's armour mass grows with the standoff");
 
         // Every part inside stays inside, the gap and the standoff (most of it) round it out from the axis.
         var inside = spaced.Layout!.Slots.Where(s => s.Side == SlotSide.Inside).Select(s => s.SlotId).ToHashSet();

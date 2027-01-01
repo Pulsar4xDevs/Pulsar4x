@@ -86,6 +86,8 @@ namespace Pulsar4X.Client
         private string[]? _armorNames;
         private int _armorIndex = 0;
         private float _armorThickness = 10;
+        // The top and bottom's armour; _armorThickness is the sides' (the belt).
+        private float _armorTopBottom = 10;
         private ArmorBlueprint? _armor;
         private double _armorMass = 0;
         // The structural supports' material (an index into the armour list) and their mass (ShipSupports).
@@ -109,8 +111,14 @@ namespace Pulsar4X.Client
         private int _lifeSupportCapacity;
         private double _lifeSupportPerCrew;
         private double _lifeSupportFactor;
-        // ADA-337: life support with every crew bunk and passenger berth full.
-        private FullLifeSupport _fullLifeSupport;
+        // Item 73: life support for the needed crew plus the captain, and at full load with every passenger berth.
+        private long _lifeSupportCrewPeople;
+        private double _lifeSupportCrewPower;
+        private long _lifeSupportFullPeople;
+        private double _lifeSupportFullPower;
+        // Item 73: the warp power ledger (sustain, life support, plant, solar at 1 AU), or null with no warp drive.
+        private (double sustainKW, double lifeSupportKW, double plantKW, double solarKW)? _warpLedger;
+        private double _warpSolarKW;
         private double _auxPower;
         private List<string> _auxPowerLines = new();
 
@@ -298,6 +306,7 @@ namespace Pulsar4X.Client
             // The default armour, else the first one by id when a mod renamed or dropped it; null when the faction has none.
             _armor = ModDataReferences.PreferredOrFirst(factionData.Armor, CoreIds.DefaultArmor);
             _armorThickness = 3;
+            _armorTopBottom = 3;
         }
 
         void Select(ShipDesign design)
@@ -324,6 +333,7 @@ namespace Pulsar4X.Client
             _armor = _workingDesign.Armor.type;
             _armorIndex = _armorSelection.IndexOf(_armor);
             _armorThickness = _workingDesign.Armor.thickness;
+            _armorTopBottom = _workingDesign.ArmorTopBottomMm;
             _supportIndex = Math.Max(0, _armorSelection.IndexOf(ShipSupports.MaterialOf(_workingDesign, _factionInfoDB.Data)!));
             DesignChanged = true;
             _dirty = false;
@@ -388,7 +398,7 @@ namespace Pulsar4X.Client
             public ComponentDesign? Inspect;
             public string? InspectSlotSeen;
             public int ArmorIndex;
-            public float ArmorThickness;
+            public float ArmorThickness, ArmorTopBottom;
             public ArmorBlueprint? Armor;
             public int SupportIndex;
             public bool Dirty, EditingNew;
@@ -416,6 +426,7 @@ namespace Pulsar4X.Client
                 InspectSlotSeen = _inspectSlotSeen,
                 ArmorIndex = _armorIndex,
                 ArmorThickness = _armorThickness,
+                ArmorTopBottom = _armorTopBottom,
                 Armor = _armor,
                 SupportIndex = _supportIndex,
                 Dirty = _dirty,
@@ -441,6 +452,7 @@ namespace Pulsar4X.Client
             _inspectSlotSeen = d.InspectSlotSeen;
             _armorIndex = d.ArmorIndex;
             _armorThickness = d.ArmorThickness;
+            _armorTopBottom = d.ArmorTopBottom;
             _armor = d.Armor;
             _supportIndex = d.SupportIndex;
             _dirty = d.Dirty;
@@ -621,7 +633,7 @@ namespace Pulsar4X.Client
             // A station goes nowhere, so nothing is said of how it would.
             bool ship = !SelectedDesignStation;
             var statSections = ShipDesignUi.StatSections(ship && _hasNewtonianEngine, _hasFuelStorage, ship && _hasWarpDrive,
-                ShipDesignUi.HasPowerStats(_egen, _estor, _fullLifeSupport.Draw_kW, _auxPower, _solarArea), _cargoByType.Count,
+                ShipDesignUi.HasPowerStats(_egen, _estor, _lifeSupportFullPower, _auxPower, _solarArea), _cargoByType.Count,
                 ship && _jumpRows.Count > 0, SelectedDesignStation);
 
             DisplayViewFirst(statSections);
@@ -1187,7 +1199,7 @@ namespace Pulsar4X.Client
             bool savesAsCopy = !_editingNewDesign && _armor != null
                 && _factionInfoDB.ShipDesigns.TryGetValue(SelectedExistingDesignID, out stored)
                 && ShipDesignEdit.SavesAsCopy(stored, name, SelectedComponents,
-                    _armor, _armorThickness, SelectedDesignTanker, SelectedDesignStation, _workingDesign?.Hull);
+                    _armor, _armorThickness, SelectedDesignTanker, SelectedDesignStation, _workingDesign?.Hull, _armorTopBottom);
             bool clicked = Kit.Button(ShipDesignSaveUi.Label(savesAsCopy) + "###save-ship-design", Kit.Tone.Primary, Kit.Glyph.Check,
                 enabled: Utils.StringFromBytes(SelectedDesignName).IsNotNullOrEmpty());
             TutorialHighlight.Item("shipdesign-save");
@@ -1253,7 +1265,8 @@ namespace Pulsar4X.Client
                         _workingDesign?.Livery ?? new ShipLiverySpec(),
                         SelectedDesignStation,
                         // Always sent: an empty one takes the design off its hull sections.
-                        _workingDesign?.Hull ?? HullEdits.Empty),
+                        _workingDesign?.Hull ?? HullEdits.Empty,
+                        ArmorTopBottom: _armorTopBottom),
                         result =>
                         {
                             if (!result.Accepted)
@@ -1402,7 +1415,7 @@ namespace Pulsar4X.Client
 
             // A new design stays a local working copy until it's saved — the server assigns
             // its real id then, so nothing is selected in the existing list yet.
-            _workingDesign = new ShipDesign(_factionInfoDB, name, SelectedComponents, (_armor, _armorThickness))
+            _workingDesign = new ShipDesign(_factionInfoDB, name, SelectedComponents, (_armor, _armorThickness), armorTopBottom: _armorTopBottom)
             {
                 IsValid = false,
                 Hull = _newOnSections ? HullEdits.Empty : null,
@@ -1437,7 +1450,7 @@ namespace Pulsar4X.Client
             // Fresh lists so edits to the draft never touch the source design.
             SelectedComponents = new List<(ComponentDesign design, int count)>(SelectedComponents);
             var source = _workingDesign;
-            _workingDesign = new ShipDesign(_factionInfoDB, name, SelectedComponents, (_armor!, _armorThickness), station: SelectedDesignStation)
+            _workingDesign = new ShipDesign(_factionInfoDB, name, SelectedComponents, (_armor!, _armorThickness), station: SelectedDesignStation, armorTopBottom: _armorTopBottom)
             {
                 Tanker = SelectedDesignTanker,
                 IsValid = false,
@@ -1506,28 +1519,19 @@ namespace Pulsar4X.Client
                 ImGui.Text($"{ShipDesign.ArmorDensity(_armorSelection[_armorIndex], _factionInfoDB.Data.CargoGoods, ShipDesignLayout.DataFor(_factionInfoDB)):0} kg/m³");
 
                 ImGui.TableNextColumn();
-                ImGui.Text("Thickness");
+                ImGui.Text("Side thickness");
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("The armour belt: every side panel, the bow and stern, and the closed bay doors in them. mm.");
                 ImGui.TableNextColumn();
-                ImGui.Text(_armorThickness.ToString());
+                ArmorThicknessButtons("armor", ref _armorThickness);
 
-                ImGui.SameLine();
-                var armorDelta = DesignerModifierStep.Amount(1, ImGui.GetIO().KeyShift, ImGui.GetIO().KeyCtrl);
-                if (ImGui.SmallButton("+##armor")) //todo: imagebutton
-                {
-                    _armorThickness += armorDelta;
-                    MarkEdited();
-                }
+                ImGui.TableNextColumn();
+                ImGui.Text("Top/bottom thickness");
                 if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip(DesignerModifierStep.Tooltip);
-                ImGui.SameLine();
-                if (ImGui.SmallButton("-##armor") && _armorThickness > 0) //todo: imagebutton
-                {
-                    _armorThickness = Math.Max(0, _armorThickness - armorDelta);
-                    MarkEdited();
-                }
-                if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip(DesignerModifierStep.Tooltip);
-                if (!(_armorThickness > 0))
+                    ImGui.SetTooltip("The panels that face more up or down than sideways, of the same armour. mm.");
+                ImGui.TableNextColumn();
+                ArmorThicknessButtons("armor-top-bottom", ref _armorTopBottom);
+                if (!(_armorThickness > 0) && !(_armorTopBottom > 0))
                 {
                     ImGui.SameLine();
                     ImGui.TextDisabled("bare truss");
@@ -1560,6 +1564,30 @@ namespace Pulsar4X.Client
                 ImGui.SameLine();
                 ImGui.EndTable();
             }
+        }
+
+        /// <summary>A thickness of the armour, mm, with its + and - buttons.</summary>
+        void ArmorThicknessButtons(string id, ref float thickness)
+        {
+            ImGui.Text(thickness.ToString());
+
+            ImGui.SameLine();
+            var armorDelta = DesignerModifierStep.Amount(1, ImGui.GetIO().KeyShift, ImGui.GetIO().KeyCtrl);
+            if (ImGui.SmallButton("+##" + id)) //todo: imagebutton
+            {
+                thickness += armorDelta;
+                MarkEdited();
+            }
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(DesignerModifierStep.Tooltip);
+            ImGui.SameLine();
+            if (ImGui.SmallButton("-##" + id) && thickness > 0) //todo: imagebutton
+            {
+                thickness = Math.Max(0, thickness - armorDelta);
+                MarkEdited();
+            }
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(DesignerModifierStep.Tooltip);
         }
 
         internal void DisplayComponentsTable()
@@ -1907,7 +1935,8 @@ namespace Pulsar4X.Client
             StatSectionHeader("Crew");
 
             ImGui.TableNextColumn();
-            ImGui.Text("Crew / Bunks");
+            bool bunkShort = !_designAutomated && _crewBerths < _designCrew;
+            StatRowText("Crew / Bunks", bunkShort);
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("Part crew when the design has a bridge; 0 when it is automated (no bridge).\nBunks come from crew quarters only. Bridge cabins are officer slots, not bunks.");
             ImGui.TableNextColumn();
@@ -1919,7 +1948,6 @@ namespace Pulsar4X.Client
             }
             else
             {
-                bool bunkShort = _crewBerths < _designCrew;
                 ImGui.PushStyleColor(ImGuiCol.Text, bunkShort ? CrewBars.ShortColour : Styles.GoodColor);
                 ImGui.TextUnformatted(_designCrew.ToString(Styles.IntFormat) + " / " + _crewBerths.ToString(Styles.IntFormat));
                 ImGui.PopStyleColor();
@@ -1936,11 +1964,12 @@ namespace Pulsar4X.Client
             }
 
             ImGui.TableNextColumn();
-            ImGui.Text("Officer slots");
+            bool noSlot = !_designAutomated && _officerSlots < 1;
+            StatRowText("Officer slots", noSlot);
+
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("Officer slots on the bridge, including the captain's. A bridge with no slot cannot take a captain.");
             ImGui.TableNextColumn();
-            bool noSlot = !_designAutomated && _officerSlots < 1;
             ImGui.PushStyleColor(ImGuiCol.Text, noSlot ? CrewBars.ShortColour : Styles.GoodColor);
             ImGui.TextUnformatted(_officerSlots.ToString(Styles.IntFormat));
             ImGui.PopStyleColor();
@@ -1985,6 +2014,7 @@ namespace Pulsar4X.Client
         void DisplayWarpStats()
         {
             StatSectionHeader("Warp");
+            RefreshWarpPowerIfSolarChanged();
 
             string speedTip = "Drive speed with empty holds and tanks.\nFalling toward a star it is capped by the drive's bleed.\nClimbing away from a star it is limited by plant output and the loaded mass.\nWarp power " + _wpow.ToString("N0") + ".";
             ImGui.TableNextColumn();
@@ -1997,12 +2027,13 @@ namespace Pulsar4X.Client
                 ImGui.SetTooltip(speedTip);
 
             string bubbleTip = "Power while the bubble is held.\nCreation: " + Stringify.Power(_wcc) + "\nCollapse: " + Stringify.Power(_wec);
+            bool warpShort = _warpLedger is { } wl && wl.sustainKW + wl.lifeSupportKW > wl.plantKW + wl.solarKW;
             ImGui.TableNextColumn();
-            ImGui.Text("Bubble Sustain");
+            StatRowText("Bubble Sustain", warpShort);
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip(bubbleTip);
             ImGui.TableNextColumn();
-            ImGui.Text(Stringify.Power(_wsc));
+            StatRowText(Stringify.Power(_wsc), warpShort);
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip(bubbleTip);
         }
@@ -2014,26 +2045,36 @@ namespace Pulsar4X.Client
             foreach (var row in _jumpRows)
             {
                 ImGui.TableNextColumn();
-                ImGui.Text(row.Label);
+                StatRowText(row.Label, row.Short);
                 if (ImGui.IsItemHovered())
                     ImGui.SetTooltip(row.Tooltip);
                 ImGui.TableNextColumn();
-                if (row.Short)
-                    ImGui.PushStyleColor(ImGuiCol.Text, Styles.MediocreColor);
-                ImGui.Text(row.Value);
-                if (row.Short)
-                    ImGui.PopStyleColor();
+                StatRowText(row.Value, row.Short);
                 if (ImGui.IsItemHovered())
                     ImGui.SetTooltip(row.Tooltip);
             }
+        }
+
+        /// <summary>Item 73: a Stats row. A row with a problem has its label and value in the warning colour.</summary>
+        static void StatRowText(string text, bool problem)
+        {
+            if (problem)
+                ImGui.PushStyleColor(ImGuiCol.Text, Kit.Warning);
+            ImGui.Text(text);
+            if (problem)
+                ImGui.PopStyleColor();
         }
 
         void DisplayPowerStats()
         {
             StatSectionHeader("Power");
 
-            RefreshSolarAt1AU(force: false);
+            RefreshWarpPowerIfSolarChanged();
             var power = ShipDesignUi.SummarisePower(_egen, _solarArea, _solar.Output, _lifeSupportPower, _auxPower);
+            double solarKW = double.IsFinite(_solar.Output) ? Math.Max(0, _solar.Output) : 0;
+            double supply = _egen + solarKW;
+            bool crewShort = _lifeSupportCrewPeople > 0 && _lifeSupportCrewPower > supply && !power.SolarUnknown;
+            bool fullShort = _lifeSupportFullPeople > 0 && _lifeSupportFullPower + _auxPower > supply && !power.SolarUnknown;
 
             string outputTip = "Generators: " + Stringify.Power(_egen);
             if (double.IsNaN(_solarArea))
@@ -2054,52 +2095,39 @@ namespace Pulsar4X.Client
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip(outputTip);
 
-            string drawTip = "Life support: " + Stringify.Power(_lifeSupportPower)
-                + "\n  people " + _lifeSupportCapacity.ToString(Styles.IntFormat)
-                + " (crew the bunks hold, plus the captain when a slot exists, plus every passenger berth),"
+            string crewTip = "Life support for the crew the design needs: " + Stringify.Power(_lifeSupportCrewPower)
+                + "\n  " + _lifeSupportCrewPeople.ToString(Styles.IntFormat) + " people (the crew the parts require, plus the captain when a slot exists),"
                 + "\n  " + Stringify.Power(_lifeSupportPerCrew) + " per person × "
                 + _lifeSupportFactor.ToString(Styles.DecimalFormat) + " life-support factor."
+                + "\nSupply: plant " + Stringify.Power(_egen) + " plus solar " + Stringify.Power(solarKW) + " at 1 AU.";
+            if (crewShort)
+                crewTip += "\nShort by " + Stringify.Power(_lifeSupportCrewPower - supply) + ".";
+            ImGui.TableNextColumn();
+            StatRowText("Life support (crew)", crewShort);
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(crewTip);
+            ImGui.TableNextColumn();
+            StatRowText(Stringify.Power(_lifeSupportCrewPower) + " (" + _lifeSupportCrewPeople.ToString(Styles.IntFormat) + " people)", crewShort);
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(crewTip);
+
+            string fullTip = "Life support at full load: " + Stringify.Power(_lifeSupportFullPower)
+                + "\n  " + _lifeSupportCrewPeople.ToString(Styles.IntFormat) + " crew (needed crew, plus the captain)"
+                + "\n  " + (_lifeSupportFullPeople - _lifeSupportCrewPeople).ToString(Styles.IntFormat) + " passengers (every passenger berth full)"
+                + "\n  " + Stringify.Power(_lifeSupportPerCrew * _lifeSupportFactor) + " per person."
                 + "\nComponent loads: " + Stringify.Power(_auxPower);
             foreach (var line in _auxPowerLines)
-                drawTip += "\n  " + line;
-            drawTip += "\nWarp bubble costs are under Warp.";
-            if (power.Deficit)
-                drawTip += _solarArea > 0
-                    ? "\nDeficit " + Stringify.Power(power.Draw - power.Output) + " even with solar output at 1 AU from " + _solar.StarName + "."
-                    : "\nDeficit " + Stringify.Power(power.Draw - power.Output) + " with no solar collectors fitted.";
+                fullTip += "\n  " + line;
+            fullTip += "\nSupply: plant " + Stringify.Power(_egen) + " plus solar " + Stringify.Power(solarKW) + " at 1 AU."
+                + "\nThe warp check uses this full load.";
+            if (fullShort)
+                fullTip += "\nShort by " + Stringify.Power(_lifeSupportFullPower + _auxPower - supply) + " with the component loads.";
             ImGui.TableNextColumn();
-            ImGui.Text("Draw");
-            if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(drawTip);
-            ImGui.TableNextColumn();
-            if (power.Deficit)
-                ImGui.PushStyleColor(ImGuiCol.Text, Styles.MediocreColor);
-            ImGui.Text(Stringify.Power(power.Draw));
-            if (power.Deficit)
-                ImGui.PopStyleColor();
-            if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(drawTip);
-
-            // ADA-337: the most life support can draw, with every crew bunk and passenger berth full.
-            double fullDraw = _fullLifeSupport.Draw_kW + _auxPower;
-            bool fullDeficit = fullDraw > power.Output && !power.SolarUnknown;
-            string fullTip = "Life support with the ship full: " + Stringify.Power(_fullLifeSupport.Draw_kW)
-                + "\n  " + _fullLifeSupport.Crew.ToString(Styles.IntFormat) + " crew (bunks full, plus the captain)"
-                + "\n  " + _fullLifeSupport.Passengers.ToString(Styles.IntFormat) + " passengers (every passenger berth full)"
-                + "\n  " + Stringify.Power(_lifeSupportPerCrew * _lifeSupportFactor) + " per person."
-                + "\nWith the component loads: " + Stringify.Power(fullDraw) + " of " + Stringify.Power(power.Output) + " output.";
-            if (fullDeficit)
-                fullTip += "\nDeficit " + Stringify.Power(fullDraw - power.Output) + " when full.";
-            ImGui.TableNextColumn();
-            ImGui.Text("Life support (full)");
+            StatRowText("Life support (full)", fullShort);
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip(fullTip);
             ImGui.TableNextColumn();
-            if (fullDeficit)
-                ImGui.PushStyleColor(ImGuiCol.Text, Styles.MediocreColor);
-            ImGui.Text(Stringify.Power(_fullLifeSupport.Draw_kW) + " (" + _fullLifeSupport.People.ToString(Styles.IntFormat) + " people)");
-            if (fullDeficit)
-                ImGui.PopStyleColor();
+            StatRowText(Stringify.Power(_lifeSupportFullPower) + " (" + _lifeSupportFullPeople.ToString(Styles.IntFormat) + " people)", fullShort);
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip(fullTip);
 
@@ -2124,22 +2152,54 @@ namespace Pulsar4X.Client
             string transferTip = "How quickly this design can move cargo when it is doing the handling (all its shuttlebays, per second).\nRange: " + Stringify.Velocity(_trnge) + " (its longest-range shuttlebay; a bay only works transfers within its own range)";
             bool noHandling = _trate == 0 || _trnge == 0;
             ImGui.TableNextColumn();
-            ImGui.Text("Cargo Transfer Rate");
+            StatRowText("Cargo Transfer Rate", noHandling);
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip(transferTip);
             ImGui.TableNextColumn();
-            if (noHandling)
-                ImGui.PushStyleColor(ImGuiCol.Text, Styles.MediocreColor);
-            ImGui.Text(Stringify.Mass(_trate) + "/s");
-            if (noHandling)
-                ImGui.PopStyleColor();
+            StatRowText(Stringify.Mass(_trate) + "/s", noHandling);
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip(transferTip);
+        }
+
+        /// <summary>Item 73: the warp power warning as a ledger: needed, supply, then the shortfall.</summary>
+        static void DisplayWarpLedger((double sustainKW, double lifeSupportKW, double plantKW, double solarKW) w)
+        {
+            double needed = w.sustainKW + w.lifeSupportKW;
+            double supply = w.plantKW + w.solarKW;
+            float left = ImGui.GetCursorPosX();
+            float valueX = left + MathF.Max(ImGui.CalcTextSize("    Life support (full)").X, ImGui.CalcTextSize("Shortfall").X) + 16f;
+            void Row(string label, double? kw, bool indent)
+            {
+                if (indent)
+                    ImGui.SetCursorPosX(left + 14f);
+                ImGui.Text(label);
+                if (kw is { } v)
+                {
+                    ImGui.SameLine();
+                    ImGui.SetCursorPosX(valueX);
+                    ImGui.Text(Stringify.Power(v));
+                }
+            }
+            ImGui.Text("Can't warp: power shortfall");
+            Row("Needed", null, false);
+            Row("Warp sustain", w.sustainKW, true);
+            Row("Life support (full)", w.lifeSupportKW, true);
+            Row("Total", needed, true);
+            Row("Supply", null, false);
+            Row("Plant", w.plantKW, true);
+            Row("Solar (1 AU)", w.solarKW, true);
+            Row("Total", supply, true);
+            ImGui.Separator();
+            if (needed > supply)
+                Row("Shortfall", needed - supply, false);
+            else
+                Row("Margin", supply - needed, false);
         }
 
         /// <summary>Warnings, the design's name and flags, why it is invalid, and Save.</summary>
         internal void DisplayDetails()
         {
+            RefreshWarpPowerIfSolarChanged();
             // Warp / fuel warnings (red) and crew warnings (amber), wrapped to the panel's full width.
             if (_warpWarnings.Count > 0 || _crewWarnings.Count > 0)
             {
@@ -2147,7 +2207,10 @@ namespace Pulsar4X.Client
                 foreach (var warning in _warpWarnings)
                 {
                     ImGui.PushStyleColor(ImGuiCol.Text, Styles.BadColor);
-                    ImGui.TextWrapped(warning.Replace("%", "%%"));
+                    if (warning.StartsWith("Can't warp: power shortfall", StringComparison.Ordinal) && _warpLedger is { } ledger)
+                        DisplayWarpLedger(ledger);
+                    else
+                        ImGui.TextWrapped(warning.Replace("%", "%%"));
                     ImGui.PopStyleColor();
                 }
                 // An under-berthed ship still launches, under-crewed.
@@ -2243,6 +2306,34 @@ namespace Pulsar4X.Client
         }
 
         /// <summary>Recomputes <see cref="_solar"/> when the design changed (<paramref name="force"/>) or the viewed system changed.</summary>
+        /// <summary>
+        /// Item 73: the warp warnings and ledger, with the fitted solar panels counted at 1 AU. Also called when the
+        /// Stats or Design tab draws, because the reference star can change with the viewed system while the design does not.
+        /// </summary>
+        void RefreshWarpPower()
+        {
+            RefreshSolarAt1AU(force: true);
+            double solarKW = double.IsFinite(_solar.Output) ? Math.Max(0, _solar.Output) : 0;
+            _warpSolarKW = solarKW;
+            var parts = SelectedComponents.Where(c => c.count > 0 && c.design != null).Select(c => (c.design, c.count)).ToList();
+            // The warp check counts life support at the same per-crew rate and closed-loop tech factor as the rows,
+            // and warns when a Newtonian engine has no tank for its fuel.
+            _warpWarnings = SelectedDesignStation ? new List<string>()
+                : WarpMath.DesignWarpWarnings(SelectedComponents, _lifeSupportFactor, _lifeSupportPerCrew, _factionInfoDB.Data.CargoGoods, solarKW);
+            var warpPower = WarpMath.DesignWarpPower(parts, _lifeSupportFactor, _lifeSupportPerCrew);
+            _warpLedger = !SelectedDesignStation && warpPower.hasDrive
+                ? (warpPower.sustainKW, warpPower.lifeSupportKW, warpPower.plantKW, solarKW)
+                : null;
+        }
+
+        void RefreshWarpPowerIfSolarChanged()
+        {
+            RefreshSolarAt1AU(force: false);
+            double solarKW = double.IsFinite(_solar.Output) ? Math.Max(0, _solar.Output) : 0;
+            if (solarKW != _warpSolarKW)
+                RefreshWarpPower();
+        }
+
         void RefreshSolarAt1AU(bool force)
         {
             var lifecycle = GameLifecycle.Instance;
@@ -2261,6 +2352,7 @@ namespace Pulsar4X.Client
             {
                 _workingDesign.Components = SelectedComponents;
                 _workingDesign.Armor = (_armor, _armorThickness);
+                _workingDesign.ArmorTopBottom = _armorTopBottom;
                 FitHullToList();
                 // The list's order places nothing on a ship put together by hand.
                 _listReordered &= !OnSections;
@@ -2368,7 +2460,8 @@ namespace Pulsar4X.Client
 
 
 
-            _armorMass = ShipDesign.ArmorMass(SelectedComponents, (_armor, _armorThickness), _factionInfoDB.Data.CargoGoods, ShipDesignLayout.DataFor(_factionInfoDB));
+            // Overlap audit M3: the armour mass of the working design's layout skin, as Recalculate works it out.
+            _armorMass = _workingDesign?.LayoutArmorMass(_factionInfoDB.Data.CargoGoods, ShipDesignLayout.DataFor(_factionInfoDB)) ?? 0;
             mass += (long)Math.Round(_armorMass);
             _supportMass = _workingDesign != null
                 ? ShipSupports.Of(_workingDesign, _workingDesign.Layout, _factionInfoDB.Data, ShipDesignLayout.DataFor(_factionInfoDB)).Sum(st => st.MassKg)
@@ -2421,18 +2514,18 @@ namespace Pulsar4X.Client
                 ?? GameLifecycle.Instance?.Game?.Settings?.ShipLifeSupport_kWPerCrew
                 ?? Pulsar4X.Engine.GameSettings.DefaultShipLifeSupport_kWPerCrew;
             _lifeSupportFactor = CrewTech.LifeSupportFactor(_factionInfoDB.Data);
-            _lifeSupportCapacity = (int)ShipCrew.DesignLifeSupportPeople(SelectedComponents
+            var lifeSupportParts = SelectedComponents
                 .Where(c => c.count > 0 && c.design != null)
-                .Select(c => (c.design, c.count)));
-            _lifeSupportPower = _lifeSupportCapacity * _lifeSupportPerCrew * _lifeSupportFactor;
-            _fullLifeSupport = ShipDesignUi.FullLifeSupportLoad(crewTotals.PeopleCapacity,
-                cstore.TryGetValue(Pulsar4X.Colonies.SpeciesCargo.CargoType, out var passengerVolume) ? passengerVolume : 0,
-                Pulsar4X.Colonies.SpeciesCargo.VolumePerPerson, _lifeSupportPerCrew * _lifeSupportFactor);
-            // The warp check counts life support at the same per-crew rate and closed-loop tech factor as the row
-            // above, and warns when a Newtonian engine has no tank for its fuel.
-            _warpWarnings = SelectedDesignStation ? new List<string>()
-                : WarpMath.DesignWarpWarnings(SelectedComponents, _lifeSupportFactor, _lifeSupportPerCrew, _factionInfoDB.Data.CargoGoods);
-            RefreshSolarAt1AU(force: true);
+                .Select(c => (c.design, c.count)).ToList();
+            // Item 73: two lines. Crew is the needed crew plus the captain; full adds every passenger berth.
+            _lifeSupportCrewPeople = ShipCrew.DesignCrewLifeSupportPeople(lifeSupportParts);
+            _lifeSupportFullPeople = ShipCrew.DesignFullLifeSupportPeople(lifeSupportParts);
+            _lifeSupportCapacity = (int)_lifeSupportFullPeople;
+            double perPerson = _lifeSupportPerCrew * _lifeSupportFactor;
+            _lifeSupportCrewPower = _lifeSupportCrewPeople * perPerson;
+            _lifeSupportFullPower = _lifeSupportFullPeople * perPerson;
+            _lifeSupportPower = _lifeSupportFullPower;
+            RefreshWarpPower();
 
             _auxPower = 0;
             _industryPower = 0;

@@ -139,6 +139,8 @@ namespace Pulsar4X.Orbits
         private double _cachedCosIncl;
         private double _cachedSinIncl;
         private bool _trigCacheValid = false;
+        [JsonIgnore]
+        internal double? _cachedPoleAzimuth;
 
         /// <summary>
         /// The EnterSOI interrupt this orbit scheduled. Default means this orbit scheduled none,
@@ -545,6 +547,7 @@ namespace Pulsar4X.Orbits
         /// </summary>
         internal void UpdateTrigCache()
         {
+            _cachedPoleAzimuth = null;
             _cachedCosLoAN = Math.Cos(LongitudeOfAscendingNode);
             _cachedSinLoAN = Math.Sin(LongitudeOfAscendingNode);
             _cachedCosIncl = Math.Cos(Inclination);

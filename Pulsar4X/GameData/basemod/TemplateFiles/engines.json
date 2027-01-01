@@ -23,7 +23,7 @@
       },
       "Shape": {
         "Envelope": {
-          "Aspect": 2.0
+          "Aspect": 1.7
         },
         "Placement": {
           "Exposure": "External",
@@ -37,22 +37,22 @@
             "Side": "Aft",
             "Op": "bell",
             "X": 0.0,
-            "W": 0.35,
-            "H": 0.8,
+            "W": 0.52,
+            "H": 1.0,
             "Resources": {
               "pressure-vessel": 0.6,
               "light-structure": 1.0
             },
-            "ArmorLineX": 0.3,
+            "ArmorLineX": 0.48,
             "Bond": "Bolted"
           },
           {
             "Id": "chamber",
             "Side": "Center",
             "Op": "rect",
-            "X": 0.35,
-            "W": 0.25,
-            "H": 0.6,
+            "X": 0.52,
+            "W": 0.185,
+            "H": 0.375,
             "Resources": {
               "pressure-vessel": 1.0,
               "precision-assembly": 0.2
@@ -62,9 +62,9 @@
             "Id": "turbopumps",
             "Side": "Fore",
             "Op": "rect",
-            "X": 0.6,
-            "W": 0.4,
-            "H": 1.0,
+            "X": 0.705,
+            "W": 0.295,
+            "H": 0.625,
             "Resources": {
               "precision-assembly": 1.0,
               "fluid-system": 1.0
@@ -180,7 +180,7 @@
       },
       "Shape": {
         "Envelope": {
-          "Aspect": 2.5
+          "Aspect": 2.1
         },
         "Placement": {
           "Exposure": "External",
@@ -194,21 +194,21 @@
             "Side": "Aft",
             "Op": "bell",
             "X": 0.0,
-            "W": 0.35,
-            "H": 0.8,
+            "W": 0.52,
+            "H": 1.0,
             "Resources": {
               "pressure-vessel": 0.6
             },
-            "ArmorLineX": 0.3,
+            "ArmorLineX": 0.48,
             "Bond": "Bolted"
           },
           {
             "Id": "reactor-core",
             "Side": "Center",
             "Op": "rect",
-            "X": 0.35,
-            "W": 0.3,
-            "H": 0.7,
+            "X": 0.52,
+            "W": 0.22,
+            "H": 0.44,
             "Resources": {
               "graphite": 1.0,
               "pressure-vessel": 0.4,
@@ -219,9 +219,9 @@
             "Id": "shadow-shield",
             "Side": "Center",
             "Op": "rect",
-            "X": 0.65,
-            "W": 0.1,
-            "H": 0.9,
+            "X": 0.74,
+            "W": 0.075,
+            "H": 0.56,
             "Resources": {
               "pressure-vessel": 0.2,
               "superalloy": 0.5
@@ -231,9 +231,9 @@
             "Id": "turbopumps",
             "Side": "Fore",
             "Op": "rect",
-            "X": 0.75,
-            "W": 0.25,
-            "H": 0.9,
+            "X": 0.815,
+            "W": 0.185,
+            "H": 0.56,
             "Resources": {
               "precision-assembly": 1.0,
               "fluid-system": 1.0

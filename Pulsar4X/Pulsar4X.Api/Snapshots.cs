@@ -1619,9 +1619,12 @@ public sealed record ShipView(
     double AverageComponentHealth = 1,
     int OperationalComponents = 0,
     int TotalComponents = 0,
-    /// <summary>0 when the ship has no armor.</summary>
+    /// <summary>The sides' (belt's) armour; 0 when they have none.</summary>
     double ArmorThicknessMm = 0) : IComponentView
 {
+    /// <summary>The top and bottom's armour, mm; 0 when they have none.</summary>
+    public double ArmorTopBottomMm { get; init; }
+
     /// <summary>The id of the design the ship was built from (<see cref="ShipDesignSummary.Id"/>). Empty for another faction's ship.</summary>
     public string DesignId { get; init; } = "";
 
@@ -1658,6 +1661,10 @@ public sealed record ShipView(
     /// <summary>How hot the air burns round the hull on an aerobraking pass: the heat flux over what the hull stands, 0..1 in twentieths;
     /// 0 outside the air. Anyone who sees the ship sees it glow.</summary>
     public double ReentryHeat { get; init; }
+
+    /// <summary>The ship's stored nose heading in the map plane (radians from world +X, anticlockwise), or null before any
+    /// burn, warp, intercept or aerobraking pass has set it. Shared with damage (<c>ShipFacing</c>) and saved with the game.</summary>
+    public double? HeadingRad { get; init; }
 
     /// <summary>What its owner chose of its livery, its class's choices over its faction's. Null when nothing is chosen, or its colours
     /// are not known to the viewer (a contact not identified).</summary>

@@ -710,7 +710,7 @@ namespace Pulsar4X.Client
                 : health < 0.99 ? ("Worn", Kit.Warning, Kit.Glyph.Wrench)
                 : ("Intact", Kit.Success, Kit.Glyph.Check);
             string tip = $"{working} of {total} parts working, average health {health * 100:0}%."
-                + (ship.ArmorThicknessMm > 0 ? $" Armour {ship.ArmorThicknessMm:0.#} mm." : " No armour.");
+                + $" Armour: {ArmorLabel.Of(ship.ArmorThicknessMm, ship.ArmorTopBottomMm)}.";
             return new Fact("Condition", word, colour, tip, Glyph: glyph);
         }
 

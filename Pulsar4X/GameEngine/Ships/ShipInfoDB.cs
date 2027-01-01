@@ -47,6 +47,12 @@ namespace Pulsar4X.Ships
 
         public bool IsMilitary { get; set; }
 
+        /// <summary>
+        /// The ship's nose heading in the map plane (radians from world +X, anticlockwise), or null before any burn,
+        /// warp, intercept or aerobraking pass has set it. Saved with the game; coasting keeps the last heading.
+        /// </summary>
+        public double? HeadingRadians { get; set; }
+
         //public float Tonnage { get; set; }
 
         //public double TCS { get {return Tonnage * 0.02;} }
@@ -86,6 +92,7 @@ namespace Pulsar4X.Ships
             InternalHTK = shipInfoDB.InternalHTK;
             //Tonnage = shipInfoDB.Tonnage;
             IsMilitary = shipInfoDB.IsMilitary;
+            HeadingRadians = shipInfoDB.HeadingRadians;
             /*
             if (shipInfoDB.Orders == null)
                 Orders = null;

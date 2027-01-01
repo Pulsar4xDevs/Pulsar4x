@@ -859,6 +859,17 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 
 ## Open
 
+### Belt armour and closed bay doors: what is left (item 75)
+
+2027-01-01, branch `item75`. Built: a ship's sides (bow and stern too) and its top and bottom have their own armour thickness (`ShipDesign.Armor`, `ArmorTopBottom`, the rule in `ArmorFaces`), in mass, cost, both damage engines, aerobraking, the designer and scenario data (`TopBottomThickness`); a closed bay door is an armour plate of its own. Checked by `BeltArmourTests`. Left:
+
+1. `StorageSpaceProcessor.CalculatedMaxStorage(ShipDesign)` adds each row of parts once and leaves out its count, so the designer shows half the fuel of a ship with a row of two tanks (Truman, Donnager, Tynan: 2,459 t, spawned 4,917 t) and a Δv that is too low (Donnager 6,905 m/s, spawned 9,100). The stock armour and its tests were balanced on the designer's number. The same total feeds the move cost and passenger previews.
+2. DamageSim3D has one thickness for the whole bow (fore 20 %) and one for the stern (aft 8 %): the sides'. The mass counts the top and bottom panels there at the top and bottom's thickness.
+3. Top and bottom plates have no health of their own: the plan has no block for them, so both engines charge a hole there to the nearest side plate. In the game no hit comes from above or below yet, since `ShipFacing` drops Z.
+4. The map opens the bay doors while shuttles fly (`ShipIcon`), but nothing in the engine says a door is open, so in a fight it always counts as closed.
+5. Stock thicknesses are whole millimetres (`ShipArmorBlueprint` is `uint`), a big step on a ship this light: the Starship's belt at 3 mm of steel instead of 2 costs it 520 m/s.
+6. These ten failed before this branch too, and in the same way: `DesignerSymmetryWeaponsTests` (`ArrowNudge_OnTheOddOneOut_...`, `TheOddOneOut_Dragged...`), `ShipRefitTests.ColonyShipDiff_...`, `EmbodiedEnergyTests.Freight_ForAStockShip_...`, `SimpleDamageEngineCalibrationTests` (`MedinaNose_...`, `XerxesNose_...`), `NpcCombatGasTests.NpcOnlyFight_...` (three cases) and `DamageGameTests.Replays_AreCaptured...`. The last four throw in `ReCalcProcessor` under `DamageResultApplier.Apply`.
+
 ### Close-up ships R3 leftovers: the nose sensor in front of the deck, the nose pinch, supports through parts
 
 2027-01-01, branch `ada/item47r3-20270101` (`plans/close-up-ships-r3.md`). Not built in round 3 (the dorsal Command Room was built):
@@ -890,9 +901,17 @@ Fixed 2027-01-01, overlap audit M1. `KnownFactions` is deleted. `FactionKnowledg
 
 2026-12-30, job real-materials. A good that a colony needs for a job, with no `Buy` row in its start, gets an automatic bid of half the seed ask, and other blocs ask the whole. So in Warp Tech Sino-Pacific never gets chromium or hydrocarbons, and its stainless steel, plastic and armour steel jobs wait for ever (what it sells comes from its `Sell` rows). A colony also stops selling the inputs of a job that is stuck like this.
 
-### A Ground Training Base trains without power or staff
+### A Ground Training Base trains without power or staff (fixed)
 
-2026-12-30, seen while checking the Hostile Neighbour start. `GroundTraining.RunDays` looks only at places, the target and civilians, so a base that is short of power or staff trains at full speed. It does draw its 10 kW and count its 20 staff. Known from reading the code, not tried. A fix would change every scenario.
+2027-01-01, overlap audit M6. `GroundTraining.Efficiency` scales each base by the supply of its own power tier (Control), the staff share of the tier it is booked in (Control) and `ColonyNeeds.OutputFactor` (mood and occupation), as industry, mines and labs are. Players and computer factions alike.
+
+### A Ground Training Base that is switched off still trains and houses
+
+2027-01-01, seen in overlap audit M6. `Workforce.Recalc` and the power demand leave out a base with `IsEnabled` false, but its row stays in `GroundTrainingDB.Bases`, so `GroundTraining.RunDays` still counts its places, and with no demand left in its tiers it does so at the full share. We could skip such a base as `GroundSurveyProcessor.StationEfficiency` does. Known from reading the code, not tried.
+
+### AntiMissileTests.EnemyPointDefence_IgnoresInterceptors fails
+
+2027-01-01, seen in overlap audit M5. Adding the point defence mount to the enemy's ship throws in `CargoMath.GetMassStored`, called from `CargoTransferProcessor.UpdateMassFuelAndDeltaV`: the enemy faction's `CargoGoods` has no entry for its engine's fuel, and the null goes on unchecked. The racks are not on that path. We could unlock the fuel for the test's enemy, or skip the fuel mass when the good is unknown.
 
 ### GroundBattle3DTests.SectionsInTransports_AreShownOnlyOnceTheyGetOut_AndComeOutBesideThem fails (fixed)
 
@@ -1048,7 +1067,7 @@ The limit is 120 ms, and it takes 62 ms in Release on 2026-12-31. GitHub's Debug
 
 ### The reference hauler's dry mass is 37 kg off the starting Miner (fixed)
 
-2026-12-25, job ada-space-stations-s2-1225. `EmbodiedEnergyTests.Freight_ForAStockShip_FromTheMoveCostHook` fails: `EnergyPricing.ReferenceHauler.DryMass_kg` is 57,568 kg and the Miner now comes out at 57,531 kg. Probably the strut changes in `ShipSupports` (e584cd857), made after the constant was last set; not bisected. The constant prices depot delivery, so changing it moves market prices a little. Fixed 2026-12-28 (job ada-devbranch-full-tests): at c8bdbcdbf the Miner was 57,079 kg and its life support 12 kW; the constant follows it, as every earlier change did, and depot delivery drops from 0.002882 to 0.002877 kWh/kg.
+2026-12-25, job ada-space-stations-s2-1225. `EmbodiedEnergyTests.Freight_ForAStockShip_FromTheMoveCostHook` fails: `EnergyPricing.ReferenceHauler.DryMass_kg` is 57,568 kg and the Miner now comes out at 57,531 kg. Probably the strut changes in `ShipSupports` (e584cd857), made after the constant was last set; not bisected. The constant prices depot delivery, so changing it moves market prices a little. Fixed 2026-12-28 (job ada-devbranch-full-tests): at c8bdbcdbf the Miner was 57,079 kg and its life support 12 kW; the constant follows it, as every earlier change did, and depot delivery drops from 0.002882 to 0.002877 kWh/kg. Off again on 2027-01-01 (60,302 against the live 60,336 kg, already so before the M5, M6 and L1 audit fixes): the constant and `EnergyPriceOracle` now follow the ship. We did not trace which change added the 34 kg.
 
 ### 'fusion-fuel' has no physics profile (fixed)
 
@@ -1188,11 +1207,13 @@ Options (none applied, and the numbers below are balance changes that Tweaker sh
 ### Flank railguns block the CIWS side arcs on the Donnager and Truman
 
 2026-12-14. Seen on `weapon-faces`. The railgun and laser templates now allow Fore, Port and Starboard (they were Fore only). The auto layout now mounts the Mk-7 (Donnager) and Mk-IV (Truman) railguns and the Hydra MIRV launchers on the flanks, where they block the Port/Starboard clear arcs of every CIWS turret. `ExpanseCombatScenarioTests.EveryWarshipDesign_HasACleanLayout…` and `DesignerSymmetryWeaponsTests.McrnWarships_LayOutSymmetrically…` already failed (see "Four focused tests already fail at 286ec320c"). The Leonidas laser and Donnager PD #3 fore-arc errors are gone, but these CIWS errors are new and the Truman, which was clean, also warns that Military Sensor Suite #2 has no mirror twin. The solver does not keep a flank weapon out of another mount's side arc. Not fixed.
-### Fuel resource densities that do not match their PartMats
+### Fuel resource densities that do not match their PartMats (fixed)
 
-2026-12-15. basemod `materials.json` mass per volume against the PartMat liquid densities: methalox 1196.8 kg/m³, but methane and LOX at 1 : 3.333 by mass mix to 819.5; RP-1 1058.5 against a 0.52 : 1 kerosene-LOX mix of 1027.8 (3 % off); `ntp` 360 (hydrolox's number) though it links to `lh2` at 70.85 (done, see below); `fissile-fuels` 18 800 (uranium metal) though it links to `uranium-oxide`. Hydrolox (360 against 360.1) and argon propellant (1388.9 against liquid argon 1395) agree. Damage scenes are not affected (a tank's contents fill its zone by mass, split by the PartMat densities), but cargo volume is. Changing these changes gameplay: ask first.
+2027-01-01, overlap audit L1. A fuel has no volume of its own in `materials.json` any more: `FuelVolumes.Derive` works `VolumePerUnit` out from its PartMat's density, or from its `Composition`, after each mod and scenario is merged. RP-1 went from 1058.5 to 1027.8 kg/m³ and `fissile-fuels` from 18,800 to 10,970; the others moved by less than half a percent. Xenon propellant has a PartMat of its own, `compressed-xenon`, at the 2,000 it had.
 
-`ntp` done 2026-12-16 (job all-in-3d phase B, Jon asked): `VolumePerUnit` 0.014114326, 70.85 kg/m³ like `lh2`; a full `ntp` tank holds about a fifth of the mass it did. Methalox done 2026-12-15 (Jon asked): `VolumePerUnit` 0.001220256, 819.5 kg/m³; a full tank holds 68.5 % of the mass it did, so stock methalox ships lose about 1.3 to 1.4 km/s of Δv (see [material data tidy](plans/material-data-tidy.md), "Methalox mass per volume"). RP-1 and `fissile-fuels` are still open.
+### Fusion fuel's density is not its PartMat's
+
+2027-01-01, seen in overlap audit L1. `fusion-fuel` is lithium deuteride at 819.7 kg/m³ in general storage, but links to the `lithium` PartMat at 534, so a hold of it takes its cargo volume by one and its damage scene by the other. Real lithium deuteride is about 820, so we would rather give it a PartMat of its own than take lithium's density. No fuel tank holds it. Other goods with a PartMat and a hand-entered volume (metals, plastics) can differ in the same way; we looked only at the fuels.
 
 ### Damage hull body: narrow sections are low and lopsided outlines symmetric
 
@@ -1294,9 +1315,9 @@ puts the old value back before it ends; the others do not. Not changed.
 
 2026-12-18, job thrumbrood-build-1218. `ShipDesignWindow.Select` sets `_armorIndex = _armorSelection.IndexOf(_armor)`, which is −1 when the design's armour is not in the faction's armour list; `DisplayComponents` then indexes `_armorSelection[-1]` (ShipDesignWindow.cs, the Density line) and the client dies. Seen by opening a Thrumbrood body design (chitin armour) in the player's designer from an autotest; no game path does that today (bodies are on no design list), but a captured or salvaged design would.
 
-### Ordnance racks count as shuttlebays, and now pull a ship below the no-bay 1 kg/s
+### Ordnance racks count as shuttlebays, and now pull a ship below the no-bay 1 kg/s (fixed)
 
-2026-12-19, job ordnance-rack-rate-1219. The rack (`ordnance-cargo-hold`) carries a `CargoTransferAtb`, so everything that reads "a part with a CargoTransferAtb" as a shuttlebay counts it: `StorageSpaceProcessor.CalcRateAndRange` (its rate is added and its range can be the ship's longest), `SalvageOps.ShuttleRangeOf` (a rack-only ship gets a shuttle range), `CargoShuttles.BaysOf` (the map draws a plain bay for it), and `ShipCrew` (its crew is work crew). Since the rack rate is now kg/s (kg/h / 3600), a warship whose only transfer parts are two stock 2.5 t racks moves 0.056 kg/s at 100 m/s, where the same ship with no rack would get the bayless fallback of 1 kg/s. Options: drop the rack's `CargoTransferAtb`, or keep the fallback as a floor. Not changed: it changes behaviour, so ask Jon first.
+2027-01-01, overlap audit M5. The rack carries `OrdnanceHoistAtb` instead of `CargoTransferAtb`, so it is no shuttlebay anywhere: with no real bay a ship moves cargo at 1 kg/s and has no shuttle range, bays on the map or work crew for it. Its hoists move only ordnance between two ends in space within their range, on top of the ship's ordinary rate. Launchers never used the rack's rate: they take missiles straight from the store in their own reload time.
 
 ### Removing a component recalculates before the part is gone
 
@@ -1321,6 +1342,8 @@ itself (docs/design/ui-production-window.md). Delete them and their tests, or re
 2026-12-19, job cargo-transfer-rate-1219. Only the focused system is Foreground (`EngineGameServer.SetSystemFocus`); every other system with faction entities is Background, where `ManagerSubPulse.ProcessToNextInterupt` schedules a non-`IFullRateHotloopProcessor` every 10 × `RunFrequency`. These processors do one fixed run's worth per pass, not the time since their last pass, so in an unfocused system they work at a tenth of their rate: research, mining, industry, local construction (`PointsPerDay`), population (`TickDays`), salvage (`SalvageOps.Work(…, RunFrequency.TotalDays)`), wreck decay (`Decay(…, RunFrequency.TotalDays)`), ground survey, JP survey (hourly), colony power, colony needs, workforce, crew market. `PlaythroughRunner.Prepare` already says so ("every 10 days with no catch-up") and focuses the home system to dodge it. Cargo transfers had the same fault and now pay each transfer for the time since its own last pass (`CargoTransferDB.PaidUpTo`); the same per-pass elapsed time would fix these, but a daily processor doing ten days at once changes queue and event timing, so ask Jon before changing it. `deltaSeconds` itself must stay the sub-step span: the orbit, Newton, warp, low-thrust and action-queue processors read it as "move to `StarSysDateTime + deltaSeconds`".
 
 ### Armour standoff does not reach the design's armour mass or cost
+
+Fixed 2027-01-01, overlap audit M3. The design's armour mass and material cost now come from the layout skin: the area of the damage scene's hull body (ShipScene.Hull, with the standoff and the hull moulding) times the thickness and the armour density (ShipDesign.LayoutArmorMass). The legacy GetArmorMass is gone. The designer's armour Mass row reads the same. Stock masses change a lot where the armour is thick. The thick stock armour was thinned the same day (item 75): the Warp Tech Starship and the nine Expanse warships are within 15 % of their Δv of before.
 
 2026-12-19, job armour-standoff-1219. The new `ArmorStandoffM` layout rule moves the armour skin out in the plan, the 3D loft and the damage scene, so the scene's armour blocks and skin area grow. The design's own armour mass and cost come from `ShipDesign.GetArmorMass`, which reads the legacy `EntityDamageProfileDB.ArmorVertex` outline and ignores the layout, so neither changes with the standoff (nor with hull moulding). Making the design mass follow the layout skin would change every stock ship's mass, so ask Jon before doing it. Also: the lateral moulding pass (`ShipSceneBuilder.Mould`) adds about 10–20 ms to each scene build; the designer only rebuilds on a layout or armour change, but `DamageService` and wrecks build too. Cheaper ray marching would help if that shows up.
 

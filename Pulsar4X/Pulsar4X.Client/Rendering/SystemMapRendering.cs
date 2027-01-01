@@ -356,8 +356,9 @@ namespace Pulsar4X.Client.Rendering
         /// it is). A ship not yet drawn starts along its velocity.</summary>
         Func<double?> ShipHeadingSource(EntitySnapshot entity, ShipAttitude attitude)
             => () => _state.GameClient?.Galaxy.Time is not { } time ? null
-                : attitude.Heading == null ? MapHeading.Of(entity, MapDisplayClock.Shared.Now(time))
-                : MapHeading.CommandedOf(entity, MapDisplayClock.Shared.Now(time));
+                : MapHeading.CommandedOf(entity, MapDisplayClock.Shared.Now(time))
+                    ?? (entity.GetView<ShipView>()?.HeadingRad is { } stored && double.IsFinite(stored) ? (double?)stored : null)
+                    ?? (attitude.Heading == null ? MapHeading.Of(entity, MapDisplayClock.Shared.Now(time)) : null);
 
         void AddIconable(EntitySnapshot entity)
         {

@@ -216,14 +216,15 @@ public static class WarpMath
     /// Design-time warp checks for the ship designer. Totals come from the components the same
     /// way installation builds the live ship:
     /// sustain and creation add up over every drive (WarpDriveAtb.OnComponentInstallation);
-    /// plant output is generator output only (EnergyGenAbilityDB.MaxOutputFromReactor; solar is
-    /// left out because it drops away from a star);
+    /// plant output is generator output (EnergyGenAbilityDB.MaxOutputFromReactor) plus <paramref name="solarKW"/>,
+    /// the fitted solar panels' output (1 AU from the reference star in the designer; in play the live check reads
+    /// EnergyGenAbilityDB.TotalOutputMax, which includes solar at the ship's position);
     /// the store is EnergyStoreAtb.MaxStore for the drive's energy type plus one second of each
     /// generator's output (EnergyGenerationAtb.OnComponentInstallation adds that), i.e. the live
     /// EnergyStoreMax[WarpAbilityDB.EnergyType].
     /// The sustain line is the <see cref="WarpRefusal"/> demand test; the creation line is
     /// WarpMoveAction's "store can never hold it" test.
-    /// Life support is the design's full complement (crew capacity, the captain and every passenger berth, <see cref="Pulsar4X.Ships.ShipCrew.DesignLifeSupportPeople"/>) × <paramref name="kWPerCrew"/> × <paramref name="lifeSupportFactor"/>
+    /// Life support is the design's full load (the needed crew, the captain and every passenger berth, <see cref="Pulsar4X.Ships.ShipCrew.DesignFullLifeSupportPeople"/>) × <paramref name="kWPerCrew"/> × <paramref name="lifeSupportFactor"/>
     /// (CrewTech.LifeSupportFactor: closed-loop life-support research lowers it; 1 = no research).
     /// The designer's fuel check (<see cref="DesignFuelWarnings"/>) comes first, so a Newtonian engine with
     /// no tank for its fuel warns even on a ship with no warp drive. Empty when nothing is wrong.
@@ -231,7 +232,7 @@ public static class WarpMath
     /// <param name="cargoGoods">The faction's cargo goods, to tell which holds can store an engine's fuel. Null: any cargo hold counts.</param>
     public static List<string> DesignWarpWarnings(IEnumerable<(ComponentDesign design, int count)> components,
         double lifeSupportFactor = 1, double kWPerCrew = GameSettings.DefaultShipLifeSupport_kWPerCrew,
-        Pulsar4X.Storage.CargoDefinitionsLibrary? cargoGoods = null)
+        Pulsar4X.Storage.CargoDefinitionsLibrary? cargoGoods = null, double solarKW = 0)
     {
         var warnings = DesignFuelWarnings(components, cargoGoods);
         double sustain = 0;
@@ -257,6 +258,7 @@ public static class WarpMath
             if (design.TryGetAttribute<EnergyGenerationAtb>(out var plant))
                 output += plant.PowerOutputMax * count;
         }
+        double solar = solarKW > 0 && double.IsFinite(solarKW) ? solarKW : 0;
 
         if (!hasDrive)
             return warnings;
@@ -283,16 +285,69 @@ public static class WarpMath
             lifeSupportFactor = 1;
         if (!(kWPerCrew >= 0) || !double.IsFinite(kWPerCrew))
             kWPerCrew = GameSettings.DefaultShipLifeSupport_kWPerCrew;
-        double lifeSupport = Pulsar4X.Ships.ShipCrew.DesignLifeSupportPeople(components) * kWPerCrew * lifeSupportFactor;
-        if (sustain + lifeSupport > output)
-            warnings.Add(lifeSupport > 0
-                ? "Can't warp: bubble sustain " + Stringify.Power(sustain) + " plus life support " + Stringify.Power(lifeSupport)
-                    + " needs " + Stringify.Power(sustain + lifeSupport) + ", plant makes " + Stringify.Power(output) + "."
-                : "Can't warp: bubble sustain needs " + Stringify.Power(sustain) + ", plant makes " + Stringify.Power(output) + ".");
+        double lifeSupport = Pulsar4X.Ships.ShipCrew.DesignFullLifeSupportPeople(components) * kWPerCrew * lifeSupportFactor;
+        if (sustain + lifeSupport > output + solar)
+            warnings.Add(DesignWarpPowerLedger(sustain, lifeSupport, output, solar));
         // WarpMoveAction.Execute: storeMax + 1e-6 >= creationCost or the warp fails.
         if (store + 1e-6 < creation)
             warnings.Add("Can't warp: bubble creation needs " + Stringify.Energy(creation) + ", batteries hold " + Stringify.Energy(store) + ".");
         return warnings;
+    }
+
+    /// <summary>
+    /// The design's warp power as a ledger: needed (warp sustain, life support at full load, total), supply (plant,
+    /// solar, total), then the shortfall, or the margin when supply covers it. Lines are separated by newlines.
+    /// </summary>
+    public static string DesignWarpPowerLedger(double sustainKW, double lifeSupportKW, double plantKW, double solarKW)
+    {
+        double needed = sustainKW + lifeSupportKW;
+        double supply = plantKW + solarKW;
+        string Row(string label, double kw) => "  " + label.PadRight(16) + Stringify.Power(kw);
+        var lines = new List<string>
+        {
+            needed > supply ? "Can't warp: power shortfall" : "Warp power: covered",
+            "Needed",
+            Row("Warp sustain", sustainKW),
+            Row("Life support", lifeSupportKW),
+            Row("Total", needed),
+            "Supply",
+            Row("Plant", plantKW),
+            Row("Solar", solarKW),
+            Row("Total", supply),
+            needed > supply ? Row("Shortfall", needed - supply) : Row("Margin", supply - needed),
+        };
+        return string.Join("\n", lines);
+    }
+
+    /// <summary>
+    /// The design warp power figures behind <see cref="DesignWarpWarnings"/>: sustain over every drive, life support
+    /// for the full load (<see cref="Pulsar4X.Ships.ShipCrew.DesignFullLifeSupportPeople"/>), plant output, and the
+    /// solar output passed in (1 AU in the designer).
+    /// </summary>
+    public static (bool hasDrive, double sustainKW, double lifeSupportKW, double plantKW) DesignWarpPower(
+        IEnumerable<(ComponentDesign design, int count)> components,
+        double lifeSupportFactor = 1, double kWPerCrew = GameSettings.DefaultShipLifeSupport_kWPerCrew)
+    {
+        double sustain = 0, plant = 0;
+        bool hasDrive = false;
+        foreach (var (design, count) in components)
+        {
+            if (design == null || count <= 0)
+                continue;
+            if (design.TryGetAttribute<WarpDriveAtb>(out var drive))
+            {
+                hasDrive = true;
+                sustain += drive.BubbleSustainCost * count;
+            }
+            if (design.TryGetAttribute<EnergyGenerationAtb>(out var gen))
+                plant += gen.PowerOutputMax * count;
+        }
+        if (!(lifeSupportFactor >= 0) || !double.IsFinite(lifeSupportFactor))
+            lifeSupportFactor = 1;
+        if (!(kWPerCrew >= 0) || !double.IsFinite(kWPerCrew))
+            kWPerCrew = GameSettings.DefaultShipLifeSupport_kWPerCrew;
+        double lifeSupport = Pulsar4X.Ships.ShipCrew.DesignFullLifeSupportPeople(components) * kWPerCrew * lifeSupportFactor;
+        return (hasDrive, sustain, lifeSupport, plant);
     }
 
     /// <summary>

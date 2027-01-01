@@ -162,7 +162,7 @@ public sealed record HullBody3D(double LengthM, double BeamM, double DiameterM, 
 {
     /// <summary>
     /// The openings in the hull's skin: a bay door through the armour on a side of the hull (a shuttlebay's, a cargo hold's). The
-    /// views leave the skin out there; the plan and 3D armour plates already have the gap. Null or empty: none. Init-only, a view
+    /// views leave the skin out there; the plan and 3D armour plates have a plate there, the closed door. Null or empty: none. Init-only, a view
     /// hint: an engine that does not read it sees the plates as they are.
     /// </summary>
     public IReadOnlyList<HullOpening>? Openings { get; init; }

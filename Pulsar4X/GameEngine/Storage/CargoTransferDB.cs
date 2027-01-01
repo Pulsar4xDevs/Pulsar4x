@@ -26,6 +26,10 @@ namespace Pulsar4X.Storage
         [JsonProperty]
         internal double CarriedWork_kg { get; set; }
 
+        /// <summary>As <see cref="CarriedWork_kg"/>, for this side's ordnance hoists (<see cref="OrdnanceHoistAtb"/>).</summary>
+        [JsonProperty]
+        internal double CarriedHoistWork_kg { get; set; }
+
         /// <summary>
         /// Cargo transfer rate 1219: the game date this side's transfer has been paid up to. A hotloop pass moves the rate
         /// times the time since then, however many sub-steps the pass spans. Default until the first pass.
@@ -146,7 +150,7 @@ namespace Pulsar4X.Storage
         {
             var copy = new CargoTransferDB { ParentStorageDB = ParentStorageDB };
             foreach (var line in Lines)
-                copy.Lines.Add(new CargoTransferLine(line.TransferData) { CarriedWork_kg = line.CarriedWork_kg, PaidUpTo = line.PaidUpTo });
+                copy.Lines.Add(new CargoTransferLine(line.TransferData) { CarriedWork_kg = line.CarriedWork_kg, CarriedHoistWork_kg = line.CarriedHoistWork_kg, PaidUpTo = line.PaidUpTo });
             return copy;
         }
     }

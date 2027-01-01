@@ -524,8 +524,11 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
                 ImGui.EndCombo();
             }
             int thickness = ship.ArmorThickness;
-            if (ImGui.InputInt("Armor thickness", ref thickness))
+            if (ImGui.InputInt("Side armor thickness", ref thickness))
                 ship.ArmorThickness = Math.Max(0, thickness);
+            int topBottom = ship.ArmorTopBottomThickness ?? ship.ArmorThickness;
+            if (ImGui.InputInt("Top/bottom armor thickness", ref topBottom))
+                ship.ArmorTopBottomThickness = Math.Max(0, topBottom);
             bool tanker = ship.Tanker;
             if (ImGui.Checkbox("Tanker", ref tanker))
                 ship.Tanker = tanker;

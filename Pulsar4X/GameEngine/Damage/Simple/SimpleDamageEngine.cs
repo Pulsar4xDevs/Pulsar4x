@@ -281,7 +281,11 @@ public sealed class SimpleDamageEngine : IDamageEngine
         double incoming;
         double footprintM2;
         double strengthJm3; // energy the armour soaks per m³ it loses
-        MaterialProfile? armorMat = plate != null ? s.Materials[plate.MaterialKey] : null;
+        // A hit from straight above or below meets the ship's top or bottom armour (item 75), which is no part of the plan: its own
+        // thickness, and the wear on the upright plate the line crosses, as the plan is all this engine has.
+        var flat = ArmorFaces.IsTopOrBottom(hit.Impact.Direction) ? hit.Impact.Direction.Z < 0 ? s.Dorsal : s.Ventral : null;
+        string? armorKey = flat?.MaterialKey ?? plate?.MaterialKey;
+        MaterialProfile? armorMat = armorKey != null ? s.Materials[armorKey] : null;
 
         switch (hit)
         {
@@ -320,7 +324,7 @@ public sealed class SimpleDamageEngine : IDamageEngine
             incoming -= plan.SpallJ;
         }
 
-        double thickness = plate == null ? 0 : plate.ThicknessM > 0 ? plate.ThicknessM : Math.Min(plate.BoundsM.Width, plate.BoundsM.Height);
+        double thickness = flat != null ? flat.ThicknessM : plate == null ? 0 : plate.ThicknessM > 0 ? plate.ThicknessM : Math.Min(plate.BoundsM.Width, plate.BoundsM.Height);
         double armorStopJ = thickness * footprintM2 * strengthJm3;
         plan.IncomingJ = incoming;
         plan.ThroughJ = Math.Max(0, incoming - armorStopJ);
@@ -570,6 +574,9 @@ public sealed class SimpleDamageEngine : IDamageEngine
         public Dictionary<string, MaterialProfile> Materials { get; }
         public List<Slot> Slots { get; } = new();
         public List<SceneBlock> Armor { get; } = new();
+        /// <summary>A ship's flat top and bottom plates (<see cref="Scene3D.Plates"/>); null where the scene has none.</summary>
+        public ArmorPlate3D? Dorsal { get; }
+        public ArmorPlate3D? Ventral { get; }
         public Dictionary<string, float> Health { get; } = new();
         /// <summary>Armour plate health by slot id: what the prior state names, 1 for the rest.</summary>
         public Dictionary<string, float> ArmorHealth { get; } = new();
@@ -585,6 +592,11 @@ public sealed class SimpleDamageEngine : IDamageEngine
             _prior = prior;
             Slice = scene.Slices[0];
             Materials = scene.Materials.ToDictionary(m => m.Key);
+            if (scene.Kind == SceneKind.Ship)
+            {
+                Dorsal = scene.Geometry3D?.Plates.FirstOrDefault(p => p.Zone == HullZone.Dorsal);
+                Ventral = scene.Geometry3D?.Plates.FirstOrDefault(p => p.Zone == HullZone.Ventral);
+            }
             var byId = new Dictionary<string, Slot>();
             var weighted = new Dictionary<string, Vec2d>();
             foreach (var block in Slice.Blocks)

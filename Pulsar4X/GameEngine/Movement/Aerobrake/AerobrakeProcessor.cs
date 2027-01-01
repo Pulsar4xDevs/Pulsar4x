@@ -74,6 +74,8 @@ public class AerobrakeProcessor : IInstanceProcessor
         var point = db.Points[db.Next];
         bool last = db.Next == db.Points.Count - 1;
         MoveTo(ship, db.Body, point.Position, point.Velocity, point.At);
+        if (point.HeatFluxWm2 > 0)
+            Pulsar4X.Damage.ShipFacing.SetHeading(ship, point.Velocity);
         if (!last)
         {
             db.Next++;

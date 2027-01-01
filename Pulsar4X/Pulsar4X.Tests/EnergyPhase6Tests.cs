@@ -391,7 +391,10 @@ public class EnergyPhase6Tests
         // The Freighter is a design here, not a starting ship: its parts still pass the designer's warp checks.
         if (!player.TryGetDataBlob<FactionInfoDB>(out var playerFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var freighter = playerFactionInfoDB.ShipDesigns.Values.Single(d => d.Name == "Freighter");
-        Assert.That(WarpMath.DesignWarpWarnings(freighter.Components), Is.Empty);
+        // Item 73: the refit Freighter (10 t reactor and two solar arrays) passes with its solar at 1 AU counted.
+        double freighterSolar = Pulsar4X.Client.SolarAt1AU.AtDistance(Pulsar4X.Client.SolarAt1AU.MainStar(game.Systems.Single(s => s.ID == "system-sol"))!,
+            Pulsar4X.Orbital.UniversalConstants.Units.MetersPerAu, freighter.Components);
+        Assert.That(WarpMath.DesignWarpWarnings(freighter.Components, solarKW: freighterSolar), Is.Empty);
         Assert.That(freighter.Components.Where(c => c.design.TemplateID == "steam-turbine-reactor").Sum(c => c.count), Is.GreaterThan(0));
         // The laser ships (Jon, 17 Dec 2026): their plants sustain fire while engaged, on top of the other loads, life
         // support and warp sustain, with margin. The Ob'enn Dropship is a design here, not a starting ship.

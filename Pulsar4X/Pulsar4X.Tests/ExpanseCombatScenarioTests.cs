@@ -212,66 +212,40 @@ public class ExpanseCombatScenarioTests
         Assert.That(classesSeen, Is.EquivalentTo(ShipClasses));
     }
 
-    /// <summary>Stock armour before and after the single-layer thickening (armour-tech proposal section 8, option A), in mm.</summary>
-    static readonly Dictionary<string, (float oldMm, float newMm)> StockArmour = new()
+    /// <summary>
+    /// Each class's designer Δv, m/s, before the armour's mass came from the layout's skin (overlap audit M3). Armour of the thicknesses of
+    /// that time then weighed 5 to 10 times as much; the belt and the top and bottom are as thick as keeps the Δv within 15 % of it (item 75).
+    /// </summary>
+    static readonly Dictionary<string, double> DeltaVBeforeM3 = new()
     {
-        ["flashpoint-ship-truman"] = (6, 20),
-        ["flashpoint-ship-leonidas"] = (4, 22),
-        ["flashpoint-ship-xerxes"] = (3, 15),
-        ["flashpoint-ship-donnager"] = (5, 34),
-        ["flashpoint-ship-tachi"] = (3, 40),
-        ["flashpoint-ship-morrigan"] = (3, 50),
-        ["flashpoint-ship-tynan"] = (3, 15),
-        ["flashpoint-ship-pella"] = (2, 13),
-        ["flashpoint-ship-skiff"] = (2, 12),
+        ["flashpoint-ship-truman"] = 7665,
+        ["flashpoint-ship-leonidas"] = 11679,
+        ["flashpoint-ship-xerxes"] = 10659,
+        ["flashpoint-ship-donnager"] = 8119,
+        ["flashpoint-ship-tachi"] = 10086,
+        ["flashpoint-ship-morrigan"] = 10255,
+        ["flashpoint-ship-tynan"] = 9193,
+        ["flashpoint-ship-pella"] = 10795,
+        ["flashpoint-ship-skiff"] = 9829,
     };
 
     [Test]
-    public void EveryStockWarship_HasThickenedArmour_ThatCostsUnderFivePercentDeltaV()
+    public void EveryStockWarship_HasABeltThickerThanItsTop_AndKeepsItsDeltaVWithin15Percent()
     {
-        var created = GameSetup.NewFromScenario("Data", Unn, 12345);
-        var seen = new HashSet<string>();
+        var info = SidesByAbbreviation(Game)["UNN"].Blob<FactionInfoDB>();
+        Assert.That(DeltaVBeforeM3.Keys, Is.EquivalentTo(ShipClasses));
         Assert.Multiple(() =>
         {
-        foreach (var ship in created.System.GetAllEntitiesWithDataBlob<ShipInfoDB>())
-        {
-            if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipShipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
-            var design = shipShipInfoDB.Design;
-            if (!StockArmour.TryGetValue(design.UniqueID, out var armour) || !seen.Add(design.UniqueID))
-                continue;
-            if (!created.Game.Factions[ship.FactionOwnerID].TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
-            var cargoLibrary = factionInfoDB.Data.CargoGoods;
-            if (!ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrust)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
-            if (!ship.TryGetDataBlob<CargoStorageDB>(out var shipCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
-            double fuel = shipCargoStorageDB.GetMassStored(cargoLibrary.GetAny(thrust.FuelType)!, false);
-            double ve = thrust.ExhaustVelocity;
-            double ArmourMass(float mm) => ShipDesign.ArmorMass(design.Components, (design.Armor.type, mm), cargoLibrary);
-            double DeltaV(double mass) => ve * Math.Log(mass / (mass - fuel));
-
-            // The ship as it starts (fully fuelled), and the same ship with its old armour.
-            if (!ship.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
-            double massNow = massVolumeDB.MassTotal;
-            double massOld = massNow - (ArmourMass(design.Armor.thickness) - ArmourMass(armour.oldMm));
-            double dvNow = DeltaV(massNow), dvOld = DeltaV(massOld);
-            double loss = 1 - dvNow / dvOld;
-
-            // Added mass, and so thickness, that costs a given share of the old delta-V.
-            double kgPerMm = ArmourMass(1);
-            double MmForLoss(double share)
+            foreach (var (id, before) in DeltaVBeforeM3)
             {
-                double r = Math.Exp((1 - share) * Math.Log(massOld / (massOld - fuel)));
-                return armour.oldMm + (r * fuel / (r - 1) - massOld) / kgPerMm;
+                var design = info.ShipDesigns[id];
+                double now = BeltArmourTests.DesignerDeltaV(design, info);
+                TestContext.Out.WriteLine($"{design.Name}: {design.Armor.type.UniqueID} {design.Armor.thickness}/{design.ArmorTopBottomMm} mm, armour {design.ArmorMassKg:F0} kg, Δv {before:F0} -> {now:F0} m/s ({now / before - 1:P1})");
+                Assert.That(now, Is.EqualTo(before).Within(15).Percent, $"{design.Name} Δv");
+                Assert.That(design.ArmorTopBottomMm, Is.GreaterThan(0), $"{design.Name} top and bottom armour");
+                Assert.That(design.Armor.thickness, Is.GreaterThan(design.ArmorTopBottomMm), $"{design.Name} belt");
             }
-            TestContext.Out.WriteLine($"{design.Name}: {design.Armor.type.UniqueID} {armour.oldMm} -> {design.Armor.thickness} mm, " +
-                $"armour {ArmourMass(armour.oldMm):F0} -> {ArmourMass(design.Armor.thickness):F0} kg ({kgPerMm:F1} kg/mm), fuel {fuel:F0} kg, ve {ve:F0}, " +
-                $"mass {massOld:F0} -> {massNow:F0} kg, dv {dvOld:F0} -> {dvNow:F0} m/s, loss {loss:P2}; " +
-                $"mm for 3.5% {MmForLoss(0.035):F1}, 4% {MmForLoss(0.04):F1}, 5% {MmForLoss(0.05):F1}, 10% cap {MmForLoss(0.10):F1}");
-
-            Assert.That(design.Armor.thickness, Is.GreaterThanOrEqualTo(armour.newMm), $"{design.Name} armour thickness");
-            Assert.That(loss, Is.LessThan(0.05), $"{design.Name} delta-V loss from thicker armour");
-        }
         });
-        Assert.That(seen, Is.EquivalentTo(StockArmour.Keys));
     }
 
     // ---- (c) the fleets and the fight ----

@@ -78,8 +78,8 @@ namespace Pulsar4X.Energy
         /// </summary>
         public static MoveCostShip ReferenceHauler => new()
         {
-            DryMass_kg = 57079, // crew plan phase 1: + crew quarters; phase 4: 4 t reactor; crew rules: 6 crew bunks (1 t each) + 10-berth quarters; item 19: + 1 t jump drive (+4 kg armour); fuel tanks: + 50 kg fittings on each of its 2 tanks; designer-3d item 7: + 260 kg structural supports; 19-23 Dec part changes: + 72 kg; two-tier warp (24 Dec 2026): four 330 kg drives (was 500 kg), 10 t reactor (was 4 t); 25-28 Dec structural supports and hull sections: - 489 kg
-            FuelMass_kg = 1639000, // 2,000 m³ of tanks at methalox 819.5 kg/m³ (2,393,601 at the old 1196.8)
+            DryMass_kg = 60336, // overlap audit M3: armour mass from the layout skin (was 57,079); crew plan phase 1: + crew quarters; phase 4: 4 t reactor; crew rules: 6 crew bunks (1 t each) + 10-berth quarters; item 19: + 1 t jump drive (+4 kg armour); fuel tanks: + 50 kg fittings on each of its 2 tanks; designer-3d item 7: + 260 kg structural supports; 19-23 Dec part changes: + 72 kg; two-tier warp (24 Dec 2026): four 330 kg drives (was 500 kg), 10 t reactor (was 4 t); 25-28 Dec structural supports and hull sections: - 489 kg; + 34 kg found 1 Jan 2027, cause not traced
+            FuelMass_kg = 1638957, // 2,000 m³ of tanks at methalox 819.48 kg/m³
             FuelType = CoreIds.Methalox,
             ExhaustVelocity = 3615,
             FuelBurnRate = 600,

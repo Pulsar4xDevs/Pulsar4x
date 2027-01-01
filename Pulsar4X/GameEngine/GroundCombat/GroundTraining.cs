@@ -5,6 +5,7 @@ using Newtonsoft.Json;
 using Pulsar4X.Colonies;
 using Pulsar4X.Components;
 using Pulsar4X.Datablobs;
+using Pulsar4X.Energy;
 using Pulsar4X.Engine;
 using Pulsar4X.Interfaces;
 using Pulsar4X.People;
@@ -199,6 +200,23 @@ public static class GroundTraining
         (db.TrainedSoldiers, db.InTraining, db.TrainingProgress, db.TargetPool) = (0, 0, 0, null);
     }
 
+    /// <summary>
+    /// The share of its full rate a base trains at: its power tier's supply x its staff tier's share x the colony's output factor
+    /// (mood and occupation), as the colony's industry, mines and labs work.
+    /// </summary>
+    internal static double Efficiency(Entity colony, GroundTrainingBaseRow row)
+    {
+        double output = ColonyNeeds.OutputFactor(colony);
+        if (!colony.TryGetDataBlob<ComponentInstancesDB>(out var instances) || !instances.TryGetComponentsByAttribute<GroundTrainingBaseAtb>(out var bases)
+            || bases.Find(b => b.ID == row.ComponentId) is not { } installed)
+            return output;
+        var design = installed.Design;
+        double power = design.TryGetAttribute<PowerConsumerAtb>(out var consumer) && consumer.Draw_kW > 0
+            ? ColonyPowerProcessor.Satisfaction(colony, consumer.Tier) : 1;
+        double staff = design.CrewReq > 0 ? Workforce.Share(colony, Workforce.TierOf(design)) : 1;
+        return power * staff * output;
+    }
+
     /// <summary>Daily training tick:graduates active trainees into the trained pool and enrolls unemployed civilians up to target.</summary>
     public static void RunDays(Entity colony, int days)
     {
@@ -213,7 +231,7 @@ public static class GroundTraining
         {
             double ratePerDay = 0;
             foreach (var b in db.Bases)
-                ratePerDay += Math.Max(0, b.TrainingPlaces) / (Math.Max(1, b.CourseMonths) * DaysPerCourseMonth);
+                ratePerDay += Math.Max(0, b.TrainingPlaces) / (Math.Max(1, b.CourseMonths) * DaysPerCourseMonth) * Efficiency(colony, b);
             db.TrainingProgress += ratePerDay * days;
             int grads = Math.Min(db.InTraining, (int)Math.Floor(db.TrainingProgress));
             if (grads > 0)

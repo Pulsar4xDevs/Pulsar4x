@@ -229,8 +229,8 @@ namespace Pulsar4X.People
 
         /// <summary>
         /// Whether <paramref name="hirer"/> knows the other faction, by the shared rule
-        /// (<see cref="Pulsar4X.Factions.FactionKnowledge.KnowsFaction(Entity, int)"/>): either side has stored a stance
-        /// or a grant toward the other, or the hirer holds a sensor contact on something the other owns.
+        /// (<see cref="Pulsar4X.Factions.FactionKnowledge.KnowsFaction(Entity, int)"/>): the hirer has stored a stance
+        /// toward it, either side has stored a grant toward the other, or the hirer holds a sensor contact on something it owns.
         /// </summary>
         public static bool Knows(Entity hirer, int otherFactionId)
             => Pulsar4X.Factions.FactionKnowledge.KnowsFaction(hirer, otherFactionId);
