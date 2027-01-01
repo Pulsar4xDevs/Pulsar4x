@@ -213,7 +213,7 @@ public static class DoomAsteroidComms
         foreach (var ship in asteroid.Manager.GetAllEntitiesWithDataBlob<ShipInfoDB>().OrderBy(s => s.Id))
         {
             int owner = ship.FactionOwnerID;
-            if (!ship.IsValid || owner == game.LocalHumanFactionId || owner == game.GameMasterFaction.Id
+            if (!ship.IsValid || game.IsHumanFaction(owner) || owner == game.GameMasterFaction.Id
                 || !game.Factions.TryGetValue(owner, out var npc) || Wrecks.IsWreck(ship))
                 continue;
             if (!SightedBy(ship, asteroid, now))
@@ -249,14 +249,14 @@ public static class DoomAsteroidComms
 
     /// <summary>
     /// The NPC faction that comes across the rock: one with a colony on the target, else anywhere in the rock's system; among those,
-    /// one whose colony there has a sensor first, then the lowest faction id. Not the player's faction (<see cref="Game.LocalHumanFactionId"/>)
+    /// one whose colony there has a sensor first, then the lowest faction id. Not a human player's faction (<see cref="Game.IsHumanFaction"/>)
     /// or the game master. Null when there is none.
     /// </summary>
     public static Entity? LateDiscoverer(Entity asteroid, DoomsdayAsteroidDB doom)
     {
         var game = asteroid.Manager.Game;
         return asteroid.Manager.GetAllEntitiesWithDataBlob<ColonyInfoDB>()
-            .Where(c => c.FactionOwnerID != game.LocalHumanFactionId && c.FactionOwnerID != game.GameMasterFaction.Id
+            .Where(c => !game.IsHumanFaction(c.FactionOwnerID) && c.FactionOwnerID != game.GameMasterFaction.Id
                         && game.Factions.ContainsKey(c.FactionOwnerID))
             .OrderByDescending(c => (c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity.Id == doom.TargetBodyId)
             .ThenByDescending(c => c.HasDataBlob<SensorAbilityDB>())
@@ -282,7 +282,7 @@ public static class DoomAsteroidComms
             if (!CanSee(asteroid, faction))
                 continue;
             Detected(asteroid, faction.Id, now);
-            if (faction.Id != game.LocalHumanFactionId && doom.NpcSightingBy == null && doom.LateDiscoveryBy == null
+            if (!game.IsHumanFaction(faction.Id) && doom.NpcSightingBy == null && doom.LateDiscoveryBy == null
                 && NpcColony(asteroid, faction.Id) != null)
             {
                 doom.NpcSightingBy = faction.Id;
