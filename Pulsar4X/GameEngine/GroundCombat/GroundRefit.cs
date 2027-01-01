@@ -63,7 +63,7 @@ internal static class GroundRefit
         var missing = groups.Select(g => MissingRounds(g, runner)).ToList();
         double wanted = missing.Sum(m => KgOf(m, runner));
         if (repair.Chance > 0)
-            wanted += repair.Kg * groups.Sum(g => Broken(g, GroundCondition.MobilityOut) + Broken(g, GroundCondition.WeaponOut) + Broken(g, GroundCondition.TankOut));
+            wanted += repair.Kg * groups.Sum(g => Broken(g, GroundCondition.MobilityOut) + Broken(g, GroundCondition.WeaponOut) + Broken(g, GroundCondition.TankOut) + Broken(g, GroundCondition.TrackOut));
         double share = wanted <= 0 ? 0 : Math.Min(1, points / wanted);
         var dry = groups.Zip(full, (g, f) => Math.Max(0, f.GetValueOrDefault(ClashRunner.Fuel) - g.Ammo.GetValueOrDefault(ClashRunner.Fuel))).ToList();
         double fuelShare = dry.Sum() <= 0 ? 0 : Math.Min(1, fuel / dry.Sum());
@@ -92,7 +92,7 @@ internal static class GroundRefit
                 {
                     var condition = m.Condition;
                     if (repair.Chance > 0 && (condition & GroundCondition.Out) == 0 && !runner.PieceOf(m.DesignId).IsPerson)
-                        foreach (var flag in new[] { GroundCondition.WeaponOut, GroundCondition.MobilityOut, GroundCondition.TankOut })
+                        foreach (var flag in new[] { GroundCondition.WeaponOut, GroundCondition.MobilityOut, GroundCondition.TankOut, GroundCondition.TrackOut })
                             if ((condition & flag) != 0 && points >= repair.Kg && random.NextDouble() < repair.Chance)
                             {
                                 condition &= ~flag;

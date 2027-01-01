@@ -19,7 +19,7 @@ namespace Pulsar4X.GroundCombat;
 /// <item>A vessel and a hovercraft have an upright hull with the deck over all but guns and crew, and as many turrets and deckhouses on it as stand apart.
 /// A vessel has a bow in front of it, in steps that get narrower.</item>
 /// <item>Axles, wings, thrusters, rotors, fan pods and what hangs under wings get blocks of their own against the body, as long as they are clear of it.
-/// One that is not is wrapped in with the rest.</item>
+/// One that is not is wrapped in with the rest. So do tracks that are under the floor: the hull stands on them, and they are seen.</item>
 /// <item>Blocks touch and never go into one another.</item>
 /// </list>
 /// </summary>
@@ -64,7 +64,7 @@ internal sealed class GroundHullWrap
     {
         var wrap = new GroundHullWrap(parts.Select((p, i) => Box.At(centres[i], p)).ToList(), spec);
         var hung = GroundHullLayout.Hung(parts);
-        var apart = Enumerable.Range(0, parts.Count).Where(i => hung.Contains(i) || GroundHullLayout.IsAxle(parts[i]) || parts[i].Lift != GroundLiftKind.None).ToHashSet();
+        var apart = Enumerable.Range(0, parts.Count).Where(i => hung.Contains(i) || GroundHullLayout.IsAxle(parts[i]) || parts[i].Lift != GroundLiftKind.None || IsUnder(parts[i], centres[i])).ToHashSet();
         if (apart.Count == parts.Count)
             apart.Clear();
         while (true)
@@ -88,6 +88,9 @@ internal sealed class GroundHullWrap
             apart.ExceptWith(stuck);
         }
     }
+
+    /// <summary>A track that is under the floor, which is at height 0. Beside the hull it stands on that.</summary>
+    static bool IsUnder(GroundComponentBlueprint part, Vec3d centre) => GroundHullLayout.IsTrack(part) && centre.Z < 0;
 
     static double Tan(double degrees) => Math.Tan(degrees * Math.PI / 180);
     static double Cos(double degrees) => Math.Cos(degrees * Math.PI / 180);
@@ -289,8 +292,14 @@ internal sealed class GroundHullWrap
             var under = kind.Where(i => Below(i, belly)).Order().ToList();
             var over = kind.Except(under).Where(i => _boxes[i].Low.Z - _spec.ClearanceM >= roof - 1e-6).Order().ToList();
             stuck.AddRange(kind.Except(under).Except(over));
-            // One frame carries all the axles.
-            pods.AddRange(Clusters(under, together: kind.Key == GroundLiftKind.None).Select((c, n) => Around($"{name} {n + 1}", c, null, belly)));
+            // One frame carries all the axles. Each track has its own, or shares it with one close beside it.
+            var tracks = under.Where(i => GroundHullLayout.IsTrack(parts[i])).ToList();
+            foreach (var (pod, n) in Clusters(tracks, together: false).Select((c, n) => (c, n)))
+            {
+                pods.Add(Around($"track frame {n + 1}", pod, null, belly));
+                pods[^1].Block.Open = true;
+            }
+            pods.AddRange(Clusters(under.Except(tracks).ToList(), together: kind.Key == GroundLiftKind.None).Select((c, n) => Around($"{name} {n + 1}", c, null, belly)));
             pods.AddRange(Clusters(over, together: false).Select((c, n) => Around($"{name} {n + 1}", c, kind.Key == GroundLiftKind.Rotors ? onBeams : roof, null)));
         }
         var carriers = pods.ToList();

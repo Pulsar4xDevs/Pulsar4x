@@ -33,8 +33,8 @@ internal sealed class GroundHullEditor
     public GroundCustomHullSpec Spec { get; private set; } = new();
     /// <summary>The hull as the engine made it. Null: there is nothing in it.</summary>
     public GroundCustomHullView? Made { get; private set; }
-    /// <summary>How high each part was when it was last shown, by its component and number.</summary>
-    Dictionary<(string Component, int Number), double> _high = new();
+    /// <summary>How wide and how high each part was when it was last shown, by its component and number.</summary>
+    Dictionary<(string Component, int Number), (double Wide, double High)> _sizes = new();
     int _step = 2;
 
     /// <summary>The part that is picked, by its slot.</summary>
@@ -49,7 +49,9 @@ internal sealed class GroundHullEditor
     public bool MountPicked => _mountPicked && Mount != null;
     /// <summary>The part that is taken hold of to move what is picked: that part, or the main gun of a mount.</summary>
     public GroundPlacedPartView? Handle => MountPicked ? Made!.Parts.First(p => p.SlotId == Mount!.GunSlotId) : Picked;
-    public bool IsPicked(GroundPlacedPartView part) => MountPicked ? Mount!.SlotIds.Contains(part.SlotId) : part == Picked;
+    public bool IsPicked(GroundPlacedPartView part) => MountPicked ? Mount!.SlotIds.Contains(part.SlotId) : part == Picked || part.Set > 0 && Picked is { } picked && IsOf(part.Place, picked.Place);
+    /// <summary>The parts one by one, but for a set of tracks, which is there once.</summary>
+    public IEnumerable<GroundPlacedPartView> Listed => Made?.Parts.Where(p => p.Set == 0 || p.Place.Number % 2 == 1) ?? Enumerable.Empty<GroundPlacedPartView>();
     /// <summary>One was picked in the picture, and is to be shown in the sidebar.</summary>
     public bool JustPicked { get; set; }
 
@@ -57,13 +59,13 @@ internal sealed class GroundHullEditor
     public double StepM => _stepsM[_step];
 
     /// <summary>A soldier is on the table.</summary>
-    public void StartWithout() => (On, Spec, _picked, Outside, Made, _high) = (false, new(), "", "", null, new());
+    public void StartWithout() => (On, Spec, _picked, Outside, Made, _sizes) = (false, new(), "", "", null, new());
 
     /// <param name="hull">Null: a new one.</param>
     /// <param name="flies">With wings, rotors or thrusters: it could not carry a tank's armour.</param>
     public void Start(GroundCustomHullSpec? hull, bool flies, GroundForcesView forces)
     {
-        (On, Spec, _picked, Outside, Made, _high) = (true, hull ?? new(), "", "", null, new());
+        (On, Spec, _picked, Outside, Made, _sizes) = (true, hull ?? new(), "", "", null, new());
         if (hull != null)
             return;
         // Plain steel is open to everybody, and in games from before there was aluminium.
@@ -73,25 +75,28 @@ internal sealed class GroundHullEditor
             Armour(0);
     }
 
-    /// <summary>What the engine made of it. The places of parts that were taken out go. True: parts that are to stay got their places, and it is to be made again with them.</summary>
+    /// <summary>What the engine made of it. The places of parts that were taken out go. True: some got other places, and it is to be made again with them.</summary>
     public bool Show(GroundCustomHullView? made)
     {
-        var before = _high;
+        var before = _sizes;
         Made = made;
-        _high = made?.Parts.ToDictionary(p => (p.Place.Component, p.Place.Number), p => p.SizeM[2]) ?? new();
+        _sizes = made?.Parts.ToDictionary(p => (p.Place.Component, p.Place.Number), p => (p.SizeM[1], p.SizeM[2])) ?? new();
         if (On && Spec.Places.Any(p => !IsThere(p)))
             Spec = Spec with { Places = Spec.Places.Where(IsThere).ToList() };
-        if (!On || !Spec.KeepPlaces || made == null)
+        if (!On || made == null)
             return false;
-        // One that got higher or lower still stands where it stood, or hangs where it hung under the floor. New ones stay where they were arranged.
-        var places = Spec.Places.Select(p => p with { ZM = Math.Round(p.ZM + (p.ZM < 0 ? -1 : 1) * Higher(p) / 2, 3) })
-            .Concat(made.Parts.Select(p => p.Place).Where(p => !Spec.Places.Any(o => o.Component == p.Component && o.Number == p.Number))).ToList();
+        // A track that the player moved gets wider and narrower on its outside. Where parts are to stay, one that got higher or lower still stands where it stood, or hangs where it hung under the
+        // floor, and new ones stay where they were arranged.
+        var places = Spec.Places.Select(p => SetOf(p) > 0 ? p with { YM = Math.Round(p.YM + (p.YM < 0 ? -1 : 1) * Grown(p).Wide / 2, 3) }
+            : Spec.KeepPlaces ? p with { ZM = Math.Round(p.ZM + (p.ZM < 0 ? -1 : 1) * Grown(p).High / 2, 3) } : p).ToList();
+        if (Spec.KeepPlaces)
+            places.AddRange(made.Parts.Select(p => p.Place).Where(p => !Spec.Places.Any(o => o.Component == p.Component && o.Number == p.Number)));
         if (places.SequenceEqual(Spec.Places))
             return false;
         Spec = Spec with { Places = places };
         return true;
 
-        double Higher(GroundPartPlace place) => before.TryGetValue((place.Component, place.Number), out double old) ? _high[(place.Component, place.Number)] - old : 0;
+        (double Wide, double High) Grown(GroundPartPlace place) => before.TryGetValue((place.Component, place.Number), out var old) && _sizes[(place.Component, place.Number)] is var now ? (now.Wide - old.Wide, now.High - old.High) : (0, 0);
         bool IsThere(GroundPartPlace place) => made != null && made.Parts.Any(p => p.Place.Component == place.Component && p.Place.Number == place.Number);
     }
 
@@ -109,11 +114,20 @@ internal sealed class GroundHullEditor
             _picked = Made?.Parts.FirstOrDefault(p => p.Place.Component == component)?.SlotId ?? "";
     }
 
-    /// <summary>Puts a part somewhere, where it stays.</summary>
+    /// <summary>Which set of its component a track is in, from 1; 0 for any other part.</summary>
+    int SetOf(GroundPartPlace place) => Made?.Parts.FirstOrDefault(p => p.Place.Component == place.Component && p.Place.Number == place.Number)?.Set ?? 0;
+
+    /// <summary>It is that very part, or the other track of its set.</summary>
+    bool IsOf(GroundPartPlace place, GroundPartPlace part) => place.Component == part.Component && (place.Number == part.Number || SetOf(part) is > 0 and var set && (place.Number + 1) / 2 == set);
+
+    /// <summary>Puts a part somewhere, where it stays, and the other track of a set opposite to it.</summary>
     public void Put(GroundPartPlace place)
     {
         HoldCrew();
-        Spec = Spec with { Places = Others(place).Append(place).ToList() };
+        var places = Others(place).Append(place);
+        if (SetOf(place) > 0)
+            places = places.Append(place with { Number = place.Number % 2 == 1 ? place.Number + 1 : place.Number - 1, YM = -place.YM });
+        Spec = Spec with { Places = places.ToList() };
     }
 
     /// <summary>Moves what is picked: a part, or the gun mount with all that is on it.</summary>
@@ -145,18 +159,19 @@ internal sealed class GroundHullEditor
             Spec = Spec with { Mounts = new[] { Own with { Crew = CrewOnMount } } };
     }
 
-    /// <summary>That very part is taken out of the design: those of its kind after it move up a number, and stay where they are.</summary>
+    /// <summary>That very part is taken out of the design, or the whole set of a track: those of its kind after it move up a number, and stay where they are.</summary>
     public void TakeOut(GroundPartPlace place)
     {
+        var (first, many) = SetOf(place) is > 0 and var set ? (2 * set - 1, 2) : (place.Number, 1);
         Spec = Spec with { Places = Others(place).Select(p => p with { Number = NumberNow(p.Component, p.Number) }).ToList() };
-        _high = _high.Where(h => h.Key != (place.Component, place.Number)).ToDictionary(h => (h.Key.Component, NumberNow(h.Key.Component, h.Key.Number)), h => h.Value);
+        _sizes = _sizes.Where(s => s.Key.Component != place.Component || s.Key.Number < first || s.Key.Number >= first + many).ToDictionary(s => (s.Key.Component, NumberNow(s.Key.Component, s.Key.Number)), s => s.Value);
         if (Spec.Mounts is [{ Crew: { } crew } mount, ..])
             Spec = Spec with { Mounts = new[] { mount with { Crew = crew.Where(c => c.Component != place.Component || c.Number != place.Number).Select(c => c with { Number = NumberNow(c.Component, c.Number) }).ToList() } } };
 
-        int NumberNow(string component, int number) => component == place.Component && number > place.Number ? number - 1 : number;
+        int NumberNow(string component, int number) => component == place.Component && number > first ? number - many : number;
     }
 
-    IEnumerable<GroundPartPlace> Others(GroundPartPlace place) => Spec.Places.Where(p => p.Component != place.Component || p.Number != place.Number);
+    IEnumerable<GroundPartPlace> Others(GroundPartPlace place) => Spec.Places.Where(p => !IsOf(p, place));
 
     public void ArrangeAll() => Spec = Spec with { Places = Array.Empty<GroundPartPlace>() };
 
@@ -233,7 +248,9 @@ internal sealed class GroundHullEditor
     {
         if (part.Overlaps)
             Kit.Wrapped("Another part is in the same place. Move one of the two" + (part.Moved ? ", or let this one find a free place with \"Place it automatically\"." : "."), Kit.Danger, Kit.SmallPx);
-        var (x, y, z) = (part.Place.XM, part.Place.YM, part.Place.ZM);
+        bool track = part.Set > 0;
+        int side = track && part.Place.YM < 0 ? -1 : 1;
+        var (x, y, z) = (part.Place.XM, side * part.Place.YM, part.Place.ZM);
         bool Axis(string label, string tip, ref double at)
         {
             Kit.Small(label);
@@ -244,10 +261,12 @@ internal sealed class GroundHullEditor
             return changed;
         }
         bool moved = Axis("X, metres to the front", "From the hull's middle, as it was first arranged. Hold ctrl for five steps at once.", ref x);
-        moved |= Axis("Y, metres to the left", "From the middle.", ref y);
-        moved |= Axis("Z, metres up", "From the floor.", ref z);
+        moved |= track ? Axis("Y, metres out from the middle", "The same on both sides. Tracks that are in line with one another stand beside the hull. When two are side by side, or one is moved in under the hull, all are under it and it stands on them.", ref y)
+            : Axis("Y, metres to the left", "From the middle.", ref y);
+        // All tracks stand on the same ground.
+        moved |= !track && Axis("Z, metres up", "From the floor.", ref z);
         if (moved)
-            MoveTo(part.Place with { XM = x, YM = y, ZM = z });
+            MoveTo(part.Place with { XM = x, YM = side * Math.Max(track ? 0 : double.NegativeInfinity, y), ZM = z });
         Kit.Small("Step");
         ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X);
         ImGui.Combo("##hull-step", ref _step, _steps, _steps.Length);
@@ -259,7 +278,8 @@ internal sealed class GroundHullEditor
         ImGui.Spacing();
     }
 
-    public string NameOf(GroundPlacedPartView part) => part.Job != "" ? part.Job : Made!.Parts.Count(p => p.Place.Component == part.Place.Component) > 1 ? $"{part.Name} {part.Place.Number}" : part.Name;
+    public string NameOf(GroundPlacedPartView part) => part.Job != "" ? part.Job : part.Set > 0 ? part.Name + (Made!.Parts.Count(p => p.Place.Component == part.Place.Component) > 2 ? $", set {part.Set}" : "")
+        : Made!.Parts.Count(p => p.Place.Component == part.Place.Component) > 1 ? $"{part.Name} {part.Place.Number}" : part.Name;
 
     public void ArmourSliders(GroundForcesView forces)
     {

@@ -227,7 +227,7 @@ public class GroundOverwriteTests
         var data = screen.Data;
         string rifle = screen.Kit("Longshot", "Infantry rifle"), cannon = screen.Kit("Long gun", "Tank cannon");
         string unit = screen.Unit("Marksmen", 6, "helmet", "uniform", rifle);
-        string tank = screen.Done(new SaveGroundDesignCommand(screen.RedId, new GroundDesignSpec("Mammoth", "", new[] { "crewman", "crewman", "crewman", "tank-engine", "large-fuel-tank", "tank-track", "tank-track", "tank-track", "tank-track", "tank-track", "tank-track", cannon }, 2)));
+        string tank = screen.Done(new SaveGroundDesignCommand(screen.RedId, new GroundDesignSpec("Mammoth", "", new[] { "crewman", "crewman", "crewman", "tank-engine", "large-fuel-tank", "tank-track", cannon }, 2)));
         var (rifleBefore, tankBefore, armed) = (data.GroundComponents[rifle], data.GroundDesigns[tank], screen.Group(unit));
         Assert.That(screen.Group(tank).Ammo, Is.Not.Empty);
         double KgOf(string design) => data.GroundDesigns[design].PartsIn(data).Sum(p => p.MassKg);

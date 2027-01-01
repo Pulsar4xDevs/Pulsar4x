@@ -117,8 +117,9 @@ export class GroundDesigner {
     const u = this.unit, count = id => u.parts.filter(p => p === id).length;
     const spec = { Name: u.name.trim(), Species: u.species, Components: u.parts, Members: Math.max(1, u.members | 0), AmmoPickedFor: u.picked,
       Fittings: Object.fromEntries(Object.entries(u.fittings).filter(([id, values]) => count(id) && Object.keys(values).length)) };
-    // The places of parts that were taken off go with them.
-    if (u.hull) spec.CustomHull = { ...u.hull, Places: (u.hull.Places ?? []).filter(p => p.Number <= count(p.Component)) };
+    // The places of parts that were taken off go with them. A set of tracks has two.
+    const sets = id => (this.fittingOf(this.part(id))?.InSets ? 2 : 1) * count(id);
+    if (u.hull) spec.CustomHull = { ...u.hull, Places: (u.hull.Places ?? []).filter(p => p.Number <= sets(p.Component)) };
     return spec;
   }
 
@@ -177,8 +178,8 @@ export class GroundDesigner {
 
   /** What a soldier puts on goes over the rest, and takes the place of what there can be only one of. */
   add(c) {
-    const u = this.unit, fitting = this.fittingOf(c), first = !u.parts.includes(c.Id);
-    u.parts = [...Array(first && fitting?.PairOnly ? fitting.Standard : 1).fill(c.Id), ...u.parts.filter(id => { const p = this.part(id); return !p || !rivals(u.kind, p, c); })];
+    const u = this.unit;
+    u.parts = [c.Id, ...u.parts.filter(id => { const p = this.part(id); return !p || !rivals(u.kind, p, c); })];
     this.dropLostAmmo();
   }
 
@@ -244,31 +245,47 @@ export class GroundDesigner {
   /** A part of the unit, how many there are of it, and what can be set on it. */
   partRow({ id, part, count: number }, changed) {
     const u = this.unit, fitting = this.fittingOf(part), fitted = this.unitStats?.Fitted?.find(x => x.Id === id);
-    const take = all => { if (all) u.parts = u.parts.filter(p => p !== id); else u.parts.splice(u.parts.indexOf(id), 1); this.dropLostAmmo(); changed(); };
-    const several = fitting && (fitting.PairOnly || fitting.CountName) && fitting.Most > fitting.Least;
-    return h('li', null, h('span', null, part?.Name ?? id, !fitting?.PairOnly && number > 1 ? ` × ${number}` : '', h('span', { class: 'dim' }, ` ${KIND_NAMES[part?.Kind] ?? part?.Kind ?? ''}${fitted?.Text ? `, ${fitted.Text}` : ''}${part?.Locked ? NEEDS_RESEARCH : ''}`),
+    const take = () => {
+      u.parts.splice(u.parts.indexOf(id), 1);
+      // What only the last one had goes with it.
+      for (const key of Object.keys(u.fittings[id] ?? {})) if (+key.split('.')[1] >= number) delete u.fittings[id][key];
+      this.dropLostAmmo();
+      changed();
+    };
+    const several = fitting?.CountName && fitting.Most > 1;
+    return h('li', null, h('span', null, part?.Name ?? id, number > 1 ? ` × ${number}` : '', h('span', { class: 'dim' }, ` ${KIND_NAMES[part?.Kind] ?? part?.Kind ?? ''}${fitted?.Text ? `, ${fitted.Text}` : ''}${part?.Locked ? NEEDS_RESEARCH : ''}`),
       fitting ? h('details', { 'data-key': `fit:${id}` }, h('summary', null, 'Adjust'), h('p', { class: 'dim' }, fitting.Description),
-        several ? h('div', { class: 'dz-field', title: fitting.CountText || null }, h('label', { for: `n:${id}` }, fitting.CountName || 'Length'),
-          h('input', { type: 'number', id: `n:${id}`, 'data-key': `n:${id}`, min: fitting.Least, max: fitting.Most, step: 1, value: number, onchange: e => {
-            const wanted = Math.min(fitting.Most, Math.max(fitting.Least, Math.round(+e.target.value) || fitting.Least));
+        several ? h('div', { class: 'dz-field', title: fitting.CountText || null }, h('label', { for: `n:${id}` }, fitting.CountName),
+          h('input', { type: 'number', id: `n:${id}`, 'data-key': `n:${id}`, min: 1, max: fitting.Most, step: 1, value: number, onchange: e => {
+            const wanted = Math.min(fitting.Most, Math.max(1, Math.round(+e.target.value) || 1));
             u.parts = [...Array(wanted).fill(id), ...u.parts.filter(p => p !== id)];
             changed();
           } })) : null,
-        this.adjustments(part, fitting, changed)) : null),
-    part && !fitting?.PairOnly && this.canAdd(part) ? h('button', { 'aria-label': `One more ${part.Name}`, 'data-key': `more:${id}`, onclick: () => { this.add(part); changed(); } }, '+') : null,
-    h('button', { 'aria-label': `Take off ${part?.Name ?? id}`, 'data-key': `less:${id}`, onclick: () => take(fitting?.PairOnly) }, '×'));
+        fitting.InSets ? Array.from({ length: number }, (_, i) => [number > 1 ? h('h4', null, `Set ${i + 1}`) : null, this.adjustments(part, fitting, changed, i + 1)]) : this.adjustments(part, fitting, changed)) : null),
+    part && this.canAdd(part) ? h('button', { 'aria-label': `One more ${part.Name}`, 'data-key': `more:${id}`, onclick: () => { this.add(part); changed(); } }, '+') : null,
+    h('button', { 'aria-label': `Take off ${part?.Name ?? id}`, 'data-key': `less:${id}`, onclick: take }, '×'));
   }
 
-  /** What is set on a part for this unit. What is as it comes is not kept; a value here goes for all of its kind. */
-  adjustments(part, fitting, changed) {
+  /** What is set on a part for this unit. What is as it comes is not kept; a value here goes for all of its kind, or with a number for that set of tracks alone. */
+  adjustments(part, fitting, changed, number = 0) {
     const u = this.unit, set = u.fittings[part.Id] ?? {};
     const properties = fitting.Properties.map(p => ({ ...p, Default: part.TemplateValues?.[p.Id] ?? p.Default }));
     const put = (p, v) => {
       const values = u.fittings[part.Id] ??= {};
+      if (number) {
+        if (v !== (values[p.Id] ?? p.Default)) values[`${p.Id}.${number}`] = v; else delete values[`${p.Id}.${number}`];
+        if (!Object.keys(values).length) delete u.fittings[part.Id];
+        return;
+      }
       for (const key of Object.keys(values)) if (key === p.Id || key.startsWith(`${p.Id}.`)) delete values[key];
       if (v !== p.Default) values[p.Id] = v;
       if (!Object.keys(values).length) delete u.fittings[part.Id];
     };
+    if (number) {
+      const its = Object.fromEntries(properties.map(p => [p.Id, set[`${p.Id}.${number}`] ?? set[p.Id] ?? p.Default]));
+      return [properties.map(p => this.kitControl(p, { values: its }, changed, `f:${part.Id}:${number}`, v => put(p, v))),
+        properties.some(p => its[p.Id] !== p.Default) ? h('button', { onclick: () => { properties.forEach(p => put(p, p.Default)); changed(); } }, 'As it comes') : null];
+    }
     return [fitting.Presets?.length ? this.presets(`fp:${part.Id}`, fitting, preset => { properties.forEach((p, i) => put(p, preset.Values[p.Id] ?? fitting.Properties[i].Default)); changed(); }) : null,
       properties.map(p => this.kitControl(p, { values: set }, changed, `f:${part.Id}`, v => put(p, v), Object.keys(set).some(key => key.startsWith(`${p.Id}.`)))),
       Object.keys(set).length ? h('button', { onclick: () => { delete u.fittings[part.Id]; changed(); } }, 'As it comes') : null];

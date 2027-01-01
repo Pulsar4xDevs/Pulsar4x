@@ -1324,35 +1324,39 @@
       "UniqueID": "fitting-track",
       "Name": "Track",
       "Kind": "Fitting",
-      "Description": "A track on each side of the hull.",
+      "Description": "A set is a track on each side of the hull, both alike. A vehicle can have several sets: in front of one another, or side by side under the hull.",
       "Properties": [
-        {"Id": "WidthPercent", "Name": "Track width", "Unit": "%", "Description": "A wider track spreads the weight and sinks in less on soft ground. It weighs more and makes the vehicle wider.", "Min": 70, "Max": 140, "Step": 5, "Default": 100},
-        {"Id": "WheelPercent", "Name": "Road wheel size", "Unit": "%", "Description": "Larger road wheels take more hits. They make the track longer, higher and heavier.", "Min": 80, "Max": 125, "Step": 5, "Default": 100}
+        {"Id": "Wheels", "Name": "Road wheels", "Description": "On each side. More of them make the track longer and heavier, and spread the weight: it sinks in less on soft ground.", "Min": 2, "Max": 12, "Step": 1, "Default": 6, "Each": true},
+        {"Id": "LengthPercent", "Name": "Track length", "Unit": "%", "Description": "Against the shortest that its road wheels have room in. A longer one has gaps between them. It stands on more ground, but sags in the gaps, so more road wheels do more for the pressure on the ground.", "Min": 100, "Max": 180, "Step": 5, "Default": 100, "Each": true},
+        {"Id": "WidthPercent", "Name": "Track width", "Unit": "%", "Description": "A wider track spreads the weight and sinks in less on soft ground. It weighs more and makes the vehicle wider.", "Min": 70, "Max": 200, "Step": 5, "Default": 100, "Each": true},
+        {"Id": "WheelPercent", "Name": "Road wheel size", "Unit": "%", "Description": "Larger road wheels take more hits. They make the track longer, higher and heavier.", "Min": 80, "Max": 125, "Step": 5, "Default": 100, "Each": true},
+        {"Id": "HeightPercent", "Name": "Track height", "Unit": "%", "Description": "From the ground to the top of the track. A higher one weighs a little more. Under the hull it is the ground clearance: the whole vehicle stands higher on it, and is easier to hit.", "Min": 100, "Max": 150, "Step": 5, "Default": 100, "Each": true},
+        {"Id": "Rollers", "Name": "Return rollers", "Description": "On each side. They hold up the top of the track. Each weighs a hundredth of a track as it comes. A low track has no room for them in the picture.", "Min": 0, "Max": 6, "Step": 1, "Default": 3, "Each": true},
+        {"Id": "Drive", "Name": "Drive sprocket", "Description": "The end at which the toothed wheel drives the track, with the idler at the other. Only for the looks.", "Options": ["In front", "At the rear"], "Default": 0, "Each": true}
       ],
       "Formulas": {
-        "Wheels": "Count",
+        "Stretch": "LengthPercent / 100",
         "Across": "WidthPercent / 100",
         "Size": "WheelPercent / 100",
-        "LengthM": "BaseLengthM * (2 + Wheels * Size) / (2 + BaseWheels)",
+        "Tall": "HeightPercent / 100",
+        "LengthM": "BaseLengthM * (2 + Wheels * Size) / (2 + BaseWheels) * Stretch",
         "WidthM": "BaseWidthM * Across",
-        "HeightM": "BaseHeightM * (0.4 + 0.6 * Size)",
+        "HeightM": "BaseHeightM * (0.4 + 0.6 * Size) * Tall",
         "WheelM": "BaseWheelM * Size",
-        "MassKg": "BaseMassKg * (0.15 + 0.4 * LengthM / BaseLengthM * Across + 0.45 * Wheels / BaseWheels * Size * Size)",
+        "MassKg": "BaseMassKg * (0.15 + 0.4 * LengthM / BaseLengthM * Across * (0.8 + 0.2 * Tall) + 0.45 * Wheels / BaseWheels * Size * Size + 0.01 * (Rollers - 3))",
         "BothKg": "2 * MassKg",
         "HitPoints": "BaseHitPoints * (0.4 + 0.6 * Wheels / BaseWheels * Size)",
         "WheelMm": "1000 * WheelM",
-        "WidthMm": "1000 * WidthM"
+        "WidthMm": "1000 * WidthM",
+        "HeightMm": "1000 * HeightM"
       },
       "Pair": {
-        "OldPair": 6,
-        "Further": 2,
-        "Least": 2,
-        "Most": 12,
-        "Text": "{Wheels:0} road wheels a side"
+        "Most": 4,
+        "Text": "{Wheels:0} road wheels a side, {LengthM:0.0} m long and {WidthMm:0} mm wide"
       },
       "Stats": [
         {"Name": "Road wheels", "Text": "{Wheels:0} a side, {WheelMm:0} mm across"},
-        {"Name": "Track", "Text": "{LengthM:0.0} m long and {WidthMm:0} mm wide on each side"},
+        {"Name": "Track", "Text": "{LengthM:0.0} m long, {WidthMm:0} mm wide and {HeightMm:0} mm high on each side"},
         {"Name": "Weight", "Text": "{BothKg:#,0} kg, both sides together"}
       ],
       "Component": {
@@ -1360,7 +1364,10 @@
         "HitPoints": "=Round(HitPoints, 0)",
         "SizeM": ["=Round(LengthM, 2)", "=Round(WidthM, 3)", "=Round(HeightM, 3)"],
         "Wheels": "=Wheels",
-        "WheelM": "=Round(WheelM, 3)"
+        "WheelM": "=Round(WheelM, 3)",
+        "TrackStretch": "=Stretch",
+        "Rollers": "=Rollers",
+        "RearDrive": "=Drive = 1"
       }
     }
   },
@@ -1386,8 +1393,6 @@
         "BothKg": "2 * MassKg"
       },
       "Pair": {
-        "OldPair": 1,
-        "Each": true,
         "Most": 6,
         "Text": "a wheel on each side for every one"
       },
@@ -1947,7 +1952,7 @@
       "Name": "Walker legs",
       "Kind": "Fitting",
       "Description": "Legs on both sides of the hull, which walk where wheels and tracks get stuck: over rock, through woods and ruins, and up steep slopes. They are heavier and dearer, and stand up high.",
-      "Pair": {"Each": true, "Most": 1, "Text": "{AllLegs:0} legs"},
+      "Pair": {"Most": 1, "Text": "{AllLegs:0} legs"},
       "Properties": [
         {"Id": "LegPairs", "Name": "Pairs of legs", "Unit": "", "Description": "1 is a biped, 2 a quadruped, 3 a hexapod and 4 an octopod. More legs carry more weight and take more hits. They are heavier, take a little more power, and walk a little slower.", "Min": 1, "Max": 4, "Step": 1, "Default": 2},
         {"Id": "LegM", "Name": "Leg height", "Unit": "m", "Description": "How high the belly is over the ground. Long legs take longer steps, and the crew looks and fires over more of the ground. They are heavier, carry less, take more power, and the vehicle is seen from further away.", "Min": 0.6, "Max": 3.5, "Step": 0.1, "Default": 1.5},
@@ -1996,7 +2001,7 @@
       "Name": "Ducted-fan pods",
       "Kind": "Fitting",
       "Description": "A pod on each side of the body with a fan in a duct that tilts: down to hover, back to fly ahead. Faster than a rotor, heavier for what it lifts, and hungry for power. A gas turbine, a jet engine, a turboshaft engine or an electric drive turns the fans.",
-      "Pair": {"Each": true, "Most": 2, "Text": "a pod on each side"},
+      "Pair": {"Most": 2, "Text": "a pod on each side"},
       "CountName": "Pairs of pods",
       "CountText": "1 is a pod on each side, 2 are two on each side, one behind the other. Two pairs lift twice as much and need a stronger engine.",
       "Properties": [
@@ -2037,7 +2042,7 @@
       "Name": "Ornithopter wings",
       "Kind": "Fitting",
       "Description": "Slender ribbed wings on the back of the body that beat. They hover like a rotor and fly ahead faster, and make the most of little power, but only where there is air enough. An electric drive, a combustion engine, a gas turbine or a turboshaft engine beats them.",
-      "Pair": {"Each": true, "Most": 3, "Text": "a wing on each side"},
+      "Pair": {"Most": 3, "Text": "a wing on each side"},
       "CountName": "Pairs of wings",
       "CountText": "1 to 3 pairs, one behind the other: 2, 4 or 6 wings. More pairs lift more, and weigh more.",
       "Properties": [

@@ -661,7 +661,12 @@ namespace Pulsar4X.Factions
                 (resolvedParts, var fittings) = GroundTankSplit.WithTanks(resolvedParts, (saved.Fittings ?? new()).ToDictionary(f => ResolveGroundComponentRef(data, faction.Id, f.Key) ?? f.Key, f => f.Value), data);
                 if (!saved.TanksBySize)
                     fittings = GroundTankShape.BySize(fittings, data);
-                var spec = new GroundDesignSpec(saved.Name, saved.Species ?? "", saved.Fittings == null ? GroundFittings.Renewed(resolvedParts, data) : saved.CountsRoadWheels ? resolvedParts : GroundFittings.Recounted(resolvedParts, data), saved.Members)
+                if (saved.Fittings == null)
+                    resolvedParts = GroundFittings.Renewed(resolvedParts, data);
+                else if (!saved.CountsTrackSets)
+                    // Before each road wheel was counted, the shortest track had 5 and was there once.
+                    (resolvedParts, fittings) = GroundFittings.InSets(resolvedParts, fittings, saved.CountsRoadWheels ? 0 : 4, data);
+                var spec = new GroundDesignSpec(saved.Name, saved.Species ?? "", resolvedParts, saved.Members)
                 {
                     Fittings = fittings.ToDictionary(f => f.Key, f => (IReadOnlyDictionary<string, double>)f.Value),
                     CustomHull = saved.CustomHull is not { } hull ? null : GroundGunMounts.Renamed(hull, c => ResolveGroundComponentRef(data, faction.Id, c) ?? c),
@@ -999,6 +1004,7 @@ namespace Pulsar4X.Factions
                 Species = spec.Species ?? "",
                 Components = encodedComponents,
                 CountsRoadWheels = true,
+                CountsTrackSets = true,
                 TanksBySize = true,
                 Members = named ? 0 : group?.Members[id] ?? 0,
                 Fittings = spec.Fittings.Where(f => data.GroundComponents.ContainsKey(f.Key)).ToDictionary(f => Encoded(f.Key), f => new Dictionary<string, double>(f.Value)),

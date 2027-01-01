@@ -32,12 +32,12 @@ public static class GroundGoing
 
     /// <summary>
     /// The pressure under the wheels of a vehicle on Earth: more than its weight spread over all it stands on, since a track sags between its road
-    /// wheels, and the less so the more of them there are. 0 when its running gear does not say how many wheels it has.
+    /// wheels, and the less so the more of them there are and the nearer they stand together. 0 when its running gear does not say how many wheels it has.
     /// </summary>
     internal static double PressureKPa(IReadOnlyCollection<GroundComponentBlueprint> parts)
     {
         var gear = parts.Where(p => p.Wheels > 0 && ContactM2(p) > 0).ToList();
-        double carries = gear.Sum(p => ContactM2(p) * (p.Mobility is GroundMobility.Tracks or GroundMobility.HalfTrack ? p.Wheels / (p.Wheels + 2.0) : 1));
+        double carries = gear.Sum(p => ContactM2(p) * (p.Mobility is GroundMobility.Tracks or GroundMobility.HalfTrack ? p.Wheels / (p.Wheels + 2 * p.TrackStretch) : 1));
         return carries <= 0 ? 0 : parts.Sum(p => p.MassKg) * 9.81 / 1000 / carries;
     }
 

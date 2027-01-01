@@ -34,7 +34,7 @@ public class GroundFuelTests
 
     // ----- parts -----
 
-    static readonly string[] _bare = { "crewman", "crewman", "tank-track", "tank-track", "tank-gun-75mm" };
+    static readonly string[] _bare = { "crewman", "crewman", "tank-track", "tank-gun-75mm" };
 
     GroundDesignBlueprint Tank(params (string Part, string Property, double Value)[] parts) => GroundDesigner.Draft(Spec("Test", parts), _data, "test", 1);
 
@@ -261,8 +261,7 @@ public class GroundFuelTests
         const string howitzer = "self-propelled-howitzer";
         ((JObject)store["GroundDesigns"]![howitzer]!).Remove("Fittings");
         // Then there was one track on each side.
-        foreach (var further in store["GroundDesigns"]![howitzer]!["Components"]!.Where(c => (string?)c == "tank-track").Skip(2).ToList())
-            further.Remove();
+        store["GroundDesigns"]![howitzer]!["Components"]!.Single(c => (string?)c == "tank-track").AddAfterSelf("tank-track");
         Set(cell, "electric-drive", ("FuelKg", 400));
         Set(reactor, "electric-drive", ("Source", 1));
 

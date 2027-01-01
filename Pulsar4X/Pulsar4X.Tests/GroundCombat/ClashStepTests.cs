@@ -63,6 +63,22 @@ public class ClashStepTests
     }
 
     [Test]
+    public void ATankThatLostOneOfItsTracks_GoesOn_AtThreeQuartersOfThePace()
+    {
+        double Way(GroundCondition first)
+        {
+            var field = Field(1, r => r.Beats = 3);
+            var setup = Alone(field, "tank-squad", ClashPlan.Withdraw, g => g with { Members = g.Members.Select((m, i) => i == 0 ? m with { Condition = first } : m).ToList() });
+            var at = ClashPlayback.Frames(field.Runner.Run(setup), 3).Select(f => f[0].State.PositionM.X).ToList();
+            return at[^1] - at[0];
+        }
+        double whole = Way(GroundCondition.NoEffect);
+        Assert.That(whole, Is.GreaterThan(700));
+        Assert.That(Way(GroundCondition.TrackOut), Is.EqualTo(0.75 * whole).Within(1).Percent);
+        Assert.That(Way(GroundCondition.TrackOut | GroundCondition.MobilityOut), Is.EqualTo(Way(GroundCondition.MobilityOut)).Within(1e-6), "it is taken along like any other");
+    }
+
+    [Test]
     public void OverTheSameTime_AGroupThatNobodyFiresAt_ComesToTheSameMind()
     {
         // One that rallies, one that shakes off its suppression, one that has nothing but its nerves to mend.

@@ -150,6 +150,7 @@ public static class GroundSceneBuilder
             throw new ArgumentException($"a vehicle needs one hull and has {hulls.Count}");
 
         var inside = components.Where(c => c.Kind != GroundComponentKind.Hull && !c.Outside).ToList();
+        bool inSets = inside.Count(GroundHullLayout.IsTrack) > 2;
         var parts = (design.CustomHull is { } own ? GroundCustomHull.Placed(own, inside) : GroundPlacer.Place(hull, inside)).Select(p =>
         {
             var c = p.Component;
@@ -158,6 +159,7 @@ public static class GroundSceneBuilder
                 GroundComponentKind.Engine => (GroundPartRole.Mobility, ModuleRole.Engine, BlockContents.Machinery),
                 GroundComponentKind.PowerSupply => (GroundPartRole.Mobility, ModuleRole.Engine, BlockContents.Machinery),
                 GroundComponentKind.FuelTank => (GroundPartRole.Fuel, ModuleRole.FuelTank, BlockContents.Fuel),
+                GroundComponentKind.RunningGear when inSets && GroundHullLayout.IsTrack(c) => (GroundPartRole.Track, ModuleRole.Structure, BlockContents.Structure),
                 GroundComponentKind.RunningGear or GroundComponentKind.Lift => (GroundPartRole.Mobility, ModuleRole.Structure, BlockContents.Structure),
                 GroundComponentKind.Gun => (c.Secondary ? GroundPartRole.Minor : GroundPartRole.Weapon, ModuleRole.Weapon, BlockContents.Machinery),
                 GroundComponentKind.Ammunition when c.Secondary => (GroundPartRole.Minor, ModuleRole.Cargo, BlockContents.Cargo),

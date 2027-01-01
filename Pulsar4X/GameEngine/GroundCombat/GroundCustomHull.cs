@@ -173,7 +173,8 @@ internal static class GroundCustomHull
         var overlapping = Overlapping(placed).SelectMany(o => new[] { o.A, o.B }).ToHashSet();
         var put = asked.Places.Select(p => (p.Component, p.Number)).ToHashSet();
         var levels = hull.Hull.Hull!.Blocks.SelectMany(b => b.Levels).ToList();
-        return new GroundCustomHullView(placed.Select((p, i) => new GroundPlacedPartView(p.SlotId, p.Component.Name, hull.Spec.Places[i], p.Component.SizeM, put.Contains((p.Component.UniqueID, hull.Spec.Places[i].Number)), overlapping.Contains(p)) { IsCrew = p.Component.Kind == GroundComponentKind.Crew }).ToList(),
+        return new GroundCustomHullView(placed.Select((p, i) => new GroundPlacedPartView(p.SlotId, p.Component.Name, hull.Spec.Places[i], p.Component.SizeM, put.Contains((p.Component.UniqueID, hull.Spec.Places[i].Number)), overlapping.Contains(p))
+                { IsCrew = p.Component.Kind == GroundComponentKind.Crew, Set = GroundHullLayout.IsTrack(p.Component) ? (hull.Spec.Places[i].Number + 1) / 2 : 0 }).ToList(),
             levels.Max(l => l.FrontM) - levels.Min(l => l.RearM),
             hull.Hull.Hull.Blocks.Max(b => b.CentreYM + b.Levels.Max(l => l.HalfWidthM)) - hull.Hull.Hull.Blocks.Min(b => b.CentreYM - b.Levels.Max(l => l.HalfWidthM)),
             levels.Max(l => l.ZM) - levels.Min(l => l.ZM), hull.Hull.MassKg);
@@ -208,7 +209,11 @@ internal static class GroundCustomHull
             return $"{NameOf(pairs[0].A)} and {NameOf(pairs[0].B)} are in the same place" + (pairs.Count > 1 ? $", and {pairs.Count - 1} more pairs of parts" : "") + ". Move one of them.";
         return placed.FirstOrDefault(p => !Holds(hull.Hull.Hull!.Blocks, Box.At(p.CentreM, p.Component))) is { } outside ? $"{NameOf(outside)} sticks out of the armour." : null;
 
-        string NameOf(PlacedComponent p) => placed.Count(o => o.Component.UniqueID == p.Component.UniqueID) > 1 ? $"{p.Component.Name} {p.SlotId[(p.SlotId.LastIndexOf('.') + 1)..]}" : p.Component.Name;
+        string NameOf(PlacedComponent p)
+        {
+            int count = placed.Count(o => o.Component.UniqueID == p.Component.UniqueID), number = int.Parse(p.SlotId[(p.SlotId.LastIndexOf('.') + 1)..]);
+            return GroundHullLayout.IsTrack(p.Component) ? p.Component.Name + (count > 2 ? $", set {(number + 1) / 2}" : "") : count > 1 ? $"{p.Component.Name} {number}" : p.Component.Name;
+        }
     }
 
     /// <summary>Whether a box is inside the blocks: all eight corners are, each in any of them.</summary>

@@ -30,8 +30,8 @@ public class GroundCrewWorkTests
         var data = _field.Data;
         for (int crew = 1; crew <= 5; crew++)
         {
-            Add(Cannon, crew, "tank-engine", "tank-track", "tank-track", "shell-rack-105mm-sabot", "shell-rack-105mm-he", "shell-rack-105mm-he");
-            Add(Autocannon, crew, "tank-engine", "tank-track", "tank-track", "shell-box-30mm-ap", "shell-box-30mm-he");
+            Add(Cannon, crew, "tank-engine", "tank-track", "shell-rack-105mm-sabot", "shell-rack-105mm-he", "shell-rack-105mm-he");
+            Add(Autocannon, crew, "tank-engine", "tank-track", "shell-box-30mm-ap", "shell-box-30mm-he");
             Add(Towed, crew, "gun-wheel", "gun-wheel", "shell-box-75mm", "shell-box-75mm");
         }
         GroundCustomHull.MakeStock(data);

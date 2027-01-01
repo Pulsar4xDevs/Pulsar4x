@@ -26,9 +26,9 @@ public class GroundFittingTests
     byte[] _start = Array.Empty<byte>();
     int _red;
 
-    /// <summary>A game in a save from when the shortest track had 5 road wheels and was there once, and when a rotor had no number of blades.</summary>
+    /// <summary>A game in a save from when there was a track for each road wheel, and when a rotor had no number of blades; and a profile from then, and from when the shortest track had 5 road wheels and was there once.</summary>
     [Test]
-    public void ATrackCountedFromFive_KeepsItsRoadWheels_InASaveAndInAProfile()
+    public void ATrackCountedByItsRoadWheels_IsOneSetWithAsMany_InASaveAndInAProfile()
     {
         string folder = Path.Combine(TestContext.CurrentContext.WorkDirectory, "track-profiles-" + Guid.NewGuid());
         Directory.CreateDirectory(folder);
@@ -40,20 +40,24 @@ public class GroundFittingTests
             using (var server = new EngineGameServer(game))
             {
                 var red = server.Connect(new ConnectRequest { PlayerName = "Red", FactionId = _red }).Session!;
-                Assert.That(server.SubmitCommand(red, new SaveGroundDesignCommand(_red, Spec(game.StartingGameData, "tank", "Long tank", Tracked("tank", "tank-track", 9)))).Accepted, Is.True);
+                Assert.That(server.SubmitCommand(red, new SaveGroundDesignCommand(_red, Spec(game.StartingGameData, "tank", "Long tank", null, ("tank-track", "Wheels.1", 9), ("tank-track", "WidthPercent.1", 120)))).Accepted, Is.True);
             }
 
-            // As it was written then: 9 road wheels were 5 tracks, and the stock tank's 6 were 2.
+            // As it was written then: 9 road wheels were 9 tracks, and the stock tank's 6 were 6.
             var json = JObject.Parse(Game.Save(game));
             var store = json.Descendants().OfType<JObject>().Single(o => o["GroundKitTemplates"] != null);
             foreach (var design in ((JObject)store["GroundDesigns"]!).Properties().Select(p => p.Value).OfType<JObject>())
-                foreach (string track in new[] { "tank-track", "light-track" })
-                    foreach (var one in design["Components"]!.Where(c => (string?)c == track).Take(4).ToList())
-                        one.Remove();
+                foreach (var one in design["Components"]!.Where(c => (string?)c is "tank-track" or "light-track").ToList())
+                    for (int more = (string?)design["Name"] == "Long tank" ? 8 : 5; more > 0; more--)
+                        one.AddAfterSelf((string?)one);
+            foreach (var design in ((JObject)store["GroundDesigns"]!).Properties().Select(p => p.Value).OfType<JObject>().Where(d => (string?)d["Name"] == "Long tank"))
+                design["Fittings"]!["tank-track"] = new JObject { ["WidthPercent"] = 120 };
             var templates = (JObject)store["GroundKitTemplates"]!;
             var fitting = (JObject)templates["fitting-track"]!;
-            fitting["Formulas"]!["Wheels"] = "4 + Count";
-            fitting["Pair"] = new JObject { ["OldPair"] = 2, ["Most"] = 8, ["Text"] = "{Wheels:0} road wheels a side" };
+            foreach (var later in fitting["Properties"]!.Where(p => (string?)p["Id"] is not ("WidthPercent" or "WheelPercent")).ToList())
+                later.Remove();
+            fitting["Formulas"]!["Wheels"] = "Count";
+            fitting["Pair"] = new JObject { ["OldPair"] = 6, ["Further"] = 2, ["Least"] = 2, ["Most"] = 12, ["Text"] = "{Wheels:0} road wheels a side" };
             ((JArray)templates["fitting-rotor"]!["Properties"]!).Last!.Remove();
             ((JObject)store["GroundComponents"]!["main-rotor"]!).Remove("Blades");
             var data = GameSetup.LoadSaveJson(json.ToString()).Item1.StartingGameData;
@@ -61,20 +65,26 @@ public class GroundFittingTests
             foreach (string stock in new[] { "tank", "troop-carrier", "self-propelled-howitzer" })
                 Assert.That(Wheels(data, stock), Is.EqualTo(new[] { 6, 6 }), stock);
             Assert.That(Wheels(data, "Long tank"), Is.EqualTo(new[] { 9, 9 }));
+            var long_ = data.GroundDesigns.Values.Single(d => d.Name == "Long tank");
+            Assert.That((long_.Components.Count(c => c == "tank-track"), Tracks(long_, data)[0].SizeM[1]), Is.EqualTo((1, 0.456)).Within(1e-9), "one set, as wide as it was");
             Assert.That(data.GroundComponents["main-rotor"].Blades, Is.EqualTo(4));
             var again = GameSetup.LoadSaveJson(Game.Save(GameSetup.LoadSaveJson(json.ToString()).Item1)).Item1.StartingGameData;
             Assert.That((Wheels(again, "tank"), Wheels(again, "Long tank")), Is.EqualTo((new[] { 6, 6 }, new[] { 9, 9 })), "counted anew only once");
 
             var old = FactionProfileStore.Load(folder, profile)!;
             var saved = old.GroundDesigns.Single(d => d.Name == "Long tank");
-            Assert.That(saved.CountsRoadWheels, Is.True);
-            saved.CountsRoadWheels = false;
-            foreach (string one in saved.Components.Where(c => c.Contains("tank-track")).Take(4).ToList())
-                saved.Components.Remove(one);
-            FactionProfileStore.Save(folder, old, profile);
-            var next = Load(_start);
-            FactionProfileLibrary.AttachAndApply(next, next.Factions[_red], folder, profile);
-            Assert.That(Wheels(next.StartingGameData, "Long tank"), Is.EqualTo(new[] { 9, 9 }));
+            Assert.That((saved.CountsTrackSets, saved.CountsRoadWheels), Is.EqualTo((true, true)));
+            saved.Fittings = new();
+            foreach (var (countsRoadWheels, tracks) in new[] { (true, 9), (false, 5) })
+            {
+                (saved.CountsTrackSets, saved.CountsRoadWheels) = (false, countsRoadWheels);
+                saved.Components.RemoveAll(c => c.Contains("tank-track"));
+                saved.Components.AddRange(Enumerable.Repeat("tank-track", tracks));
+                FactionProfileStore.Save(folder, old, profile);
+                var next = Load(_start);
+                FactionProfileLibrary.AttachAndApply(next, next.Factions[_red], folder, profile);
+                Assert.That(Wheels(next.StartingGameData, "Long tank"), Is.EqualTo(new[] { 9, 9 }));
+            }
         }
         finally { Directory.Delete(folder, true); }
     }
@@ -99,8 +109,8 @@ public class GroundFittingTests
     [TestCase(2), TestCase(4)]
     public void AHalfTrack_HasItsAxleInFrontOfItsTracks(int wheels)
     {
-        var parts = _data.GroundDesigns["troop-carrier"].Components.Where(c => c != "light-track").Append("truck-axle").Concat(Enumerable.Repeat("light-track", wheels));
-        var design = Draft("troop-carrier", parts);
+        var parts = _data.GroundDesigns["troop-carrier"].Components.Where(c => c != "light-track").Append("truck-axle").Append("light-track");
+        var design = Draft("troop-carrier", parts, ("light-track", "Wheels", wheels));
         Assert.That(GroundDesigner.Problem(design, 1, _data), Is.Null);
         var places = design.CustomHull!.Spec.Places;
         var (axle, track) = (places.Single(p => p.Component == "truck-axle"), places.First(p => p.Component == "light-track"));
@@ -143,18 +153,16 @@ public class GroundFittingTests
     GroundDesignBlueprint Draft(string design, IEnumerable<string>? components = null, params (string Part, string Property, double Value)[] values)
         => GroundDesigner.Draft(Spec(_data, design, "Test", components, values), _data, "test", 1);
 
-    IEnumerable<string> Tracked(string design, string track, int count) => _data.GroundDesigns[design].Components.Where(c => c != track).Concat(Enumerable.Repeat(track, count));
-
     static List<GroundComponentBlueprint> Tracks(GroundDesignBlueprint design, ModDataStore data) => design.GearIn(data).Where(p => p.Wheels > 0).ToList();
 
     [Test]
-    public void ATrack_IsAPair_WithAsManyRoadWheelsOnEachSideAsThereAreOfIt()
+    public void ATrack_IsASet_WithAsManyRoadWheelsOnEachSideAsItIsSetTo()
     {
         GroundComponentBlueprint? before = null;
         double tonnes = 0, pressure = double.PositiveInfinity;
         for (int count = 2; count <= 12; count++)
         {
-            var design = Draft("tank", Tracked("tank", "tank-track", count));
+            var design = Draft("tank", null, ("tank-track", "Wheels", count));
             Assert.That(GroundDesigner.Problem(design, 1, _data), Is.Null, $"{count}");
             var tracks = Tracks(design, _data);
             Assert.That(tracks.Select(t => t.Wheels), Is.EqualTo(new[] { count, count }), "both sides alike");
@@ -166,8 +174,7 @@ public class GroundFittingTests
             Assert.That(now, Is.LessThan(pressure), "more track on the ground");
             (before, tonnes, pressure) = (tracks[0], kg, now);
         }
-        Assert.That(GroundDesigner.Problem(Draft("tank", Tracked("tank", "tank-track", 13)), 1, _data), Does.Contain("at most 12"));
-        Assert.That(Tracks(Draft("tank", Tracked("tank", "tank-track", 1)), _data).Select(t => t.Wheels), Is.EqualTo(new[] { 2, 2 }), "no shorter than that");
+        Assert.That(new[] { 1, 13 }.Select(n => Tracks(Draft("tank", null, ("tank-track", "Wheels", n)), _data)[0].Wheels), Is.EqualTo(new[] { 2, 12 }), "brought to what it can be");
     }
 
     /// <summary>One on each side of the hull, level with the other, clear of it and of all that is in it.</summary>
@@ -178,7 +185,7 @@ public class GroundFittingTests
     {
         foreach (int count in new[] { 2, 6, 9 })
         {
-            var draft = Draft(design, Tracked(design, track, count));
+            var draft = Draft(design, null, (track, "Wheels", count));
             var scene = GroundSceneBuilder.Build(draft, _data);
             var boxes = draft.CustomHull!.Spec.Places.Where(p => p.Component == track).ToList();
             Assert.That(boxes, Has.Count.EqualTo(2));
@@ -275,8 +282,7 @@ public class GroundFittingTests
         {
             var template = GroundFittings.TemplateOf(part, _data)!;
             GroundDesignBlueprint With(Dictionary<string, double> values) => new() { Components = { part.UniqueID }, Fittings = new() { [part.UniqueID] = values } };
-            if (template.Pair is not { Each: false })
-                Assert.That(With(new()).GearIn(_data).First(), Is.SameAs(part));
+            Assert.That(With(new()).GearIn(_data).First(), Is.SameAs(part));
             foreach (var property in template.Properties)
                 foreach (double value in property.Toggle ? new[] { 0.0, 1 } : new[] { property.Min, property.Max })
                 {
@@ -303,10 +309,10 @@ public class GroundFittingTests
             FactionProfileLibrary.AttachAndApply(game, game.Factions[_red], folder, profile);
             using var server = new EngineGameServer(game);
             var red = server.Connect(new ConnectRequest { PlayerName = "Red", FactionId = _red }).Session!;
-            var spec = Spec(game.StartingGameData, "tank", "Wide tank", Tracked("tank", "tank-track", 8), ("tank-track", "WidthPercent", 130), ("shell-rack-75mm-he", "FillPercent", 1000));
+            var spec = Spec(game.StartingGameData, "tank", "Wide tank", null, ("tank-track", "Wheels", 8), ("tank-track", "WidthPercent", 130), ("shell-rack-75mm-he", "FillPercent", 1000));
             var look = server.PreviewGroundDesign(red, spec);
             Assert.That(look.Problem, Is.Empty);
-            Assert.That(look.Fitted.Single(f => f.Id == "tank-track").Text, Is.EqualTo("8 road wheels a side"));
+            Assert.That(look.Fitted.Single(f => f.Id == "tank-track").Text, Is.EqualTo("8 road wheels a side, 6.3 m long and 494 mm wide"));
             var saved = server.SubmitCommand(red, new SaveGroundDesignCommand(_red, spec));
             Assert.That(saved.Accepted, Is.True, saved.RejectionReason);
 
@@ -337,9 +343,8 @@ public class GroundFittingTests
         {
             design.Remove("Fittings");
             // One component on each side.
-            foreach (string track in new[] { "tank-track", "light-track" })
-                foreach (var further in design["Components"]!.Where(c => (string?)c == track).Skip(2).ToList())
-                    further.Remove();
+            foreach (var track in design["Components"]!.Where(c => (string?)c is "tank-track" or "light-track").ToList())
+                track.AddAfterSelf((string?)track);
         }
         foreach (var part in ((JObject)store["GroundComponents"]!).Properties().Select(p => p.Value).OfType<JObject>())
             foreach (string later in new[] { "Fitting", "Techs", "Wheels", "WheelM", "WheelWideM", "BladeM", "LayerShare", "CrewSkill", "SelfSmokeShare" })
@@ -355,9 +360,9 @@ public class GroundFittingTests
         Assert.That(tank.PartsIn(data).Sum(p => p.MassKg), Is.EqualTo(_data.GroundDesigns["tank"].PartsIn(_data).Sum(p => p.MassKg)).Within(1));
         Assert.That(GroundSceneBuilder.Build(tank, data).Roles.Keys, Is.SupersetOf(new[] { "tank-track.1", "tank-track.2" }));
 
-        // Two tracks are the pair of six wheels, four a longer one; an odd one gets its other side.
+        // Two tracks are a set; an odd one gets its other side.
         int Renewed(int count) => GroundFittings.Renewed(Enumerable.Repeat("tank-track", count).ToList(), data).Count;
-        Assert.That(new[] { 1, 2, 3, 4, 8, 12 }.Select(Renewed), Is.EqualTo(new[] { 6, 6, 8, 8, 12, 12 }));
+        Assert.That(new[] { 1, 2, 3, 4, 8, 12 }.Select(Renewed), Is.EqualTo(new[] { 1, 1, 2, 2, 4, 4 }));
         Assert.That(GroundFittings.Renewed(new[] { "gun-wheel", "gun-wheel", "crewman" }, data), Is.EqualTo(new[] { "gun-wheel", "crewman" }));
         Assert.That(GroundFittings.Renewed(new[] { "truck-axle", "truck-axle" }, data), Has.Count.EqualTo(2), "axles were one across the vehicle before too");
     }

@@ -225,7 +225,7 @@ the scene, the hull, duel tables, clashes, marches, costs and stats.
 
 | Fitting | Parts | Settings |
 |---|---|---|
-| `fitting-track` | heavy tracks, light track | 2 to 12 road wheels, width, road wheel size |
+| `fitting-track` | heavy tracks, light track | of each set: 2 to 12 road wheels, length, width, road wheel size, height, return rollers, which end drives |
 | `fitting-wheel`, `fitting-axle` | gun wheel; truck axle | count, wheel size, tyre width |
 | `fitting-wing`, `-rotor`, `-thruster` | both wings; main rotor; lift thruster | span and depth; 1 to 6 rotors, blade length and 2 to 6 blades; thrust |
 | `fitting-legs` | walker legs | 1 to 4 pairs, leg height, joint strength |
@@ -247,18 +247,44 @@ the scene, the hull, duel tables, clashes, marches, costs and stats.
 | `fitting-dischargers`, `-recovery` | smoke dischargers; recovery rig | salvos; size |
 | `fitting-armour` | helmets, vests, plates and guards | thickness |
 
-**Pairs.** A track is always on both sides, and there is one of it among the components for each road wheel on a side, from 2 (`Pair.Least`) to 12 (`Most`): longer, heavier, and with less pressure on the ground.
-It comes with the 6 of the stock vehicles (`OldPair`), just as heavy as their two tracks were. With axles too, as on a half-track, these are in front and the tracks behind them. A gun wheel is a pair as well, and a second one a second pair. An axle goes across the vehicle and has two wheels.
+**Sets of tracks.** A track among the components is a set: one on the left and one on the right, always alike. A vehicle can have up to four of a kind (`Pair.Most`). The stock vehicles have one. In the scene and among the parts of the hull set 1 is `tank-track.1` and `.2`,
+set 2 is `.3` and `.4`. Each set has settings of its own, kept under the number of the set (`Wheels.2`):
 
-**Ground pressure** (`GroundGoing.PressureOf`) is weight over what tracks and tyres stand on, against the usual for its kind (`Clash.Mobility.*.PressureKPa`: that of the stock tank and supply truck, which go as they did). On ground that
+| Setting | Limits | Usual | What it does |
+|---|---|---|---|
+| Road wheels, each side | 2 to 12 | 6 | longer, heavier, more hit points, less ground pressure |
+| Track length | 100 to 180 % | 100 | against the shortest that the wheels have room in. The gaps carry less than wheels do |
+| Track width | 70 to 200 % | 100 | less ground pressure, heavier, wider |
+| Road wheel size | 80 to 125 % | 100 | longer, higher, heavier, more hit points |
+| Track height | 100 to 150 % | 100 | heavier; under the hull it lifts the vehicle |
+| Return rollers, each side | 0 to 6 | 3 | 1 % of the weight each |
+| Drive sprocket | in front or at the rear | in front | looks only |
+
+Where they stand (`GroundHullLayout.Tracks`):
+
+- One set is beside the hull, as ever, on the level of its floor.
+- A further one goes inside the first, as on the Object 279. Then all tracks are under the floor and the hull sits on top of them, so the vehicle is higher. The first set is outermost.
+- A set is moved as a whole: forward and back, and out from the middle. The other side is its mirror image. Its height follows from the rest: all tracks stand on the same ground.
+- Sets that are in front of one another and clear of the hull stand beside it, as one set does. As soon as two are side by side, or one is moved in under the hull, all go under the floor.
+- There are at least 0.3 m between the left and the right track of a set. Sets that arrange themselves keep 0.06 m from one another. Two that the player puts into one another are marked, and the design cannot be saved.
+- Under the hull the tracks are in a frame of their own, which has the armour of the hull and its weight, as that of axles has. It is not drawn (`GroundBlockBlueprint.Open`). A stock tank weighs 35.0 t with one set, and 46.9 t with two: 5.6 t of it is the tracks.
+- With axles too, as on a half-track, these are in front and the tracks behind them.
+
+**Losing a track.** With one set a lost track is `MobilityOut`. With several each track has the role `GroundPartRole.Track`, and a lost one is `TrackOut`: the vehicle goes on, and its group at three quarters of its pace. With no track left on one side it is `MobilityOut` too. What
+is kept of a member is flags and not which track it was, so the second hit that takes a track stops it as well. Mechanics put both right.
+
+**Other pairs.** A gun wheel is a pair as well, and a second one a second pair. An axle goes across the vehicle and has two wheels.
+
+**Ground pressure** (`GroundGoing.PressureOf`) is weight over what tracks (of all sets) and tyres stand on, against the usual for its kind (`Clash.Mobility.*.PressureKPa`: that of the stock tank and supply truck, which go as they did). On ground that
 gives way (`Clash.SoftGround`, and `SoftWoods`) more of it is slower and less is faster, between `LeastPressureShare` and `MostPressureShare`, in clashes and on the march. A gun without an engine takes no notice of it.
 
 **Designs from before.** Where `Fittings` is null, in an older save or profile, each component counts by itself, and the unit is and fights as it was. When such a design is opened in the designer, or comes from
-the game data of a mod, its tracks are read as pairs (`GroundFittings.Renewed`): 1 or 2 become the pair of 6 wheels, 3 or 4 the one of 8, and two gun wheels one pair. Game data that mean two pairs of gun wheels say `"Fittings": {}`.
-For a time the shortest track had 5 road wheels and was among the components once. Saves from then get 4 more of it (`GroundFittings.Recounted`), and so do designs in a profile that do not say `CountsRoadWheels`: every design keeps its length.
+the game data of a mod, its tracks are read as pairs (`GroundFittings.Renewed`): two are one set, an odd one gets its other side, and two gun wheels are one pair. Game data that mean two pairs of gun wheels say `"Fittings": {}`.
+For a time a track was among the components once for each road wheel. Saves from then, and designs in a profile that do not say `CountsTrackSets`, get one set with as many road wheels (`GroundFittings.InSets`). Before that the shortest track had 5 road wheels and was there
+once: a design in a profile that does not say `CountsRoadWheels` either gets 4 more.
 
 **One of several.** Where a property says `Each`, one of a part can have a value of its own. `Fittings` keeps it under the property and its number (`GroundDesignSpec.OwnKey`: `Posture.2` for the second), beside the value of all the others (`Posture`), and only
-where it differs from that. A part that comes in pairs cannot have it. The crew has it for its posture, and fuel tanks for their length, width and height; what else is set on a tank goes for all of that kind.
+where it differs from that. Of tracks it is the number of the set; other parts that come in pairs cannot have it. The crew has it for its posture, and fuel tanks for their length, width and height; what else is set on a tank goes for all of that kind.
 
 **Posture.** Of each of the crew. It changes the room that one takes and nothing else, no weight, hit points or skill: 1.70 m long and 0.95 m high reclining, 0.85 and 1.20 sitting, 0.55 and 1.85 standing,
 all 0.50 m wide. The hull follows, and with it what it weighs and how well it is seen. Sitting is what they come with (`CrewPosture`), and what a design without a posture has. A design from when all had one posture has just `Posture`, and keeps it for all. The stations and the benches were smaller before
@@ -463,5 +489,5 @@ those of the [duel tables](ground-combat-tables.md#tables), and there is no othe
 - A draft's rounds have other ids than those it is saved with, so the saved weapon has tables of its own, whose shares may differ by the luck of 200 shots.
 - What it can pierce is not shown: only a DamageSim3D that takes ground targets could say, and the one in `lib/DamageSim3D` (0.9.0) does not.
 
-Tests: `GroundOverwriteTests` (saving over one's own, unused and in use), `GroundMoversTests` (legs, rotors, fan pods, beating wings and their tech) and `ArmyTests.Movers.cs` (their figures; `PicturesOfTheMovers` by name), `GroundPropulsionTests` (what flies with what, saves from before) and `ArmyTests.Exterior.cs` (the outside; `PicturesOfTheOutside` by name), `ArmyTests.Soldiers.cs` (soldiers from outside; `PicturesOfSoldiers` by name), `ArmyTests.Engines.cs` (propellers and exhausts in the picture; `PicturesOfTheEngines` by name), `GroundFittingTests` (parts adjusted on the unit, pairs, technology, designs from before), `ArmyTests.Fittings.cs` (every slider changes the picture and the layout; `PicturesOfTheFittings` by name), `GroundKitAirTests` (weapons and engines of aircraft), `SmallArmsTests` (optics, bipods, ball and armour-piercing, buckshot, rate of fire), `GroundKitRoundDamageTests` (what a round does), `GroundKitDesignTests` (weapon templates, saving, clashes, saved games), `GroundKitEngineTests` (the same for engines, and driving), `GroundKitStockTests` (the stock ones),
+Tests: `GroundOverwriteTests` (saving over one's own, unused and in use), `GroundMoversTests` (legs, rotors, fan pods, beating wings and their tech) and `ArmyTests.Movers.cs` (their figures; `PicturesOfTheMovers` by name), `GroundPropulsionTests` (what flies with what, saves from before) and `ArmyTests.Exterior.cs` (the outside; `PicturesOfTheOutside` by name), `ArmyTests.Soldiers.cs` (soldiers from outside; `PicturesOfSoldiers` by name), `ArmyTests.Engines.cs` (propellers and exhausts in the picture; `PicturesOfTheEngines` by name), `GroundTrackSetTests` and `ArmyTests.TrackSets.cs` (sets of tracks: places, settings, losses, the designer), `GroundFittingTests` (parts adjusted on the unit, pairs, technology, designs from before), `ArmyTests.Fittings.cs` (every slider changes the picture and the layout; `PicturesOfTheFittings` by name), `GroundKitAirTests` (weapons and engines of aircraft), `SmallArmsTests` (optics, bipods, ball and armour-piercing, buckshot, rate of fire), `GroundKitRoundDamageTests` (what a round does), `GroundKitDesignTests` (weapon templates, saving, clashes, saved games), `GroundKitEngineTests` (the same for engines, and driving), `GroundKitStockTests` (the stock ones),
 `ArmyTests.DesignScreen.cs` (the windows, without a display) and `DesignTabsTests`.

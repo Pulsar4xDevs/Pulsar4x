@@ -50,18 +50,11 @@ namespace Pulsar4X.Blueprints
     }
 
     /// <summary>
-    /// A component that always has its like on the other side. Any number of it is one pair, which more of it make longer: its formulas make one side,
-    /// and have the number as Count. With <see cref="Each"/> every one of it is a pair of its own.
+    /// A component that always has its like on the other side: every one of it in the list of a design is a pair, and its formulas make one side. With properties that
+    /// each can have a value of its own for (<see cref="GroundKitPropertyBlueprint.Each"/>), it is the n-th pair that has one.
     /// </summary>
     public class GroundKitPairBlueprint
     {
-        /// <summary>The number that stands for what two single ones, a left and a right, were in a design from before there were pairs.</summary>
-        public int OldPair { get; set; } = 1;
-        /// <summary>How many every further left and right one of such a design adds to it.</summary>
-        public int Further { get; set; } = 1;
-        public bool Each { get; set; }
-        /// <summary>With fewer than this it is as with so many.</summary>
-        public int Least { get; set; } = 1;
         public int Most { get; set; } = 20;
         /// <summary>What there is of it, for the list of parts: "{Wheels:0} road wheels a side".</summary>
         public string Text { get; set; } = "";
@@ -85,7 +78,7 @@ namespace Pulsar4X.Blueprints
         public bool Toggle { get; set; }
         /// <summary>A choice: the value is the place in this list, from 0.</summary>
         public List<string> Options { get; set; } = new();
-        /// <summary>For a fitting without a <see cref="GroundKitTemplateBlueprint.Pair"/>: each of the part on a unit can have a value of its own (<see cref="Pulsar4X.Api.GroundDesignSpec.OwnKey"/>).</summary>
+        /// <summary>For a fitting: each of the part on a unit, or each pair of it, can have a value of its own (<see cref="Pulsar4X.Api.GroundDesignSpec.OwnKey"/>).</summary>
         public bool Each { get; set; }
         /// <summary>Of a weapon: a formula that says when this can be set at all. When it is not so, the designer does not show it and it counts as its <see cref="Default"/>. It must not hang on a property that has one itself. Empty: always.</summary>
         public string When { get; set; } = "";

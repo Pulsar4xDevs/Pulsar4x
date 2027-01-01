@@ -104,7 +104,7 @@ internal static class GroundWorlds
         string ground = parts.Any(p => p.Kind == GroundComponentKind.RunningGear) && GroundGoing.MobilityOf(parts, false) is { } goes && clash.Mobility.ContainsKey(goes) ? "Cross-country" : section;
         if (parts.Sum(GroundGoing.ContactM2) is > 0 and var contact)
             yield return Row("Ground pressure there", $"{kg * on.GravityMs2 / 1000 / contact:0} kPa on about {contact:0.0#} m²" + (GroundGoing.PressureKPa(parts) is > 0 and var under ? $", {under * gravity:0} kPa under its wheels" : ""),
-                "Estimated from the size of its tracks, or a tyre's footprint for each wheel. A track presses hardest under its road wheels: more of them, a wider track or less weight bring it down.") with { Under = ground };
+                "Estimated from the size of its tracks, or a tyre's footprint for each wheel. A track presses hardest under its road wheels: more of them, closer together, a wider track, a further set of tracks or less weight bring it down.") with { Under = ground };
         double pressure = GroundGoing.PressureOf(parts, clash);
         yield return Row("In battles", clash.SoftGround.Count == 0 || GroundGoing.MobilityOf(parts, false) is not { } kind || clash.Mobility.GetValueOrDefault(kind) is not { PressureKPa: > 0 } usual || GroundGoing.PressureKPa(parts) <= 0
             ? "gravity and ground pressure change nothing for it: of these figures only the oxygen for the engine counts"
