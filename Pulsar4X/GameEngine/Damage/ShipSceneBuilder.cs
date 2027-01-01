@@ -792,13 +792,63 @@ public static class ShipSceneBuilder
             }
         }
 
-        // Along the ship the moulded skin falls away no faster than the side slope, from any station (as Slopes does the plain one's).
-        // Last, as it only brings a station out: what is held stays held.
+        // Item 47 R4: outward-only circumferential fairing so isolated poke-through bumps and sharp part steps
+        // blend cleanly around the ring at the style's own side slope (never inward, so held parts stay held).
         double BaseReach(int i, int k)
         {
             var (u, v) = units[k];
             return Math.Sqrt(st[i].HalfWidthM * u * st[i].HalfWidthM * u + st[i].HalfHeightM * v * st[i].HalfHeightM * v);
         }
+        void FairCircumferential()
+        {
+            var plain = new double[n];
+            var cur = new double[n];
+            var arc = new double[n];
+            for (int i = 0; i < st.Count; i++)
+            {
+                if (!moulded[i])
+                    continue;
+                var own = factors[i];
+                double hw = st[i].HalfWidthM, hh = st[i].HalfHeightM;
+                for (int k = 0; k < n; k++)
+                {
+                    plain[k] = BaseReach(i, k);
+                    cur[k] = own[k] * plain[k];
+                }
+                for (int k = 0; k < n; k++)
+                {
+                    int k1 = (k + 1) % n;
+                    double dy = hw * (units[k1].U - units[k].U);
+                    double dz = hh * (units[k1].V - units[k].V);
+                    arc[k] = Math.Sqrt(dy * dy + dz * dz);
+                }
+                // Gentle circumferential slope (at most 0.35) + outward-only concavity fairing:
+                // eliminates sharp 1-2 ray spikes/fins while keeping distinct side-pod moulding intact.
+                double circSlope = slope;
+                for (int step = 0; step < 2 * n; step++)
+                {
+                    int k = step % n, k1 = (k + 1) % n;
+                    double want = cur[k] - circSlope * arc[k];
+                    if (want > cur[k1])
+                        cur[k1] = Math.Min(plain[k1], want);
+                }
+                for (int step = 2 * n - 1; step >= 0; step--)
+                {
+                    int k = step % n, k1 = (k + 1) % n;
+                    double want = cur[k1] - circSlope * arc[k];
+                    if (want > cur[k])
+                        cur[k] = Math.Min(plain[k], want);
+                }
+
+                for (int k = 0; k < n; k++)
+                    if (plain[k] > 1e-9)
+                        own[k] = Math.Min(1, cur[k] / plain[k]);
+            }
+        }
+        FairCircumferential();
+
+        // Along the ship the moulded skin falls away no faster than the side slope, from any station (as Slopes does the plain one's).
+        // Last, as it only brings a station out: what is held stays held.
         var reach = Enumerable.Range(0, st.Count).Select(i => Enumerable.Range(0, n).Select(k => factors[i][k] * BaseReach(i, k)).ToArray()).ToArray();
         var xs = st.Select(s => s.XM).ToArray();
         for (int i = 0; i < st.Count; i++)
@@ -824,8 +874,118 @@ public static class ShipSceneBuilder
                 own[k] = factor;
             }
         }
+        FairCircumferential();
 
         return result;
+    }
+
+    /// <summary>
+    /// Item 47 R4 (moved from DesignModel3D so the damage hull and drawn hull stay one and the same):
+    /// where the fore 30% of the hull pinches inward between a wider part and a nose part (such as a hardened Command Room
+    /// and a nose sensor), raise each station and moulded ray to the smaller of the fullest sections before and after it so the
+    /// nose runs cleanly without a waist. The pointed tip stays.
+    /// </summary>
+    internal static HullBody3D SmoothNose(HullBody3D hull)
+    {
+        if (hull.Stations.Count < 3 || hull.Faces != null)
+            return hull;
+        var stations = hull.Stations.ToArray();
+        int n = stations.Length;
+        double foreFrom = stations[0].XM + 0.7 * (stations[^1].XM - stations[0].XM);
+        bool changed = false;
+        // Smooth HalfWidthM and HalfHeightM independently so a tall narrow neck (e.g. hw=0.5m, hh=2.7m)
+        // cannot pinch to a vertical fin between wider fore and aft sections.
+        for (int i = 1; i < n - 1; i++)
+        {
+            if (stations[i].XM < foreFrom || (stations[i].HalfWidthM <= 1e-6 && stations[i].HalfHeightM <= 1e-6))
+                continue;
+            double bw = 0, aw = 0, bh = 0, ah = 0;
+            for (int j = 0; j < i; j++)
+            {
+                bw = Math.Max(bw, stations[j].HalfWidthM);
+                bh = Math.Max(bh, stations[j].HalfHeightM);
+            }
+            for (int j = i + 1; j < n; j++)
+            {
+                aw = Math.Max(aw, stations[j].HalfWidthM);
+                ah = Math.Max(ah, stations[j].HalfHeightM);
+            }
+            double wantW = Math.Min(bw, aw), wantH = Math.Min(bh, ah);
+            double newW = stations[i].HalfWidthM + 1e-6 < wantW ? wantW : stations[i].HalfWidthM;
+            double newH = stations[i].HalfHeightM + 1e-6 < wantH ? wantH : stations[i].HalfHeightM;
+            if (newW != stations[i].HalfWidthM || newH != stations[i].HalfHeightM)
+            {
+                stations[i] = stations[i] with { HalfWidthM = newW, HalfHeightM = newH };
+                changed = true;
+            }
+        }
+        IReadOnlyList<IReadOnlyList<double>>? mould = hull.Mould;
+        if (hull.Mould is { Count: > 0 } m && m.Count == n)
+        {
+            var copy = m.Select(row => row.ToArray()).ToArray();
+            int angles = copy[0].Length;
+            double Radius(int i, int k) => Math.Max(stations[i].HalfWidthM, stations[i].HalfHeightM) * (k < copy[i].Length ? copy[i][k] : 1);
+            for (int k = 0; k < angles; k++)
+            {
+                for (int i = 1; i < n - 1; i++)
+                {
+                    if (stations[i].XM < foreFrom)
+                        continue;
+                    double before = 0, after = 0;
+                    for (int j = 0; j < i; j++) before = Math.Max(before, Radius(j, k));
+                    for (int j = i + 1; j < n; j++) after = Math.Max(after, Radius(j, k));
+                    double want = Math.Min(before, after);
+                    double plain = Math.Max(stations[i].HalfWidthM, stations[i].HalfHeightM);
+                    if (plain > 1e-6 && Radius(i, k) + 1e-6 < want)
+                    {
+                        copy[i][k] = Math.Min(1, want / plain);
+                        changed = true;
+                    }
+                }
+            }
+            if (changed)
+            {
+                // Keep fore moulded rings circumferentially smooth after raising individual rays.
+                var units = Enumerable.Range(0, angles).Select(k => HullSection.Unit(hull, 2 * Math.PI * k / angles)).ToArray();
+                var cur = new double[angles];
+                var plainR = new double[angles];
+                var arc = new double[angles];
+                for (int i = 1; i < n - 1; i++)
+                {
+                    if (stations[i].XM < foreFrom || copy[i].Length != angles)
+                        continue;
+                    double hw = stations[i].HalfWidthM, hh = stations[i].HalfHeightM;
+                    for (int k = 0; k < angles; k++)
+                    {
+                        plainR[k] = Math.Sqrt(hw * units[k].U * hw * units[k].U + hh * units[k].V * hh * units[k].V);
+                        cur[k] = copy[i][k] * plainR[k];
+                    }
+                    for (int k = 0; k < angles; k++)
+                    {
+                        int k1 = (k + 1) % angles;
+                        double dy = hw * (units[k1].U - units[k].U), dz = hh * (units[k1].V - units[k].V);
+                        arc[k] = Math.Sqrt(dy * dy + dz * dz);
+                    }
+                    for (int step = 0; step < 2 * angles; step++)
+                    {
+                        int k = step % angles, k1 = (k + 1) % angles;
+                        double want = cur[k] - 0.35 * arc[k];
+                        if (want > cur[k1]) cur[k1] = Math.Min(plainR[k1], want);
+                    }
+                    for (int step = 2 * angles - 1; step >= 0; step--)
+                    {
+                        int k = step % angles, k1 = (k + 1) % angles;
+                        double want = cur[k1] - 0.35 * arc[k];
+                        if (want > cur[k]) cur[k] = Math.Min(plainR[k], want);
+                    }
+                    for (int k = 0; k < angles; k++)
+                        if (plainR[k] > 1e-9)
+                            copy[i][k] = Math.Min(1, cur[k] / plainR[k]);
+                }
+                mould = copy.Cast<IReadOnlyList<double>>().ToList();
+            }
+        }
+        return changed ? hull with { Stations = stations, Mould = mould } : hull;
     }
 
     /// <summary>The places across (or up) a moulded station at which its skin's reach is worked out: evenly spaced and at each shape's

@@ -37,7 +37,7 @@ namespace Pulsar4X.Damage
             // With no armour there is no hull to draw, nor to mount a part on: the parts stand bare on the ship's truss (ADA-410).
             // A ground vehicle always has its faces.
             bool unarmoured = scene.Hull?.Faces == null && scene.Geometry3D is { Plates.Count: 0 };
-            var drawn = unarmoured ? null : SmoothNose(scene.Hull);
+            var drawn = unarmoured ? null : scene.Hull;
             if (scene.Hull?.Faces is { } faces)
             {
                 // A ground vehicle: its own flat faces.
