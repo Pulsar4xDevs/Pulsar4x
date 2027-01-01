@@ -170,7 +170,7 @@ public class EnergyGenFuelTests
         var a = new EnergyGenerationAtb("fissile-fuels", 0.001, "electricity", 15, 1000);
         var b = new EnergyGenerationAtb("fissile-fuels", 0.002, "electricity", 10, 500);
         var battery = new EnergyStoreAtb("electricity", 1000);
-        var panel = new EnergySolarGenerationAtb(550, 300, 20, 10, 50);
+        var panel = SolarSpectrumTests.OneLayer(1110, 0.5, 50);
         a.OnComponentInstallation(ship, null!);
         b.OnComponentInstallation(ship, null!);
         battery.OnComponentInstallation(ship, null!);
@@ -374,8 +374,8 @@ public class EnergyGenFuelTests
             new Pulsar4X.Movement.PositionDB(positionDB.AbsolutePosition + new Pulsar4X.Orbital.Vector3(1e7, 0, 0)),
         });
 
-        var big = new EnergySolarGenerationAtb(550, 300, 20, 10, 100);
-        var small = new EnergySolarGenerationAtb(550, 300, 20, 10, 50);
+        var big = SolarSpectrumTests.OneLayer(1110, 0.5, 100);
+        var small = SolarSpectrumTests.OneLayer(1110, 0.5, 50);
         big.OnComponentInstallation(ship, null!);
         small.OnComponentInstallation(ship, null!);
         if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var power)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));

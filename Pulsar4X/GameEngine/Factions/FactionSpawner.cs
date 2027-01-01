@@ -1385,6 +1385,11 @@ namespace Pulsar4X.Factions
                 if (to.Data.LockedArmor.ContainsKey(id))
                     to.Data.Unlock(id);
             }
+            foreach (var id in from.Data.SolarCells.Keys.ToList())
+            {
+                if (to.Data.LockedSolarCells.ContainsKey(id))
+                    to.Data.Unlock(id);
+            }
             foreach (var id in from.Data.CargoTypes.Keys.ToList())
             {
                 if (to.Data.LockedCargoTypes.ContainsKey(id))

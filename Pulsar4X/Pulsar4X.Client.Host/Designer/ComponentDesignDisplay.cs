@@ -72,6 +72,7 @@ namespace Pulsar4X.Client
         /// <summary>The solar graph's curves, and the panel, light and preset they were worked out for.</summary>
         private SolarSpectrum? _solarSpectrum;
         private (object? Panel, object? Light, int Preset) _solarSpectrumKey;
+        private readonly SolarCellsView _solarCells = new();
         // Per-option stats of each dropdown, by property name, with the inputs they were built for. Rebuilt when the
         // inputs change, not every frame (each option builds its own designer).
         private readonly Dictionary<string, (List<DesignerInput> Inputs, List<DesignerOptionStats> Options)> _optionStats = new();
@@ -353,10 +354,17 @@ namespace Pulsar4X.Client
                 }
                 // The second of a linked pair (a fuel tank's radius) is drawn with the first.
                 pairedPartners.UnionWith(DesignerWidgetHelper.LinkedPartnersDrawnEarlier(_componentDesigner));
+                bool solarCells = SolarPanelInputs.Has(_componentDesigner);
 
                 foreach (ComponentDesignProperty attribute in _componentDesigner.ComponentDesignProperties.Values) //For each property of the comp type
                 {
                     if (pairedPartners.Contains(attribute.Name)) continue;
+                    if (solarCells && SolarCellsView.Properties.Contains(attribute.Name))
+                    {
+                        if (attribute.Name == SolarPanelInputs.LayerName(1))
+                            _solarCells.Draw(_componentDesigner, designInfo, designTechs, Template!, _solarSpectrum);
+                        continue;
+                    }
 
                     ImGui.PushID(attribute.Name);
 
@@ -413,6 +421,8 @@ namespace Pulsar4X.Client
                 }
 
                 ImGui.NewLine();
+                if (SolarAt1AU.LivePanel(_componentDesigner) is { } panel)
+                    GuiSolarGraph(panel, designInfo);
             }
             else //Tell the user they don't have a comp type selected
             {
@@ -429,8 +439,6 @@ namespace Pulsar4X.Client
                 if (TargetBodyPreview.IsBodyDependent(_componentDesigner) && GuiPreviewAt(designInfo) is { } previewBody)
                     GuiPreviewRows(previewBody);
                 var panel = SolarAt1AU.LivePanel(_componentDesigner);
-                if (panel != null)
-                    GuiSolarGraph(panel, designInfo);
                 DisplayHelpers.Header("Statistics");
 
                 if(ImGui.BeginTable("DesignStatsTables", 2, Styles.TableFlags | ImGuiTableFlags.SizingStretchProp))
@@ -694,8 +702,8 @@ namespace Pulsar4X.Client
 
         /// <summary>
         /// Works out a solar panel's collector area and its output 1 AU from the reference star, the way the ship designer does
-        /// for its fitted collectors, here for one panel. Draws the star's light there (or the picked preset's), the panel's
-        /// efficiency and what it absorbs.
+        /// for its fitted collectors, here for one panel. Draws the star's light there (or the picked preset's), what each layer of the
+        /// panel makes of it, and how well the panel does under other stars.
         /// </summary>
         private void GuiSolarGraph(EnergySolarGenerationAtb panel, FactionInfoDB designInfo)
         {
@@ -717,7 +725,9 @@ namespace Pulsar4X.Client
                 _solarSpectrumKey = key;
                 _solarSpectrum = _solar.Spectrum(panel, PresetStar);
             }
-            SolarSpectrumView.Draw("##solarSpectrum", _solarSpectrum);
+            SolarSpectrumView.Draw("##solarSpectrum", _solarSpectrum, designInfo.Data.GetName);
+            string Efficiency(double kelvin) => (panel.Cells.Efficiency(kelvin) * 100).ToString("0.#") + " %";
+            PlainText.Wrapped($"Efficiency: red dwarf {Efficiency(SolarCellTuning.RedDwarf_K)}, Sun-like {Efficiency(SolarCellTuning.SunLike_K)}, blue star {Efficiency(SolarCellTuning.BlueStar_K)}");
         }
 
         /// <summary>The collector area and the output 1 AU from the reference star, as <see cref="GuiSolarGraph"/> worked them out.</summary>
@@ -725,7 +735,7 @@ namespace Pulsar4X.Client
         {
             string areaTip = double.IsNaN(_solarArea)
                 ? "Invalid collector data or area overflow."
-                : "Area that converts sunlight. Zero when the panel has no efficiency or no absorption band.";
+                : "Area that converts sunlight. Zero when the panel has no cells that work.";
             ImGui.TableNextColumn();
             ImGui.Text("");
             ImGui.SameLine();
@@ -838,7 +848,7 @@ namespace Pulsar4X.Client
             if (receiver is { IsEnergyGen: false })
                 GuiSensorPreview(body, receiver, presetStar);
             else if (key.Item2 != null)
-                GuiSolarLight(body, presetStar);
+                LightCombo(body, "The star lighting the panels in the graph and the rows below: the \"Preview at\" body's own star at its distance, or a spectral-class preset at the Sun's 1 AU flux. The design does not change with it: \"Tuned For\" is what fits it to a star.");
             if (!ImGui.BeginTable("DesignPreviewAtTable", 2, Styles.TableFlags | ImGuiTableFlags.SizingStretchProp))
                 return;
             ImGui.TableSetupColumn("At " + body.GetName(GameLifecycle.Instance?.Faction?.Id ?? -1) + "###previewAtWorld", ImGuiTableColumnFlags.WidthStretch, 0.45f);
@@ -933,20 +943,6 @@ namespace Pulsar4X.Client
             }
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip(tip);
-        }
-
-        /// <summary>For solar panels and farms: the light they are previewed under, and "Tune to star", as a sensor has.</summary>
-        private void GuiSolarLight(Entity body, PreviewStar? presetStar)
-        {
-            LightCombo(body, "The star lighting the panels in the rows below: the \"Preview at\" body's own star at its distance, or a spectral-class preset at the Sun's 1 AU flux. The design does not change with it.");
-            var star = presetStar ?? SensorDesignPreview.StarFor(body, GameLifecycle.Instance?.Faction?.Id ?? -1);
-            if (star == null || _componentDesigner == null || TargetBodyPreview.SolarWavelength(_componentDesigner) is not { } wavelength)
-                return;
-            ImGui.SameLine();
-            if (ImGui.SmallButton("Tune to star"))
-                wavelength.SetValueFromInput(star.Peak_nm);
-            if (ImGui.IsItemHovered())
-                ImGui.SetTooltip($"Set the ideal absorption wavelength to {star.Name}'s peak ({star.Peak_nm:0} nm).");
         }
 
         /// <summary>Sets the band to <see cref="SensorDesignPreview.TuneBand"/> round <paramref name="peak_nm"/>.</summary>

@@ -41,9 +41,9 @@ namespace Pulsar4X.Client
         /// <summary>Spectral-class presets, each at a 1 AU-equivalent flux (1,361 W/m², the Sun's at 1 AU): G2 (the Sun), M5 red dwarf, A0.</summary>
         public static IReadOnlyList<PreviewStar> Presets { get; } = new[]
         {
-            Preset("Sun-like G2", 5772),
-            Preset("Red dwarf M5", 3050),
-            Preset("Hot A0", 9600),
+            Preset("Sun-like G2", Pulsar4X.Energy.SolarCellTuning.SunLike_K),
+            Preset("Red dwarf M5", Pulsar4X.Energy.SolarCellTuning.RedDwarf_K),
+            Preset("Hot A0", Pulsar4X.Energy.SolarCellTuning.BlueStar_K),
         };
 
         /// <summary>A preset star of <paramref name="kelvin"/> whose light at 1 AU is the Sun's (only its colour differs).</summary>

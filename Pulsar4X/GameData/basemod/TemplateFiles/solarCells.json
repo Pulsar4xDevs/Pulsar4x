@@ -1,0 +1,161 @@
+[
+  {
+    "Type": "SolarCell",
+    "Payload": {
+      "UniqueID": "solar-cell-amorphous-silicon",
+      "Name": "Amorphous silicon",
+      "Description": "A silicon film sprayed onto a plastic or metal sheet. Poor, but cheap, light and flexible: what ground farms and the fold-out panels of prefabs start with.",
+      "MinCutoff_nm": 730,
+      "MaxCutoff_nm": 730,
+      "Quality": 0.5,
+      "ThinFilm": true,
+      "KnownAtStart": true,
+      "CreditCost_perM2": 0.01,
+      "Resources_kgPerM2": {
+        "silicon": 0.01
+      }
+    }
+  },
+  {
+    "Type": "SolarCell",
+    "Payload": {
+      "UniqueID": "solar-cell-crystalline-silicon",
+      "Name": "Crystalline silicon",
+      "Description": "Wafers cut from silicon crystals: the everyday solar cell. Its cutoff is close to the best for a single layer under a Sun-like star.",
+      "MinCutoff_nm": 1110,
+      "MaxCutoff_nm": 1110,
+      "Quality": 0.86,
+      "ThinFilm": false,
+      "KnownAtStart": true,
+      "CreditCost_perM2": 0.06,
+      "Resources_kgPerM2": {
+        "silicon": 0.06
+      }
+    }
+  },
+  {
+    "Type": "SolarCell",
+    "Payload": {
+      "UniqueID": "solar-cell-germanium",
+      "Name": "Germanium",
+      "Description": "A narrow-gap wafer that takes light far into the infrared: a bottom layer, or a single one under a cool star.",
+      "MinCutoff_nm": 1850,
+      "MaxCutoff_nm": 1850,
+      "Quality": 0.75,
+      "ThinFilm": false,
+      "KnownAtStart": false,
+      "CreditCost_perM2": 0.15,
+      "Resources_kgPerM2": {
+        "silicon": 0.06,
+        "rare-earth-elements": 0.02
+      }
+    }
+  },
+  {
+    "Type": "SolarCell",
+    "Payload": {
+      "UniqueID": "solar-cell-cdte",
+      "Name": "Cadmium telluride",
+      "Description": "A good cheap thin film. Its tellurium comes from refining copper.",
+      "MinCutoff_nm": 855,
+      "MaxCutoff_nm": 855,
+      "Quality": 0.7,
+      "ThinFilm": true,
+      "KnownAtStart": false,
+      "CreditCost_perM2": 0.03,
+      "Resources_kgPerM2": {
+        "copper": 0.01,
+        "rare-earth-elements": 0.005
+      }
+    }
+  },
+  {
+    "Type": "SolarCell",
+    "Payload": {
+      "UniqueID": "solar-cell-gaas",
+      "Name": "Gallium arsenide",
+      "Description": "The best single material there is, as a thin film lifted off its crystal. Costly.",
+      "MinCutoff_nm": 870,
+      "MaxCutoff_nm": 870,
+      "Quality": 0.97,
+      "ThinFilm": true,
+      "KnownAtStart": false,
+      "CreditCost_perM2": 0.25,
+      "Resources_kgPerM2": {
+        "aluminium": 0.02,
+        "rare-earth-elements": 0.01
+      }
+    }
+  },
+  {
+    "Type": "SolarCell",
+    "Payload": {
+      "UniqueID": "solar-cell-ingap",
+      "Name": "Indium gallium phosphide",
+      "Description": "A wide-gap film for blue and green light: a top layer, or a single one under a hot star.",
+      "MinCutoff_nm": 670,
+      "MaxCutoff_nm": 670,
+      "Quality": 0.93,
+      "ThinFilm": true,
+      "KnownAtStart": false,
+      "CreditCost_perM2": 0.2,
+      "Resources_kgPerM2": {
+        "aluminium": 0.01,
+        "rare-earth-elements": 0.01
+      }
+    }
+  },
+  {
+    "Type": "SolarCell",
+    "Payload": {
+      "UniqueID": "solar-cell-perovskite",
+      "Name": "Perovskite",
+      "Description": "A printed film, very light and cheap, whose mix sets its cutoff anywhere from green to the edge of the infrared.",
+      "MinCutoff_nm": 540,
+      "MaxCutoff_nm": 830,
+      "Quality": 0.85,
+      "ThinFilm": true,
+      "KnownAtStart": false,
+      "CreditCost_perM2": 0.05,
+      "Resources_kgPerM2": {
+        "copper": 0.005
+      }
+    }
+  },
+  {
+    "Type": "SolarCell",
+    "Payload": {
+      "UniqueID": "solar-cell-ingaas",
+      "Name": "Indium gallium arsenide",
+      "Description": "An alloy film for the near infrared. More indium moves its cutoff redder.",
+      "MinCutoff_nm": 890,
+      "MaxCutoff_nm": 1650,
+      "Quality": 0.9,
+      "ThinFilm": true,
+      "KnownAtStart": false,
+      "CreditCost_perM2": 0.3,
+      "Resources_kgPerM2": {
+        "aluminium": 0.01,
+        "rare-earth-elements": 0.02
+      }
+    }
+  },
+  {
+    "Type": "SolarCell",
+    "Payload": {
+      "UniqueID": "solar-cell-ingaassb",
+      "Name": "Indium gallium arsenide antimonide",
+      "Description": "An infrared alloy grown on a wafer, for the light of red dwarfs that every other material lets through.",
+      "MinCutoff_nm": 1700,
+      "MaxCutoff_nm": 3000,
+      "Quality": 0.8,
+      "ThinFilm": false,
+      "KnownAtStart": false,
+      "CreditCost_perM2": 0.4,
+      "Resources_kgPerM2": {
+        "aluminium": 0.02,
+        "rare-earth-elements": 0.04
+      }
+    }
+  }
+]

@@ -14,6 +14,7 @@
     "TemplateFiles/engines.json",
     "TemplateFiles/industryTypes.json",
     "TemplateFiles/installations.json",
+    "TemplateFiles/solarCells.json",
     "TemplateFiles/storage.json",
     "TemplateFiles/hullsections.json",
     "TemplateFiles/materials.json",

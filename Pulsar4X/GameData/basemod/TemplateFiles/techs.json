@@ -17,7 +17,7 @@
           "tech-fuel-cells",
           "tech-grid-distribution",
           "tech-panel-efficiency",
-          "tech-panel-bandwidth",
+          "tech-solar-materials",
           "tech-panel-density",
           "tech-thermal-efficiency"
         ]
@@ -1545,10 +1545,10 @@
     "Payload": {
       "UniqueID": "tech-panel-efficiency",
       "Name": "Solar Panel Efficiency",
-      "Description": "Raises the share of the light in their band that solar panels turn into power. Each level adds less than the one before, towards a ceiling of 85 %, near the physical limit of a stack of endlessly many junctions; a real panel stays well below it. Also widens the share of the band that works at the best efficiency: half at first, 90 % at the last level. Feeds the Solar Array, the Solar Farm and the fold-out panels of prefabs. Needs Electrical Engineering.",
+      "Description": "Raises how much of the current that the light could give solar cells of any material make. Each level adds less than the one before, towards a ceiling of 95 % that it never reaches. What the light could give depends on the materials and layers. Feeds the Solar Array, the Solar Farm and the fold-out panels of prefabs. Needs Electrical Engineering.",
       "Category": "tech-category-power",
       "MaxLevel": 25,
-      "DataFormula": "85 - 184 / (3.7 + [Level])",
+      "DataFormula": "0.95 - 2.176 / (2.957 + [Level])",
       "CostFormula": "(1 + [Level]) * 500",
       "Themes": [
         "Power"
@@ -1558,13 +1558,68 @@
   {
     "Type": "Tech",
     "Payload": {
-      "UniqueID": "tech-panel-bandwidth",
-      "Name": "Solar Panel Bandwidth",
-      "Description": "Widens the band of light that solar panels can work in, so they take in more of it and suit more stars. Feeds the Solar Array, the Solar Farm and the fold-out panels of prefabs, which always use the widest band. Needs Electrical Engineering.",
+      "UniqueID": "tech-solar-materials",
+      "Name": "Solar Cell Materials",
+      "Description": "Each level brings a new material for the layers of solar panels: germanium, cadmium telluride, gallium arsenide, indium gallium phosphide, perovskite, indium gallium arsenide, and an infrared alloy for red dwarfs. Each takes a different part of the light. Level 1 leads on to Solar Cell Junctions, level 3 to Down-Shift Converter. Prefabs use the thin films among them by themselves. Needs Electrical Engineering.",
       "Category": "tech-category-power",
-      "MaxLevel": 10,
-      "DataFormula": "200 + [Level] * 100",
-      "CostFormula": "(1 + [Level]) * 500",
+      "MaxLevel": 7,
+      "DataFormula": "[Level]",
+      "CostFormula": "(1 + [Level]) * 750",
+      "Unlocks": {
+        "1": [
+          "solar-cell-germanium",
+          "tech-solar-junctions"
+        ],
+        "2": [
+          "solar-cell-cdte"
+        ],
+        "3": [
+          "solar-cell-gaas",
+          "tech-solar-converter"
+        ],
+        "4": [
+          "solar-cell-ingap"
+        ],
+        "5": [
+          "solar-cell-perovskite"
+        ],
+        "6": [
+          "solar-cell-ingaas"
+        ],
+        "7": [
+          "solar-cell-ingaassb"
+        ]
+      },
+      "Themes": [
+        "Power"
+      ]
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-solar-junctions",
+      "Name": "Solar Cell Junctions",
+      "Description": "Stacks one more layer of cells in a solar panel with each level, up to four. Each layer takes the light that the ones above let through, so less of it is wasted. Needs Solar Cell Materials.",
+      "Category": "tech-category-power",
+      "MaxLevel": 3,
+      "DataFormula": "1 + [Level]",
+      "CostFormula": "(1 + [Level]) * 1500",
+      "Themes": [
+        "Power"
+      ]
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-solar-converter",
+      "Name": "Down-Shift Converter",
+      "Description": "A film for the front of solar panels that splits ultraviolet and blue light into light their top layer can use. Worth it under hot stars. Needs Solar Cell Materials 3.",
+      "Category": "tech-category-power",
+      "MaxLevel": 1,
+      "DataFormula": "[Level]",
+      "CostFormula": "4000",
       "Themes": [
         "Power"
       ]
@@ -1575,10 +1630,10 @@
     "Payload": {
       "UniqueID": "tech-panel-density",
       "Name": "Solar Panel Density",
-      "Description": "Reduces the mass per square metre of solar panels. Feeds the Solar Array and the Solar Farm. Needs Electrical Engineering.",
+      "Description": "Reduces the mass per square metre of the sheet, frame and wires that hold the cells of solar panels. The cells themselves weigh what their material does. Feeds the Solar Array and the Solar Farm. Needs Electrical Engineering.",
       "Category": "tech-category-power",
       "MaxLevel": 10,
-      "DataFormula": "0.2 - [Level] * 0.01",
+      "DataFormula": "0.14 - [Level] * 0.01",
       "CostFormula": "(1 + [Level]) * 500",
       "Themes": [
         "Power"

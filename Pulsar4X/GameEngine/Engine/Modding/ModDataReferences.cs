@@ -99,6 +99,10 @@ namespace Pulsar4X.Modding
                 AddMissing(errors, material, nameof(ProcessedMaterialBlueprint), material.ResourceCosts?.Keys.ToList(),
                     nameof(ProcessedMaterialBlueprint.ResourceCosts), isGood);
 
+            foreach (var cell in data.SolarCells.Values)
+                AddMissing(errors, cell, nameof(SolarCellBlueprint), cell.Resources_kgPerM2.Keys.ToList(),
+                    nameof(SolarCellBlueprint.Resources_kgPerM2), isGood);
+
             // Cargo and industry types a good or template names. An empty field is allowed.
             foreach (var mineral in data.Minerals.Values)
                 AddMissing(errors, mineral, nameof(MineralBlueprint), mineral.CargoTypeID,
@@ -129,6 +133,7 @@ namespace Pulsar4X.Modding
                 || data.Armor.ContainsKey(id)
                 || data.CargoTypes.ContainsKey(id)
                 || data.IndustryTypes.ContainsKey(id)
+                || data.SolarCells.ContainsKey(id)
                 || data.Minerals.ContainsKey(id)
                 || data.ProcessedMaterials.ContainsKey(id);
             foreach (var tech in data.Techs.Values)

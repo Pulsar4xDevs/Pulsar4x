@@ -139,7 +139,7 @@ public class EnergyTechTests
         Assert.That(reachable, Does.Contain("solar-farm"));
         Assert.That(reachable, Does.Contain("grid-battery"));
         // The solar farm and grid battery reuse the panel and battery techs.
-        foreach (var id in new[] { "tech-panel-efficiency", "tech-panel-bandwidth", "tech-panel-density", "tech-battery-capacity" })
+        foreach (var id in new[] { "tech-panel-efficiency", "tech-solar-materials", "tech-solar-junctions", "tech-solar-converter", "tech-panel-density", "tech-battery-capacity" })
             Assert.That(reachable, Does.Contain(id), id);
     }
 

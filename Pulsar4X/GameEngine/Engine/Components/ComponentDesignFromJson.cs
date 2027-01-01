@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
 using Pulsar4X.Blueprints;
 using Pulsar4X.Components;
+using Pulsar4X.Energy;
 using Pulsar4X.Factions;
 
 namespace Pulsar4X.Engine.Factories;
@@ -12,6 +13,8 @@ public static class ComponentDesignFromJson
     public static ComponentDesign Create(Entity faction, FactionDataStore factionDataStore, ComponentDesignBlueprint componentDesignBlueprint)
     {
         var designer = Designer(faction, factionDataStore, componentDesignBlueprint);
+        if (SolarPanelInputs.Problem(designer) is { } problem)
+            throw new InvalidOperationException($"Component design {componentDesignBlueprint.UniqueID}: {problem}");
         ComponentDesign componentDesign = designer.CreateDesign(faction);
         factionDataStore.IncrementTechLevel(componentDesign.TechID);
 

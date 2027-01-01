@@ -1,11 +1,15 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Newtonsoft.Json;
 using NUnit.Framework;
+using Pulsar4X.Blueprints;
 using Pulsar4X.Client;
 using Pulsar4X.Components;
+using Pulsar4X.DataStructures;
 using Pulsar4X.Energy;
 using Pulsar4X.Engine;
+using Pulsar4X.Engine.Factories;
 using Pulsar4X.Factions;
 using Pulsar4X.Movement;
 using Pulsar4X.Orbital;
@@ -14,72 +18,182 @@ using Pulsar4X.Sensors;
 namespace Pulsar4X.Tests;
 
 /// <summary>
-/// What a solar panel makes of a star's light: the star's triangle times the panel's trapezium, integrated. The same in the
-/// game, the designer's figures and its graph; and how the basemod panels grow with tech.
+/// What a solar panel makes of a star's light: photons sorted into layers by their cutoffs (docs/design/solar-panels.md). The
+/// same in the game, the designer's figures and its graph; and how the basemod panels grow with tech.
 /// </summary>
 [TestFixture]
 public class SolarSpectrumTests
 {
-    static List<EMData> Light(double min, double peak, double max, double magnitude = 1000)
+    /// <summary>A panel of one layer, for tests that only need a working one.</summary>
+    internal static EnergySolarGenerationAtb OneLayer(double cutoff_nm, double quality, double area_m2)
+        => new(new SolarCellStack(new[] { new SolarLayer("test", cutoff_nm, quality) }), area_m2);
+
+    static SolarCellStack Stack(bool separate, params double[] cutoffs) => new(cutoffs.Select((c, i) => new SolarLayer("layer" + i, c, 1)), separate);
+
+    static List<EMData> Triangle(double min, double peak, double max, double magnitude = 1000)
         => new() { new() { WaveForm = new EMWaveForm(min, peak, max), Magnitude = magnitude } };
 
-    static double Absorbed(EnergySolarGenerationAtb panel, List<EMData> light) => EnergyGenHotloopProcessor.AbsorbedPower(panel, light);
+    static List<EMData> Star(double kelvin, double magnitude = 1000)
+        => new() { new() { WaveForm = SensorTools.BlackbodyWaveform(kelvin), Magnitude = magnitude } };
 
-    // 1,000 W/m² of light between 400 and 600 nm, peaked at 500, on 1 m² of a panel of 40 % at best and 20 % at worst.
-    [TestCase(400, 1, 400)] // flat over all the light: 40 % of it
-    [TestCase(200, 0, 1000 * (0.2 + 0.2 * 2 / 3.0))] // a triangle as wide as the light: ∫ of (1-x)(0.2 + 0.2(1-x)) twice, x from 0 to 1
-    [TestCase(200, 0.5, 1000 * (0.2 + 0.2 * (1 - 1 / 12.0)))] // flat to half way, then falling: 1/12 of the best-over-worst is lost
-    [TestCase(100, 1, 1000 * 0.4 * 0.75)] // the middle half of the band holds 3/4 of the light
-    public void AbsorbedPower_IsTheIntegralOfLightTimesEfficiency(double bandwidth, double flatTop, double expected)
-        => Assert.That(Absorbed(new EnergySolarGenerationAtb(500, bandwidth, 40, 20, 1, flatTop), Light(400, 500, 600)), Is.EqualTo(expected).Within(1e-9));
+    // ---- the physics ----
 
-    [Test]
-    public void AbsorbedPower_ScalesWithAreaAndFlux_AndAddsEmissions()
+    /// <summary>Ideal layers (quality 1) under a red dwarf, a Sun-like and a blue star, from a separate model of Planck's light.</summary>
+    [TestCase(new[] { 1150.0 }, 31, 44, 37)]
+    [TestCase(new[] { 1275.0 }, 35, 44, 34)]
+    [TestCase(new[] { 700.0, 1100, 2000 }, 18, 69, 21)]
+    [TestCase(new[] { 1200.0, 1800, 2850 }, 68, 20, 5)]
+    [TestCase(new[] { 825.0, 1625 }, 23, 60, 22)]
+    public void IdealPanels_MakeTheReferenceEfficiencies(double[] cutoffs, double red, double sun, double blue)
     {
-        var one = new EnergySolarGenerationAtb(550, 300, 30, 15, 1);
-        var ten = new EnergySolarGenerationAtb(550, 300, 30, 15, 10);
-        double single = Absorbed(one, Light(200, 500, 1100));
-        Assert.That(single, Is.GreaterThan(0));
-        Assert.That(Absorbed(ten, Light(200, 500, 1100, 2000)), Is.EqualTo(20 * single).Within(1e-9 * single));
-        var two = Light(200, 500, 1100);
-        two.AddRange(Light(600, 700, 1000));
-        Assert.That(Absorbed(one, two), Is.EqualTo(single + Absorbed(one, Light(600, 700, 1000))).Within(1e-9));
+        var cells = Stack(false, cutoffs);
+        Assert.That(cells.Efficiency(3200) * 100, Is.EqualTo(red).Within(1.5), "red dwarf, 3200 K");
+        Assert.That(cells.Efficiency(5800) * 100, Is.EqualTo(sun).Within(1.5), "Sun-like, 5800 K");
+        Assert.That(cells.Efficiency(10000) * 100, Is.EqualTo(blue).Within(1.5), "blue star, 10000 K");
     }
 
-    /// <summary>Against a plain sum over small steps, for lopsided light and every way the two can overlap.</summary>
+    /// <summary>Against a plain sum over small steps, for a star's light, lopsided light, and light cut off on one side.</summary>
     [Test]
-    public void AbsorbedPower_MatchesAFineSum([Values(250, 450, 700, 1050)] double peak, [Values(100, 300, 1200)] double bandwidth, [Values(0, 0.5, 0.9)] double flatTop)
+    public void Power_MatchesAFineSum([Values(0, 1, 2, 3, 4)] int source, [Values] bool converter)
     {
-        var panel = new EnergySolarGenerationAtb(peak, bandwidth, 60, 20, 1, flatTop);
-        var light = Light(200, 500, 1100);
+        var light = source switch
+        {
+            0 => Star(5772), 1 => Star(3050), 2 => Triangle(200, 500, 1100), 3 => Triangle(400, 400, 1300), _ => Triangle(300, 900, 900),
+        };
+        var cells = new SolarCellStack(new[] { new SolarLayer("a", 800, 0.9), new SolarLayer("b", 1200, 0.5) }, true, converter);
         double sum = 0;
-        for (double nm = 200.005; nm < 1100; nm += 0.01)
-            sum += light[0].Magnitude * SensorTools.SpectrumAt(light[0].WaveForm, nm) * panel.EfficiencyAt(nm) * 0.01;
-        Assert.That(Absorbed(panel, light), Is.EqualTo(sum).Within(0.05));
+        for (double nm = 0.05; nm < 1200; nm += 0.1)
+            sum += light[0].Magnitude * SolarCellStack.SpectrumAt(light[0].WaveForm, nm) * (cells.EfficiencyAt(0, nm) + cells.EfficiencyAt(1, nm)) * 0.1;
+        Assert.That(cells.Power(light), Is.EqualTo(sum).Within(1e-3 * sum));
     }
 
     [Test]
-    public void DegenerateBands_GiveFiniteAnswers()
+    public void AStarsSpectrum_KeepsAllItsPower([Values(2500, 5772, 30000)] double kelvin)
     {
-        var panel = new EnergySolarGenerationAtb(500, 200, 40, 20, 1, 0.5);
-        Assert.That(Absorbed(panel, Light(500, 500, 500)), Is.EqualTo(400).Within(1e-9), "all the light at the ideal wavelength");
-        Assert.That(Absorbed(panel, Light(700, 700, 700)), Is.Zero, "all of it outside the band");
-        Assert.That(Absorbed(panel, Light(700, 800, 900)), Is.Zero, "no overlap");
-        Assert.That(Absorbed(new EnergySolarGenerationAtb(500, 0, 40, 20, 1), Light(400, 500, 600)), Is.Zero, "a panel with no band");
-        // One-sided light, highest at its shortest or longest wavelength, all of it on the flat top.
-        var flat = new EnergySolarGenerationAtb(500, 400, 40, 20, 1, 1);
-        Assert.That(Absorbed(flat, Light(400, 400, 600)), Is.EqualTo(400).Within(1e-9));
-        Assert.That(Absorbed(flat, Light(400, 600, 600)), Is.EqualTo(400).Within(1e-9));
+        var wave = SensorTools.StarWaveform(SpectralType.G, kelvin - 273.15);
+        Assert.That(wave.Blackbody_K, Is.EqualTo(kelvin).Within(1e-6));
+        double sum = 0, photons = 0, peak = 2.898e6 / kelvin;
+        for (double nm = peak / 2000; nm < peak * 60; nm += peak / 1000)
+        {
+            sum += SolarCellStack.SpectrumAt(wave, nm) * peak / 1000;
+            photons += SolarCellStack.SpectrumAt(wave, nm) * nm * peak / 1000;
+        }
+        Assert.That(sum, Is.EqualTo(1).Within(1e-3));
+        Assert.That(SolarCellStack.PhotonsBelow(wave, peak * 60), Is.EqualTo(photons).Within(1e-3 * photons));
     }
 
     [Test]
-    public void ANarrowPanelOnTheStarsTail_MakesMuchLessThanOneAtItsPeak()
+    public void LightThatIsNoStars_KeepsItsShape()
     {
-        var light = Light(200, 500, 1100);
-        double atPeak = Absorbed(new EnergySolarGenerationAtb(500, 100, 40, 20, 1), light);
-        double onTail = Absorbed(new EnergySolarGenerationAtb(1050, 100, 40, 20, 1), light);
-        Assert.That(onTail, Is.GreaterThan(0).And.LessThan(0.15 * atPeak));
-        Assert.That(atPeak, Is.LessThan(0.25 * 400), "and even at the peak a narrow panel takes only its own slice of the light");
+        var cells = Stack(false, 700);
+        Assert.That(cells.Power(Triangle(700, 700, 700)), Is.EqualTo(1000).Within(1e-9), "all the light at the cutoff");
+        Assert.That(cells.Power(Triangle(350, 350, 350)), Is.EqualTo(500).Within(1e-9), "twice the energy the cell can use");
+        Assert.That(cells.Power(Triangle(701, 701, 701)), Is.Zero, "past the cutoff");
+        Assert.That(cells.Power(Triangle(800, 900, 1000)), Is.Zero);
+        Assert.That(cells.Power(Triangle(400, 500, 600)), Is.EqualTo(1000 * 500 / 700.0).Within(1e-9));
+    }
+
+    [Test]
+    public void Layers_SortThemselves_BlueOnTop()
+    {
+        var cells = Stack(false, 2000, 700, 1100);
+        Assert.That(cells.Layers.Select(l => l.Cutoff_nm), Is.EqualTo(new[] { 700, 1100, 2000 }));
+        Assert.That(cells.Efficiency(5800), Is.EqualTo(Stack(false, 700, 1100, 2000).Efficiency(5800)));
+    }
+
+    [Test]
+    public void InSeries_TheWeakestLayerLimits_AndSeparateWiringDoesNot()
+    {
+        var light = Star(5800);
+        foreach (var cutoffs in new[] { new[] { 700.0, 1100, 2000 }, new[] { 1200.0, 1800, 2850 }, new[] { 730.0, 855 } })
+        {
+            var series = Stack(false, cutoffs);
+            var separate = Stack(true, cutoffs);
+            var currents = Enumerable.Range(0, cutoffs.Length).Select(i => series.Current(i, light)).ToArray();
+            Assert.That(series.Power(light), Is.EqualTo(currents.Min() * cutoffs.Sum(c => 1 / c)).Within(1e-9));
+            Assert.That(separate.Power(light), Is.EqualTo(currents.Zip(cutoffs, (i, c) => i / c).Sum()).Within(1e-9));
+            Assert.That(separate.Power(light), Is.GreaterThan(series.Power(light)));
+        }
+        Assert.That(Stack(true, 1100).SeparateWiring, Is.False, "one layer has nothing to separate");
+    }
+
+    /// <summary>Two lights that each feed one layer drive a series stack together, and neither does alone.</summary>
+    [Test]
+    public void AllTheLightAtAPanel_IsTakenTogether()
+    {
+        var cells = Stack(false, 700, 1400);
+        var visible = Triangle(500, 550, 600);
+        var infrared = Triangle(900, 1000, 1100);
+        Assert.That(cells.Power(visible), Is.Zero);
+        Assert.That(cells.Power(infrared), Is.Zero);
+        Assert.That(cells.Power(visible.Concat(infrared).ToList()), Is.GreaterThan(500));
+    }
+
+    [Test]
+    public void Power_ScalesWithAreaFluxAndQuality()
+    {
+        double one = EnergyGenHotloopProcessor.AbsorbedPower(OneLayer(1110, 0.3, 1), Star(5772));
+        Assert.That(EnergyGenHotloopProcessor.AbsorbedPower(OneLayer(1110, 0.6, 10), Star(5772, 2000)), Is.EqualTo(40 * one).Within(1e-9 * one));
+    }
+
+    /// <summary>The converter never gives more energy than it takes, costs some of the light it cannot use, and pays under blue light.</summary>
+    [Test]
+    public void TheConverter_ConservesEnergy_AndPaysOnlyForBlueLight()
+    {
+        var without = new SolarCellStack(new[] { new SolarLayer("a", 1100, 1) });
+        var with = new SolarCellStack(new[] { new SolarLayer("a", 1100, 1) }, converter: true);
+        for (double nm = 1; nm <= 1100; nm++)
+            Assert.That(with.EfficiencyAt(0, nm), Is.LessThan(1), $"{nm} nm");
+        Assert.That(with.EfficiencyAt(0, 300), Is.GreaterThan(without.EfficiencyAt(0, 300)));
+        Assert.That(with.EfficiencyAt(0, 800), Is.LessThan(without.EfficiencyAt(0, 800)));
+        Assert.That(with.Efficiency(9600), Is.GreaterThan(1.1 * without.Efficiency(9600)));
+        Assert.That(with.Efficiency(3050), Is.LessThan(without.Efficiency(3050)));
+    }
+
+    [Test]
+    public void APanel_SurvivesASave()
+    {
+        var panel = new EnergySolarGenerationAtb(new SolarCellStack(new[] { new SolarLayer("b", 1100, 0.5), new SolarLayer("a", 700, 0.4) }, true, true), 50);
+        var loaded = JsonConvert.DeserializeObject<EnergySolarGenerationAtb>(JsonConvert.SerializeObject(panel))!;
+        Assert.That(loaded.Area_m2, Is.EqualTo(50));
+        Assert.That(loaded.Cells.Layers, Is.EqualTo(panel.Cells.Layers));
+        Assert.That(loaded.Cells.Efficiency(5772), Is.EqualTo(panel.Cells.Efficiency(5772)).And.GreaterThan(0));
+    }
+
+    // ---- tuning ----
+
+    static SolarCellBlueprint Alloy(string id, double min, double max) => new() { UniqueID = id, MinCutoff_nm = min, MaxCutoff_nm = max, Quality = 1 };
+
+    /// <summary>Tuned alloys stay in their ranges and do as well as the best of a fine sweep.</summary>
+    [Test]
+    public void Tuning_StaysInRange_AndFindsTheBest([Values("red-dwarf", "sun-like", "blue-star", "all-rounder")] string target, [Values] bool separate, [Values] bool converter)
+    {
+        var materials = new[] { Alloy("a", 540, 830), Alloy("b", 890, 1650) };
+        var stars = SolarCellTuning.Stars(target, 0);
+        var tuned = SolarCellTuning.Tune(materials, 1, separate, converter, stars);
+        Assert.That(tuned.Layers[0].Cutoff_nm, Is.InRange(540, 830));
+        Assert.That(tuned.Layers[1].Cutoff_nm, Is.InRange(890, 1650));
+        double best = 0;
+        for (double a = 540; a <= 830; a += 5)
+            for (double b = 890; b <= 1650; b += 10)
+                best = Math.Max(best, stars.Average(new SolarCellStack(new[] { new SolarLayer("a", a, 1), new SolarLayer("b", b, 1) }, separate, converter).Efficiency));
+        Assert.That(stars.Average(tuned.Efficiency), Is.GreaterThanOrEqualTo(best - 1e-4));
+    }
+
+    [Test]
+    public void ADesignTunedForAStar_KeepsItsCutoffsElsewhere_AndDoesBestThere()
+    {
+        var (_, _, info, techs, _) = WarpStart();
+        info.Data.Unlock("solar-cell-ingaas");
+        var designer = Designer(info, techs, "solarArray", "solar-cell-ingaas");
+        designer.ComponentDesignProperties["Star Temperature"].SetValueFromInput(5000);
+        designer.ComponentDesignProperties["Tuned For"].SetValueFromString("this-star");
+        var cells = SolarAt1AU.LivePanel(designer)!.Cells;
+        double tuned = cells.Layers[0].Cutoff_nm;
+        foreach (double cutoff in new[] { tuned - 50, tuned + 50 })
+            Assert.That(OneLayer(cutoff, cells.Layers[0].Quality, 1).Cells.Efficiency(5000), Is.LessThan(cells.Efficiency(5000)));
+        designer.ComponentDesignProperties["Tuned For"].SetValueFromString("blue-star");
+        Assert.That(SolarAt1AU.LivePanel(designer)!.Cells.Layers[0].Cutoff_nm, Is.LessThan(tuned));
     }
 
     // ---- the game, the designer and its graph ----
@@ -95,61 +209,73 @@ public class SolarSpectrumTests
     }
 
     [Test]
-    public void TheGame_TheDesigner_AndItsGraph_Agree()
+    public void TheGame_TheDesigner_AndItsGraph_Agree([Values] bool separate, [Values] bool converter)
     {
         var (_, star, info, _, factionId) = WarpStart();
-        var design = info.ComponentDesigns["default-design_solarpanel"];
-        var panel = design.GetAttribute<EnergySolarGenerationAtb>();
+        var panel = new EnergySolarGenerationAtb(new SolarCellStack(new[]
+            { new SolarLayer("a", 680, 0.5), new SolarLayer("b", 1110, 0.6), new SolarLayer("c", 1850, 0.4) }, separate, converter), 100);
+        var design = new ComponentDesign();
+        design.AttributesByType[typeof(EnergySolarGenerationAtb)] = panel;
         if (!star.TryGetDataBlob<PositionDB>(out var at)) throw new KeyNotFoundException(nameof(PositionDB));
         double au = UniversalConstants.Units.MetersPerAu;
 
         double game = EnergyGenHotloopProcessor.SolarAt(star.Manager!, at.AbsolutePosition + new Vector3(au, 0, 0), new[] { panel });
+        Assert.That(EnergyGenHotloopProcessor.SolarAt(star.Manager!, at.AbsolutePosition + new Vector3(au, 0, 0), new[] { panel, panel, OneLayer(1, 1, 1), panel }),
+            Is.EqualTo(3 * game).Within(1e-9 * game));
         var solar = new SolarAt1AU();
         solar.Refresh((StarSystem)star.Manager!, info, factionId, new[] { (design, 1) }, force: true);
         Assert.That(solar.Output, Is.EqualTo(game).Within(1e-6 * game));
 
         var graph = solar.Spectrum(panel, null);
         Assert.That(graph.StarName, Is.EqualTo(solar.StarName));
+        Assert.That(graph.StarTemperature_K, Is.EqualTo(SensorDesignPreview.StarFor(Names.NameLookup.GetFirstEntityWithName((StarSystem)star.Manager!, "Earth"), factionId)!.Temperature_K).Within(1e-6));
         Assert.That(graph.Flux_Wm2, Is.EqualTo(1361).Within(30));
         Assert.That(graph.Absorbed_Wm2 * panel.Area_m2 / 1000, Is.EqualTo(game).Within(1e-6 * game));
-        // The light in the band is the most the panel could make.
-        double inBand = 0;
-        for (double nm = panel.AbsorptionWaveformCapability.WavelengthMin_nm + 0.05; nm < panel.AbsorptionWaveformCapability.WavelengthMax_nm; nm += 0.1)
-            inBand += graph.LightAt(nm) * 0.1;
-        Assert.That(graph.InBand_Wm2, Is.EqualTo(inBand).Within(1e-3 * inBand).And.LessThan(graph.Flux_Wm2));
-        Assert.That(graph.Absorbed_Wm2, Is.LessThan(graph.InBand_Wm2 * panel.BestEfficiency / 100));
-        // The shaded area is the figure beside it.
-        double shaded = 0;
-        for (double nm = graph.Min_nm + 0.05; nm < graph.Max_nm; nm += 0.1)
-            shaded += graph.AbsorbedAt(nm) * 0.1;
-        Assert.That(shaded, Is.EqualTo(graph.Absorbed_Wm2).Within(1e-3 * shaded));
+        // The layers' powers, and the coloured areas, add up to it.
+        Assert.That(graph.Power_Wm2.Sum(), Is.EqualTo(graph.Absorbed_Wm2).Within(1e-9 * graph.Absorbed_Wm2));
+        for (int i = 0; i < 3; i++)
+        {
+            double area = 0;
+            for (double nm = 0.05; nm < graph.Max_nm; nm += 0.1)
+                area += graph.PowerAt(i, nm) * 0.1;
+            Assert.That(area, Is.EqualTo(graph.Power_Wm2[i]).Within(1e-3 * area), $"layer {i}");
+        }
+        Assert.That(graph.Limiting, Is.EqualTo(separate ? -1 : Array.IndexOf(graph.Current_Am2, graph.Current_Am2.Min())));
     }
 
     [Test]
     public void TheGraph_ShowsThePickedLight_OrTheSunWhenThereIsNoStar()
     {
-        var panel = new EnergySolarGenerationAtb(550, 300, 30, 15, 100);
+        var panel = OneLayer(730, 0.2, 100);
         var nowhere = new SolarAt1AU();
         Assert.That(nowhere.Spectrum(panel, null).StarName, Is.EqualTo("Sun-like G2"));
         var dwarf = SensorDesignPreview.Presets[1];
         Assert.That(nowhere.Spectrum(panel, dwarf).StarName, Is.EqualTo(dwarf.Name));
-        Assert.That(nowhere.Spectrum(panel, dwarf).Absorbed_Wm2, Is.LessThan(nowhere.Spectrum(panel, null).Absorbed_Wm2), "a red dwarf shines past the band");
+        Assert.That(nowhere.Spectrum(panel, dwarf).StarTemperature_K, Is.EqualTo(3050).Within(1e-6));
+        Assert.That(nowhere.Spectrum(panel, dwarf).Absorbed_Wm2, Is.LessThan(nowhere.Spectrum(panel, null).Absorbed_Wm2), "a red dwarf shines past the cutoff");
     }
 
     // ---- the basemod panels ----
 
-    static readonly string[] PanelTemplates = { "solarArray", "solar-farm", "prefab-power", "local-construction", "infrastructure" };
+    static readonly string[] CellTemplates = { "solarArray", "solar-farm" };
     static readonly string[] PrefabTemplates = { "prefab-power", "local-construction", "infrastructure" };
 
-    static EnergySolarGenerationAtb Panel(FactionInfoDB info, FactionTechDB techs, string template, double? bandwidth = null)
+    static ComponentDesigner Designer(FactionInfoDB info, FactionTechDB techs, string template, params string[] layers)
     {
         var designer = new ComponentDesigner(info.Data.ComponentTemplates[template], info.Data, techs);
-        if (bandwidth != null) designer.ComponentDesignProperties["Bandwidth"].SetValueFromInput(bandwidth.Value);
-        return SolarAt1AU.LivePanel(designer)!;
+        for (int i = 0; i < layers.Length; i++)
+            designer.ComponentDesignProperties[SolarPanelInputs.LayerName(i + 1)].SetValueFromString(layers[i]);
+        return designer;
     }
 
-    static double Band(EnergySolarGenerationAtb panel)
-        => panel.AbsorptionWaveformCapability.WavelengthMax_nm - panel.AbsorptionWaveformCapability.WavelengthMin_nm;
+    static EnergySolarGenerationAtb Panel(FactionInfoDB info, FactionTechDB techs, string template, params string[] layers)
+        => SolarAt1AU.LivePanel(Designer(info, techs, template, layers))!;
+
+    static void Research(FactionInfoDB info, string tech, int level)
+    {
+        while (info.Data.Techs[tech].Level < level)
+            info.Data.IncrementTechLevel(tech);
+    }
 
     /// <summary>The share of the star's light 1 AU away that the panel turns into power.</summary>
     static double Share(Entity star, EnergySolarGenerationAtb panel)
@@ -161,101 +287,208 @@ public class SolarSpectrumTests
     }
 
     /// <summary>
-    /// The stock designs, all with the template's own band, make what they did when a panel took the whole flux: 15 % of the
-    /// Sun's light for an array and 7.5 % for a farm or prefab at tech level 1 (Warp Tech), 8 % and 4 % at level 0 (Early
-    /// Tech). Each later level makes more, and widens the flat top, 0.5 to 0.9.
+    /// The stock designs, all with the template's own cells, make what they did before cells had materials: 15 % of the Sun's
+    /// light for an array and 7.5 % for a farm or prefab at tech level 1 (Warp Tech), 8 % and 4 % at level 0 (Early Tech).
+    /// Each later level makes more, and adds less than the one before.
     /// </summary>
     [Test]
     public void BasemodPanels_KeepTheirOutputInSol_AndGrowWithEveryTechLevel()
     {
         var (_, star, info, techs, _) = WarpStart();
         var efficiency = info.Data.Techs["tech-panel-efficiency"];
-        var bandwidth = info.Data.Techs["tech-panel-bandwidth"];
 
         Assert.That(Share(star, info.ComponentDesigns["default-design_solarpanel"].GetAttribute<EnergySolarGenerationAtb>()), Is.EqualTo(0.15).Within(0.05 * 0.15));
         foreach (var (level, array, field) in new[] { (0, 0.08, 0.04), (1, 0.15, 0.075) })
         {
-            efficiency.Level = bandwidth.Level = level;
-            foreach (var template in PanelTemplates)
+            efficiency.Level = level;
+            foreach (var template in CellTemplates.Concat(PrefabTemplates))
             {
                 double expected = template == "solarArray" ? array : field;
                 Assert.That(Share(star, Panel(info, techs, template)), Is.EqualTo(expected).Within(0.05 * expected), $"{template}, level {level}");
             }
         }
 
-        bandwidth.Level = 1;
         double last = 0, lastGain = double.PositiveInfinity;
         for (int level = 0; level <= efficiency.MaxLevel; level++)
         {
             efficiency.Level = level;
-            foreach (var template in PanelTemplates)
-                Assert.That(Panel(info, techs, template).FlatTop, Is.EqualTo(0.5 + 0.016 * level).Within(1e-9), $"{template}, level {level}");
-            var panel = Panel(info, techs, "solarArray");
-            double gain = panel.BestEfficiency - last;
-            Assert.That(gain, Is.GreaterThan(0).And.LessThan(lastGain), $"level {level} adds something, and less than the one before");
-            last = panel.BestEfficiency;
-            lastGain = gain;
+            double share = Panel(info, techs, "solarArray").Cells.Efficiency(5772);
+            Assert.That(share - last, Is.GreaterThan(0).And.LessThan(lastGain), $"level {level} adds something, and less than the one before");
+            lastGain = share - last;
+            last = share;
         }
-        Assert.That(Panel(info, techs, "solarArray").FlatTop, Is.EqualTo(0.9).Within(1e-9));
     }
 
-    /// <summary>Nothing caps the efficiency, so this is the formulas' own doing: the tech nears 85 % and the band takes some of it.</summary>
+    /// <summary>Nothing caps the efficiency, so this is the formulas' own doing: the tech nears 95 %, and physics takes much of the rest.</summary>
     [Test]
-    public void NoPanel_ReachesFullEfficiency_AtAnyTechLevelOrBand()
+    public void NoPanel_ReachesFullEfficiency_AtAnyTechLevel()
     {
         var (_, _, info, techs, _) = WarpStart();
         var efficiency = info.Data.Techs["tech-panel-efficiency"];
-        var bandwidth = info.Data.Techs["tech-panel-bandwidth"];
+        Research(info, "tech-solar-materials", 7);
+        Research(info, "tech-solar-junctions", 3);
+        Assert.That(info.Data.SolarCells.Values.Select(c => c.Quality), Has.All.InRange(0.01, 0.99));
 
         for (int level = 0; level <= efficiency.MaxLevel; level++)
         {
             efficiency.Level = level;
-            Assert.That(efficiency.TechDataFormula(), Is.InRange(0, 85), $"the tech's own figure, level {level}");
-            foreach (int bandLevel in new[] { 0, 1, 5, bandwidth.MaxLevel })
-            {
-                bandwidth.Level = bandLevel;
-                string at = $"efficiency {level}, bandwidth {bandLevel}";
-                foreach (var template in new[] { "solarArray", "solar-farm" })
-                {
-                    var narrow = Panel(info, techs, template, 0);      // the slider stops at its minimum
-                    var wide = Panel(info, techs, template, 1e6);      // and at its maximum
-                    Assert.That(Band(narrow), Is.EqualTo(100 + 50 * bandLevel).Within(1e-6), $"{template}, {at}");
-                    Assert.That(Band(wide), Is.EqualTo(200 + 100 * bandLevel).Within(1e-6), $"{template}, {at}");
-                    Assert.That(narrow.BestEfficiency, Is.LessThan(68), $"{template}, {at}");
-                    Assert.That(wide.BestEfficiency, Is.GreaterThan(0).And.LessThan(narrow.BestEfficiency), $"{template}, {at}");
-                }
-                foreach (var template in PrefabTemplates)
-                    Assert.That(Panel(info, techs, template).BestEfficiency, Is.GreaterThan(0).And.LessThan(68), $"{template}, {at}");
-            }
+            Assert.That(efficiency.TechDataFormula(), Is.InRange(0.01, 0.95), $"the tech's own figure, level {level}");
+        }
+        foreach (double kelvin in new[] { 2000, 3050, 5772, 9600, 40000 })
+        {
+            var designer = Designer(info, techs, "solarArray", "solar-cell-perovskite", "solar-cell-gaas", "solar-cell-ingaas", "solar-cell-ingaassb");
+            designer.ComponentDesignProperties["Wiring"].SetValueFromString("separate");
+            designer.ComponentDesignProperties["Star Temperature"].SetValueFromInput(kelvin);
+            designer.ComponentDesignProperties["Tuned For"].SetValueFromString("this-star");
+            Assert.That(SolarAt1AU.LivePanel(designer)!.Cells.Efficiency(kelvin), Is.InRange(0.01, 0.75), $"{kelvin} K");
         }
     }
 
-    /// <summary>
-    /// A prefab works in the widest band the bandwidth tech allows, and arrays and farms start there, so the same panel makes
-    /// more in Sol and under a red dwarf with every level.
-    /// </summary>
+    /// <summary>A farm is as good as an array of the same cells: its thin film is what makes it cheap and poor.</summary>
     [Test]
-    public void TheBand_WidensWithTheBandwidthTech()
+    public void FarmsAndPrefabs_StartWithThinFilm_AndNoOtherLoss()
     {
-        var (_, star, info, techs, _) = WarpStart();
-        var bandwidth = info.Data.Techs["tech-panel-bandwidth"];
-        var dwarf = new SolarAt1AU();
-        foreach (var template in PanelTemplates)
+        var (_, _, info, techs, _) = WarpStart();
+        var farm = Panel(info, techs, "solar-farm");
+        Assert.That(farm.Cells.Layers.Single().Material, Is.EqualTo("solar-cell-amorphous-silicon"));
+        Assert.That(farm.Cells.Layers, Is.EqualTo(Panel(info, techs, "solarArray", "solar-cell-amorphous-silicon").Cells.Layers));
+        Assert.That(Panel(info, techs, "solar-farm", "solar-cell-crystalline-silicon").Cells.Layers, Is.EqualTo(Panel(info, techs, "solarArray").Cells.Layers));
+        foreach (var template in PrefabTemplates)
+            Assert.That(Panel(info, techs, template).Cells.Layers, Is.EqualTo(farm.Cells.Layers), template);
+    }
+
+    /// <summary>Prefabs take the best all-round thin films researched by themselves, so they get better with every step, under every star.</summary>
+    [Test]
+    public void Prefabs_ImproveWithMaterialsAndLayers()
+    {
+        var (_, _, info, techs, _) = WarpStart();
+        double Average() => new[] { 3050.0, 5772, 9600 }.Average(Panel(info, techs, "prefab-power").Cells.Efficiency);
+        double start = Average(), last = start;
+        for (int level = 1; level <= 7; level++)
         {
-            double lastSol = 0, lastDwarf = -1;
-            for (int level = 0; level <= bandwidth.MaxLevel; level++)
-            {
-                bandwidth.Level = level;
-                var panel = Panel(info, techs, template);
-                Assert.That(Band(panel), Is.EqualTo(200 + 100 * level).Within(1e-6), $"{template}, level {level}");
-                double sol = Share(star, panel);
-                double red = dwarf.Spectrum(panel, SensorDesignPreview.Presets[1]).Absorbed_Wm2;
-                Assert.That(sol, Is.GreaterThan(lastSol), $"{template} in Sol, level {level}");
-                Assert.That(red, Is.GreaterThanOrEqualTo(lastDwarf), $"{template} at a red dwarf, level {level}");
-                lastSol = sol;
-                lastDwarf = red;
-            }
-            Assert.That(lastDwarf, Is.GreaterThan(0), template);
+            Research(info, "tech-solar-materials", level);
+            if (level <= 3)
+                Research(info, "tech-solar-junctions", level);
+            var cells = Panel(info, techs, "prefab-power").Cells;
+            Assert.That(cells.Layers, Has.Count.LessThanOrEqualTo(Math.Min(level, 3) + 1));
+            Assert.That(cells.Layers.Select(l => info.Data.SolarCells[l.Material].ThinFilm), Has.All.True);
+            Assert.That(Average(), Is.GreaterThanOrEqualTo(last - 1e-9), $"materials {level}");
+            last = Average();
         }
+        Assert.That(last, Is.GreaterThan(2.5 * start));
+    }
+
+    // ---- research ----
+
+    [Test]
+    public void Materials_AndLayers_ComeWithResearch()
+    {
+        var (_, _, info, techs, _) = WarpStart();
+        Assert.That(info.Data.SolarCells.Values.Select(c => c.UniqueID), Is.EquivalentTo(new[] { "solar-cell-amorphous-silicon", "solar-cell-crystalline-silicon", "solar-cell-germanium" }), "the Warp Tech start has materials 1");
+        Assert.That(SolarPanelInputs.Problem(Designer(info, techs, "solarArray")), Is.Null);
+        var telluride = Designer(info, techs, "solarArray", "solar-cell-cdte");
+        Assert.That(SolarPanelInputs.Problem(telluride), Does.Contain("Cadmium telluride"));
+        var two = Designer(info, techs, "solarArray", "solar-cell-crystalline-silicon", "solar-cell-amorphous-silicon");
+        Assert.That(SolarPanelInputs.Problem(two), Does.Contain("2 layers"));
+        var converted = Designer(info, techs, "solar-farm");
+        converted.ComponentDesignProperties["Down-Shift Converter"].SetValueFromInput(1);
+        Assert.That(SolarPanelInputs.Problem(converted), Does.Contain("converter"));
+        Assert.That(SolarCellChoices.LayersAllowed(two), Is.EqualTo(1));
+
+        Research(info, "tech-solar-materials", 2);
+        Assert.That(SolarPanelInputs.Problem(telluride), Is.Null);
+        Research(info, "tech-solar-junctions", 1);
+        Assert.That(SolarPanelInputs.Problem(two), Is.Null);
+        Assert.That(SolarPanelInputs.Problem(Designer(info, techs, "solarArray", "solar-cell-germanium", "solar-cell-germanium")), Does.Contain("already"));
+        Assert.That(SolarPanelInputs.Problem(Designer(info, techs, "solarArray", "none")), Is.Not.Null);
+        Research(info, "tech-solar-materials", 7);
+        Assert.That(info.Data.LockedSolarCells, Is.Empty);
+        Research(info, "tech-solar-converter", 1);
+        Assert.That(SolarPanelInputs.Problem(converted), Is.Null);
+    }
+
+    [Test]
+    public void TheDropdowns_ShowWhatCanBePicked()
+    {
+        var (_, _, info, techs, _) = WarpStart();
+        var data = info.Data;
+        var designer = Designer(info, techs, "solarArray");
+        Assert.That(SolarCellChoices.Options(designer, data, 1), Is.EquivalentTo(new[] { "Amorphous silicon", "Crystalline silicon", "Germanium" }));
+        Assert.That(SolarCellChoices.Options(designer, data, 2), Is.EqualTo(new[] { "None", "Amorphous silicon", "Germanium" }), "without the one in layer 1");
+        Assert.That(Enumerable.Range(1, 4).Select(l => SolarCellChoices.IsShown(designer, data, l)), Is.EqualTo(new[] { true, true, false, false }));
+
+        Research(info, "tech-solar-materials", 4);
+        Research(info, "tech-solar-junctions", 2);
+        Assert.That(SolarCellChoices.IsShown(designer, data, 3), Is.False, "nothing in layer 2 yet");
+        designer = Designer(info, techs, "solarArray", "solar-cell-crystalline-silicon", "solar-cell-ingap");
+        Assert.That(SolarCellChoices.IsShown(designer, data, 3), Is.True);
+        Assert.That(SolarCellChoices.Options(designer, data, 3), Does.Not.Contain("Indium gallium phosphide").And.Not.Contain("Perovskite"));
+        designer = Designer(info, techs, "solarArray", "solar-cell-crystalline-silicon", "solar-cell-ingap", "solar-cell-germanium");
+        Assert.That(SolarCellChoices.IsShown(designer, data, 4), Is.False, "three layers is all Junctions 2 allows");
+    }
+
+    /// <summary>A catalog design, as an NPC or a start builds it, is held to the same rules as a player's.</summary>
+    [Test]
+    public void ACatalogDesign_WithCellsTheFactionLacks_IsRefused()
+    {
+        var (game, _, info, _, factionId) = WarpStart();
+        var faction = game.Factions[factionId];
+        var blueprint = new ComponentDesignBlueprint
+        {
+            UniqueID = "test-telluride-array", Name = "Telluride", TemplateId = "solarArray",
+            Properties = new() { new() { Key = "Layer 1 Material", Value = "Cadmium telluride" } },
+        };
+        Assert.That(() => ComponentDesignFromJson.Create(faction, info.Data, blueprint), Throws.InvalidOperationException.With.Message.Contain("Cadmium telluride"));
+        Research(info, "tech-solar-materials", 2);
+        var design = ComponentDesignFromJson.Create(faction, info.Data, blueprint);
+        Assert.That(design.GetAttribute<EnergySolarGenerationAtb>().Cells.Layers.Single().Cutoff_nm, Is.EqualTo(855));
+    }
+
+    /// <summary>More layers, separate wiring and the converter each weigh and cost more, and pay in what they bring.</summary>
+    [Test]
+    public void EveryExtra_CostsMore()
+    {
+        var (_, _, info, techs, _) = WarpStart();
+        Research(info, "tech-solar-materials", 3);
+        Research(info, "tech-solar-junctions", 1);
+        Research(info, "tech-solar-converter", 1);
+        ComponentDesigner Two()
+        {
+            var designer = Designer(info, techs, "solarArray", "solar-cell-crystalline-silicon", "solar-cell-cdte");
+            designer.ComponentDesignProperties["Area"].SetValueFromInput(1000);
+            return designer;
+        }
+        var one = Designer(info, techs, "solarArray");
+        one.ComponentDesignProperties["Area"].SetValueFromInput(1000);
+        var two = Two();
+        var separate = Two();
+        separate.ComponentDesignProperties["Wiring"].SetValueFromString("separate");
+        var converted = Designer(info, techs, "solarArray");
+        converted.ComponentDesignProperties["Area"].SetValueFromInput(1000);
+        converted.ComponentDesignProperties["Down-Shift Converter"].SetValueFromInput(1);
+        foreach (var (more, less) in new[] { (two, one), (separate, two), (converted, one) })
+        {
+            Assert.That(more.MassValue, Is.GreaterThan(less.MassValue));
+            Assert.That(more.CreditCostValue, Is.GreaterThan(less.CreditCostValue));
+            Assert.That(more.IndustryPointCostsValue, Is.GreaterThan(less.IndustryPointCostsValue));
+        }
+        Assert.That(two.ResourceCostValues.Keys, Does.Contain("rare-earth-elements").And.Contain("copper"));
+        Assert.That(one.ResourceCostValues.Keys, Does.Not.Contain("rare-earth-elements"));
+        Assert.That(SolarAt1AU.LivePanel(separate)!.Cells.Efficiency(5772), Is.GreaterThan(SolarAt1AU.LivePanel(two)!.Cells.Efficiency(5772)));
+        Assert.That(SolarAt1AU.LivePanel(converted)!.Cells.Efficiency(9600), Is.GreaterThan(SolarAt1AU.LivePanel(one)!.Cells.Efficiency(9600)));
+    }
+
+    /// <summary>Every material in the mod data can be picked for every layer.</summary>
+    [Test]
+    public void TheTemplates_ListEveryMaterial()
+    {
+        var (game, _, info, _, _) = WarpStart();
+        foreach (var template in CellTemplates)
+            for (int layer = 1; layer <= SolarPanelInputs.MaxLayers; layer++)
+            {
+                var options = info.Data.ComponentTemplates[template].Properties.Single(p => p.Name == SolarPanelInputs.LayerName(layer)).DataDict!;
+                Assert.That(options.Where(o => o.Value != "'none'").Select(o => (o.Key, o.Value)),
+                    Is.EquivalentTo(game.StartingGameData.SolarCells.Values.Select(c => (c.Name, $"'{c.UniqueID}'"))), $"{template}, layer {layer}");
+            }
     }
 }

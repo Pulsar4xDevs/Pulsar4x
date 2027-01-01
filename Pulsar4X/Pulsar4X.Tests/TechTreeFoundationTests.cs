@@ -117,7 +117,7 @@ public class TechTreeFoundationTests
             "tech-conventional-engine-max-size", "tech-conventional-engine-min-size", "tech-conventional-engine-exhaust-velocity",
             "tech-conventional-engine-fuel-consumption", "tech-solid-fuel");
         Under("tech-electrical-engineering", "tech-battery-capacity", "tech-capacitors", "tech-conductors", "tech-fuel-cells",
-            "tech-grid-distribution", "tech-panel-efficiency", "tech-panel-bandwidth", "tech-panel-density", "tech-thermal-efficiency");
+            "tech-grid-distribution", "tech-panel-efficiency", "tech-solar-materials", "tech-panel-density", "tech-thermal-efficiency");
         Under("tech-industry-basics", "tech-academy-candidate-search", "tech-administration-level", "tech-academy-better-instruction",
             "tech-academy-larger-classes", "tech-construction-automation", "tech-factory-max-size", "tech-industrial-energy-efficiency", "tech-composite-materials",
             "tech-mining-production", "tech-shipyard-slip-max-size");

@@ -3417,9 +3417,9 @@ namespace Pulsar4X.Engine.Api
                 var designer = DesignerInputs.Build(factionInfo.Data, factionTech, template,
                     create.Inputs ?? Array.Empty<DesignerInput>());
                 designer.Name = create.Name;
-                string? gapProblem = designer.RangeGapProblem();
-                if (gapProblem != null)
-                    return CommandResult.Reject($"The design is refused: {gapProblem}");
+                string? problem = designer.RangeGapProblem() ?? Pulsar4X.Energy.SolarPanelInputs.Problem(designer);
+                if (problem != null)
+                    return CommandResult.Reject($"The design is refused: {problem}");
                 designer.CreateDesign(faction);
                 Pulsar4X.Factions.FactionProfileLibrary.AutoSaveComponentDesign(faction, create.TemplateId, create.Name, create.Inputs);
             }
