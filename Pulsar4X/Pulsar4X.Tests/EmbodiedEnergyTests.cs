@@ -134,7 +134,7 @@ public class EmbodiedEnergyTests
         }
         // The armour's material, by its mass.
         if (ship.Armor.type != null && ship.Armor.thickness > 0)
-            components += Math.Ceiling(ShipDesign.GetArmorMass(ship.DamageProfileDB, Info.Data.CargoGoods, _store)
+            components += Math.Ceiling(ship.ArmorMassKg
                                        / Info.Data.CargoGoods.GetAny(ship.Armor.type.ResourceID)!.MassPerUnit) * Hand(ship.Armor.type.ResourceID);
         // The structural supports' material, a resource cost on the ship itself (ShipDesign.Recalculate).
         var supportMaterial = ShipSupports.MaterialOf(ship, Info.Data);
@@ -291,7 +291,8 @@ public class EmbodiedEnergyTests
         // 4,088,832 kJ opening cost now dominates the 61 kW hold (0.013773 before).
         // 25-28 Dec supports and hull sections (57,079 kg) make it a little faster, so the bubble is held less long (0.002882 before).
         // Life support (12 kW) runs anyway and is not charged to the haul.
-        Assert.That(hand, Is.EqualTo(0.002877).Within(1e-6));
+        // Overlap audit M3 (1 Jan 2027): armour mass from the layout skin (60,302 kg) slows the miner's warp a little (0.002877 before).
+        Assert.That(hand, Is.EqualTo(0.002911).Within(1e-6));
         Assert.That(EnergyPricing.DepotDeliveryKWhPerKg(_game, data), Is.EqualTo(hand).Within(1e-12));
         var legs = EnergyPricing.DepotDeliveryLegs(_game);
         Assert.That(legs, Has.Count.EqualTo(2));

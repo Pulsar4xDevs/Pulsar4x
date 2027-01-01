@@ -55,7 +55,7 @@ public class UnarmouredShipTests
         ShipDesign bare = Design(name, 0), armoured = Design(name, 3);
         Assert.That(bare.IsUnarmoured, Is.True);
         Assert.That(armoured.IsUnarmoured, Is.False);
-        Assert.That(ShipDesign.GetArmorMass(bare.DamageProfileDB, _info.Data.CargoGoods, _data), Is.EqualTo(0));
+        Assert.That(bare.ArmorMassKg, Is.EqualTo(0));
         double parts = bare.Components.Sum(c => (double)c.design.MassPerUnit * c.count);
         Assert.That(bare.MassPerUnit, Is.EqualTo(parts + bare.SupportMassKg).Within(1), "nothing added for having no hull");
         Assert.That(armoured.MassPerUnit, Is.GreaterThan(bare.MassPerUnit));
