@@ -1058,9 +1058,24 @@ The limit is 120 ms, and it takes 62 ms in Release on 2026-12-31. GitHub's Debug
 
 2026-12-24, job ada-ship-visuals-attitude-1224. The map now holds a coasting ship's nose fixed in space (`MapHeading.CommandedOf`, `ShipAttitude`), but `ShipFacing.GetFacing` (damage) still takes prograde for a ship with no burn or warp, so the side that is hit can differ from the side drawn toward the shot. The drawn heading is the client's alone and is not saved. To make them agree the ship needs an attitude of its own in the engine.
 
-### A solar panel takes all of a star's light if the bands touch at all
+### A solar panel takes all of a star's light if the bands touch at all (fixed)
 
-2026-12-24, job star-types-1224. `EnergyGenHotloopProcessor.AbsorbedPower` works out `overlapFraction`, the share of the star's band that the panel covers, and never uses it: a panel tuned to a sliver of the spectrum gets the whole flux at the efficiency of that sliver. Using it would cut every panel's output, the Sun's included, so it needs a balance pass. Black holes, neutron stars and brown dwarfs give the test panel in `StarTypeTests.ASolarPanelsOutput_FollowsTheStar` (400 to 700 nm) nothing either way.
+2027-01-01, branch `solar-l3`. `EnergyGenHotloopProcessor.AbsorbedPower` now integrates the star's triangle times the panel's efficiency, a trapezium over its band (`EnergySolarGenerationAtb.EfficiencyAt`). The stock panels' efficiencies were scaled up so that we keep their output in Sol, and the solar designer draws the curves. Checked by `SolarSpectrumTests`.
+
+### Four Thrumbrood starvation tests fail
+
+2027-01-01, seen on `solar-l3` and the same on its base. `ThrumbroodHealingTests.AStarvedCreature_DiesBeforeItCanRegrow`, `ThrumbroodSliceATests.ACreatureWithNoSolarAndNoStore_StarvesInTheDailyPass` and `AYoungCreatureWithNoSolar_StarvesToo`, and `ThrumbroodSliceBTests.ADeadCreature_LeavesNoBodyInTheFactionList`: a starved creature is still valid right after the daily pass. Perhaps related to destroyed entities keeping their datablobs until the next step; not looked into.
+
+### Solar panels: the 100 % cap, the bandwidth tech and the fixed prefab band
+
+2027-01-01, branch `solar-l3`. Left open when we made panels take only the light in their band (`energy.json`, `installations.json`):
+
+1. Solar Panel Bandwidth now pays. Before, the best array at any bandwidth level was the narrowest one allowed, and made the same. Now a wider band takes more light at the same efficiency: with both techs at level 5 the best array makes about twice what it did.
+2. Best Efficiency is capped at 100 %. A 150 nm array gets there at Solar Panel Efficiency 5; a wider band has to be picked to gain more. With both techs near the top a 1,200 nm array takes all the Sun's light.
+3. The Prefab Power Generator, infrastructure and Construction Office have a fixed 300 nm band, so they stop at about 54 % of the Sun's light. The band could follow the bandwidth tech.
+4. A Solar Farm's default band of 300 nm is under the slider's minimum from bandwidth level 5 and is used as it is until the slider is touched.
+5. Light under 100 W/m² is ignored (`LightAt`), so panels give nothing beyond about 3.7 AU of the Sun.
+6. `SensorReceiverAtb.IsEnergyGen` is an older way to make a solar panel, out of a sensor. No basemod part uses it.
 
 ### Starting hulls have outgrown the yard and the jump drive
 
