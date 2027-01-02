@@ -41,19 +41,24 @@ namespace Pulsar4X.Client
             }
             foreach (var s in signals)
             {
-                if (s.StarCurve_K > 0)
-                {
-                    var (from, to) = StarCurve.Extent_nm(s);
-                    Wave(from); Wave(to);
-                }
-                else
+                if (s.StarCurve_K <= 0)
                 {
                     Wave(Math.Max(s.Min_nm, 0.01)); Wave(s.Max_nm);
                 }
                 Flux(s.Magnitude);
             }
-            if (minW > maxW) { minW = 100; maxW = 1e5; }
             if (minF > maxF) { minF = 1e-15; maxF = 1e-10; }
+            // Star curves reach out to where they fall below the floor (or the cap), so the tail shows.
+            double floorFlux = Math.Pow(10, Math.Log10(minF) - 1);
+            foreach (var s in signals)
+            {
+                if (s.StarCurve_K > 0)
+                {
+                    var (from, to) = StarCurve.Extent_nm(s, floorFlux);
+                    Wave(from); Wave(to);
+                }
+            }
+            if (minW > maxW) { minW = 100; maxW = 1e5; }
             MinLogWave = Math.Log10(minW) - 0.1;
             MaxLogWave = Math.Log10(maxW) + 0.1;
             MinLogFlux = Math.Log10(minF) - 1;
@@ -158,7 +163,10 @@ namespace Pulsar4X.Client
                     bool lit = pointed >= 0 ? i == pointed : highlight != null && NameOf(i) == highlight;
                     bool seenCurve = sensor != null && s.Magnitude > SensorTriangleLayout.Threshold(sensor, Math.Clamp(s.Peak_nm, sensor.Min_nm, sensor.Max_nm));
                     uint colour = lit ? HighlightColour : seenCurve ? SeenColour : UnseenColour;
-                    var (from, to) = StarCurve.Extent_nm(s);
+                    var (from, to) = StarCurve.Extent_nm(s, Math.Pow(10, layout.MinLogFlux));
+                    // Stop at the plot edge if the curve is still above the floor there.
+                    from = Math.Max(from, Math.Pow(10, layout.MinLogWave));
+                    to = Math.Min(to, Math.Pow(10, layout.MaxLogWave));
                     int steps = Math.Max(16, (int)(width / 3));
                     double logFrom = Math.Log10(from), logTo = Math.Log10(to);
                     var points = new Vector2[steps + 1];
@@ -244,11 +252,36 @@ namespace Pulsar4X.Client
         public static double HeightAt(SpectrumTriangle s, double nm)
             => s.Magnitude * Pulsar4X.Sensors.BlackbodySpectrum.PowerAt(s.StarCurve_K, nm) * Peak_nm(s.StarCurve_K);
 
-        /// <summary>The wavelengths drawn, nm: from a fifth of the peak to eight times it, where the curve is far below its peak.</summary>
-        public static (double From, double To) Extent_nm(SpectrumTriangle s)
+        /// <summary>How far either side of the peak the curve is followed, as a multiple of the peak wavelength.</summary>
+        public const double MaxExtentFactor = 100;
+
+        /// <summary>
+        /// The wavelengths drawn, nm: out from the peak on both sides until the curve falls below
+        /// <paramref name="floorFlux"/> (the plot's floor), or to <see cref="MaxExtentFactor"/> times the peak.
+        /// </summary>
+        public static (double From, double To) Extent_nm(SpectrumTriangle s, double floorFlux)
         {
             double peak = Peak_nm(s.StarCurve_K);
-            return (peak * 0.2, peak * 8);
+            return (Edge(s, peak / MaxExtentFactor, peak, floorFlux), Edge(s, peak, peak * MaxExtentFactor, floorFlux));
+        }
+
+        /// <summary>Where the curve crosses the floor between <paramref name="lo"/> and <paramref name="hi"/>, or the outer end if it never does.</summary>
+        static double Edge(SpectrumTriangle s, double lo, double hi, double floorFlux)
+        {
+            bool leftSide = HeightAt(s, lo) < HeightAt(s, hi);
+            double outer = leftSide ? lo : hi, inner = leftSide ? hi : lo;
+            if (HeightAt(s, outer) >= floorFlux)
+                return outer;
+            if (HeightAt(s, inner) <= floorFlux)
+                return inner;
+            double a = Math.Log(lo), b = Math.Log(hi);
+            for (int i = 0; i < 60; i++)
+            {
+                double m = (a + b) / 2;
+                bool below = HeightAt(s, Math.Exp(m)) < floorFlux;
+                if (below == leftSide) a = m; else b = m;
+            }
+            return Math.Exp((a + b) / 2);
         }
     }
 }

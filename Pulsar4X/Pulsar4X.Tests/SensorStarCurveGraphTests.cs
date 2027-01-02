@@ -40,14 +40,29 @@ public class SensorStarCurveGraphTests
         for (double f = 0.3; f < 6; f += 0.1)
             Assert.That(StarCurve.HeightAt(s, peak * f), Is.LessThanOrEqualTo(top * (1 + 1e-9)));
         // The infrared tail reaches past the old triangle's end.
-        var (_, to) = StarCurve.Extent_nm(s);
+        // A faint companion signal, as the designer's other targets are, puts the floor well below the star curve.
+        var faint = new SpectrumTriangle(3000, 5000, 9000, 1e-12);
+        var layout = new SensorTriangleLayout(null, new[] { s, faint });
+        double floor = System.Math.Pow(10, layout.MinLogFlux);
+        var (from, to) = StarCurve.Extent_nm(s, floor);
         Assert.That(to, Is.GreaterThan(sol.WavelengthMax_nm));
+        Assert.That(to, Is.GreaterThan(peak * 8), "the tail goes past the old eight-times-peak end");
+        Assert.That(to, Is.LessThanOrEqualTo(peak * StarCurve.MaxExtentFactor * (1 + 1e-9)));
+        Assert.That(from, Is.GreaterThanOrEqualTo(peak / StarCurve.MaxExtentFactor * (1 - 1e-9)));
+        // Each end is where the curve meets the floor, unless it hit the cap.
+        if (to < peak * StarCurve.MaxExtentFactor * (1 - 1e-6))
+            Assert.That(StarCurve.HeightAt(s, to), Is.EqualTo(floor).Within(floor * 1e-6), "right end at the floor");
+        if (from > peak / StarCurve.MaxExtentFactor * (1 + 1e-6))
+            Assert.That(StarCurve.HeightAt(s, from), Is.EqualTo(floor).Within(floor * 1e-6), "left end at the floor");
+        // The layout shows the whole drawn curve.
+        Assert.That(layout.X(from), Is.GreaterThanOrEqualTo(0));
+        Assert.That(layout.X(to), Is.LessThanOrEqualTo(1));
+        TestContext.WriteLine($"peak {peak:G5} nm, drawn {from:G5} to {to:G5} nm, floor {floor:G4}, height at 8x {StarCurve.HeightAt(s, peak * 8):G4}");
         Assert.That(StarCurve.HeightAt(s, sol.WavelengthMax_nm * 1.5), Is.GreaterThan(0));
         // Same shape as the shared blackbody spectrum.
         Assert.That(StarCurve.HeightAt(s, 800) / top, Is.EqualTo(BlackbodySpectrum.PowerAt(sol.Blackbody_K, 800) / BlackbodySpectrum.PowerAt(sol.Blackbody_K, peak)).Within(1e-12));
 
-        var layout = new SensorTriangleLayout(null, new[] { s });
-        Assert.That(layout.SignalAt(new[] { s }, layout.X(peak), layout.Y(top) * 0.5), Is.EqualTo(0), "pointing inside the curve finds it");
-        Assert.That(layout.SignalAt(new[] { s }, layout.X(peak), System.Math.Min(1, layout.Y(top) + 0.05)), Is.EqualTo(-1), "above the curve finds nothing");
+        Assert.That(layout.SignalAt(new[] { s, faint }, layout.X(peak), layout.Y(top) * 0.5), Is.EqualTo(0), "pointing inside the curve finds it");
+        Assert.That(layout.SignalAt(new[] { s, faint }, layout.X(peak), System.Math.Min(1, layout.Y(top) + 0.05)), Is.EqualTo(-1), "above the curve finds nothing");
     }
 }
