@@ -94,7 +94,7 @@ public class GroundTrackMergeTests
         var before = new[]
         {
             Made("plain", new[] { Light }, new()),
-            Made("adjusted", new[] { Light }, new() { [Light] = new() { ["Wheels"] = 7, ["WidthPercent"] = 130, ["WheelPercent"] = 110, ["HeightPercent"] = 120, ["Rollers"] = 1, ["Drive"] = 1 } }),
+            Made("adjusted", new[] { Light }, new() { [Light] = new() { ["Wheels"] = 7, ["WidthPercent"] = 130, ["WheelPercent"] = 110, ["HeightPercent"] = 120 } }),
             Made("placed", new[] { Light, Light }, new() { [Light] = new() { ["Wheels"] = 3, ["WidthPercent.2"] = 150 } }, new(Light, 1, 1.7, 1.4, 0), new(Light, 3, -1.7, 1.4, 0)),
             Made("both", new[] { Track, Light }, new() { [Track] = new() { ["Wheels"] = 3, ["WidthPercent"] = 120 }, [Light] = new() { ["Wheels"] = 4 } }, new(Track, 1, 2, 1.5, 0), new(Light, 1, -2, 1.5, 0)),
             Made("too many", Enumerable.Repeat(Track, 3).Concat(Enumerable.Repeat(Light, 2)).ToArray(), new()),
@@ -128,7 +128,6 @@ public class GroundTrackMergeTests
                 var (old, its) = (Tracks(was, data), Tracks(design, now));
                 TestContext.Out.WriteLine($"{was.Name}: {Kg(was, data):0} kg, {KPa(was, data):0.0} kPa -> {Kg(design, now):0} kg, {KPa(design, now):0.0} kPa; {string.Join(", ", design.Fittings![Track])}");
                 Assert.That(its.Select(t => t.Wheels), Is.EqualTo(old.Select(t => t.Wheels)), was.Name);
-                Assert.That(its.Select(t => (t.Rollers, t.RearDrive)), Is.EqualTo(old.Select(t => (t.Rollers, t.RearDrive))), was.Name);
                 Assert.That(its.Select(t => t.MassKg / old[its.IndexOf(t)].MassKg), Is.All.EqualTo(1).Within(0.005), was.Name);
                 Assert.That(its.SelectMany(t => t.SizeM).Zip(old.SelectMany(t => t.SizeM), (a, b) => a / b), Is.All.EqualTo(1).Within(0.04), was.Name);
                 Assert.That(Kg(design, now), Is.EqualTo(Kg(was, data)).Within(1).Percent, was.Name);

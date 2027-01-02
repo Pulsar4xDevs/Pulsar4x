@@ -1,10 +1,17 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Blueprints;
+using Pulsar4X.Client;
+using Pulsar4X.Client.Host;
 using Pulsar4X.Damage.Abstractions;
+using Pulsar4X.Engine;
+using Pulsar4X.Engine.Api;
+using Pulsar4X.Factions;
 using Pulsar4X.GroundCombat;
 using Pulsar4X.Modding;
 
@@ -159,15 +166,101 @@ public class GroundTrackSetTests
         Assert.That(Kg(longer), Is.GreaterThan(Kg(usual)));
     }
 
-    /// <summary>Under the hull a higher track lifts it. Rollers weigh a little, and which end drives is for its looks.</summary>
     [Test]
-    public void TheHeightTheRollersAndTheSprocket_DoWhatTheySay()
+    public void AHigherTrack_UnderTheHull_LiftsIt()
+        => Assert.That(Foot(Tracks(Tank(2, new() { ["HeightPercent"] = 150 }))[0]), Is.LessThan(Foot(Tracks(Tank(2))[0]) - 0.1));
+
+    /// <summary>They follow from the road wheels and the length of the track, and nobody sets them.</summary>
+    [TestCase(6, 100, 3), TestCase(2, 100, 1), TestCase(4, 100, 2), TestCase(12, 100, 6), TestCase(6, 180, 5), TestCase(2, 180, 2), TestCase(12, 180, 9)]
+    public void ReturnRollers_GoByRoadWheelsAndLength(int wheels, double length, int rollers)
     {
-        Assert.That(Foot(Tracks(Tank(2, new() { ["HeightPercent"] = 150 }))[0]), Is.LessThan(Foot(Tracks(Tank(2))[0]) - 0.1));
-        Assert.That(Kg(Tank(1, new() { ["Rollers"] = 6 })), Is.GreaterThan(Kg(Tank(1))));
-        var rear = Tank(1, new() { ["Drive"] = 1 });
-        Assert.That(rear.GearIn(_data).First(p => p.UniqueID == Track).RearDrive, Is.True);
-        Assert.That((Kg(rear), KPa(rear)), Is.EqualTo((Kg(Tank(1)), KPa(Tank(1)))));
+        var track = Tank(1, new() { ["Wheels"] = wheels, ["LengthPercent"] = length }).GearIn(_data).First(p => p.UniqueID == Track);
+        Assert.That(GroundDesignPreview.ReturnRollers(track), Is.EqualTo(rollers));
+        Assert.That(GroundFittings.TemplateOf(track, _data)!.Properties.Select(p => p.Id), Has.None.EqualTo("Rollers").And.None.EqualTo("Drive"));
+    }
+
+    /// <summary>Saves and profiles from when return rollers and the end of the sprocket were set, on tracks and on the light tracks before them: they load, and those values are dropped.</summary>
+    [Test]
+    public void OldSavesAndProfiles_WithRollersAndASprocketEnd_Load_AndDropThem()
+    {
+        ModsState.RefreshModsList("Data");
+        var mods = ModsState.AvailableMods;
+        var paths = new[] { mods.Single(m => m.Mod.ModName == "Pulsar4x").Path }.ToList();
+        var start = GameLifecycle.LoadModStore(paths, mods.Select(m => m.Path), "Pulsar4x.Scenario.EarlyTech");
+        var created = GameLifecycle.CreateGameCore(start, GameLifecycle.BuildQuickstartRequest(paths, GameLifecycle.BuildCatalog(start), 12345))!.Value;
+        var (game, player) = (created.game, created.faction.Id);
+        var data = game.StartingGameData;
+        using var bytes = new MemoryStream();
+        Game.Save(game, bytes);
+
+        var stock = data.GroundDesigns["troop-carrier"];
+        GroundDesignSpec Of(string name, params string[] tracks) => new(name, "", stock.Components.Where(c => c != Track).Concat(tracks).ToList(), 1) { CustomHull = stock.CustomHull!.Asked! with { Material = "steel" } };
+        var specs = new[] { Of("heavy", Track, Track), Of("light", "light-track"), Of("both", Track, "light-track") };
+        foreach (var spec in specs)
+            data.GroundDesigns[$"design-{player}-{spec.Name}"] = GroundDesigner.Draft(spec, data, $"design-{player}-{spec.Name}", player);
+        Dictionary<string, double> Old() => new() { ["Rollers"] = 6, ["Drive"] = 1, ["Rollers.2"] = 0, ["Drive.2"] = 0 };
+        void IsClean(GroundDesignBlueprint design, ModDataStore now, GroundDesignBlueprint was, string what)
+        {
+            Assert.That(GroundDesigner.Problem(design, 1, now), Is.Null, what);
+            Assert.That(design.Components, Does.Not.Contain("light-track"), what);
+            Assert.That(design.Fittings!.SelectMany(f => f.Value.Keys).Where(k => k.StartsWith("Rollers") || k.StartsWith("Drive")), Is.Empty, what);
+            Assert.That(design.PartsIn(now).Sum(p => p.MassKg), Is.EqualTo(was.PartsIn(data).Sum(p => p.MassKg)).Within(0.5).Percent, what);
+        }
+
+        // As it was written then.
+        var json = JObject.Parse(Game.Save(game));
+        var store = json.Descendants().OfType<JObject>().Single(o => o["GroundKitTemplates"] != null);
+        var fitting = (JObject)store["GroundKitTemplates"]!["fitting-track"]!;
+        foreach (var (id, usual) in new[] { ("Rollers", 3), ("Drive", 0) })
+            ((JArray)fitting["Properties"]!).Add(new JObject { ["Id"] = id, ["Name"] = id, ["Min"] = 0, ["Max"] = 6, ["Step"] = 1, ["Default"] = usual, ["Each"] = true });
+        fitting["Formulas"]!["MassKg"] = ((string)fitting["Formulas"]!["MassKg"]!)[..^1] + " + 0.01 * (Rollers - 3))";
+        (fitting["Component"]!["Rollers"], fitting["Component"]!["RearDrive"]) = ("=Rollers", "=Drive = 1");
+        foreach (string id in new[] { Track, "light-track" })
+            (store["GroundComponents"]![id]!["Rollers"], store["GroundComponents"]![id]!["RearDrive"]) = (3, false);
+        foreach (var spec in specs)
+            store["GroundDesigns"]![$"design-{player}-{spec.Name}"]!["Fittings"] = JObject.FromObject(spec.Components.Where(c => c is Track or "light-track").Distinct().ToDictionary(c => c, _ => Old()));
+        var loaded = GameSetup.LoadSaveJson(json.ToString()).Item1;
+        foreach (var now in new[] { loaded.StartingGameData, GameSetup.LoadSaveJson(Game.Save(loaded)).Item1.StartingGameData })
+        {
+            Assert.That(now.GroundKitTemplates["fitting-track"].Properties.Select(p => p.Id), Is.EqualTo(_data.GroundKitTemplates["fitting-track"].Properties.Select(p => p.Id)));
+            foreach (var spec in specs)
+                IsClean(now.GroundDesigns[$"design-{player}-{spec.Name}"], now, data.GroundDesigns[$"design-{player}-{spec.Name}"], spec.Name);
+            Assert.That(now.GroundDesigns["tank"].PartsIn(now).Sum(p => p.MassKg), Is.EqualTo(Kg(_data.GroundDesigns["tank"])).Within(1e-6), "stock");
+        }
+
+        string folder = Path.Combine(TestContext.CurrentContext.WorkDirectory, "track-rollers-" + Guid.NewGuid());
+        Directory.CreateDirectory(folder);
+        try
+        {
+            Game WithTech()
+            {
+                var fresh = Game.Load(new MemoryStream(bytes.ToArray()));
+                var known = fresh.Factions[player].Need<FactionInfoDB>().Data;
+                known.Unlock("tech-heavy-ordnance");
+                known.IncrementTechLevel("tech-heavy-ordnance");
+                return fresh;
+            }
+            var first = WithTech();
+            string profile = FactionProfileStore.CreateNew(folder, new FactionProfileData { Name = "Rollers", LibraryEnabled = true });
+            FactionProfileLibrary.AttachAndApply(first, first.Factions[player], folder, profile);
+            using (var server = new EngineGameServer(first))
+            {
+                var session = server.Connect(new ConnectRequest { PlayerName = "Player", FactionId = player }).Session!;
+                foreach (var spec in specs)
+                    Assert.That(server.SubmitCommand(session, new SaveGroundDesignCommand(player, spec)).RejectionReason, Is.Null.Or.Empty, spec.Name);
+            }
+            var old = FactionProfileStore.Load(folder, profile)!;
+            Assert.That(old.GroundDesigns, Has.Count.EqualTo(specs.Length));
+            foreach (var saved in old.GroundDesigns)
+                saved.Fittings = saved.Components.Where(c => c is Track or "light-track").Distinct().ToDictionary(c => c, _ => Old());
+            FactionProfileStore.Save(folder, old, profile);
+
+            var next = WithTech();
+            FactionProfileLibrary.AttachAndApply(next, next.Factions[player], folder, profile);
+            foreach (var spec in specs)
+                IsClean(next.StartingGameData.GroundDesigns.Values.Single(d => d.Name == spec.Name), next.StartingGameData, data.GroundDesigns[$"design-{player}-{spec.Name}"], "profile, " + spec.Name);
+        }
+        finally { Directory.Delete(folder, true); }
     }
 
     /// <summary>What was the light track is this one, set narrower, on smaller wheels and lighter built.</summary>

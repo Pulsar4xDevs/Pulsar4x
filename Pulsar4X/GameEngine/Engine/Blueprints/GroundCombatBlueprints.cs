@@ -538,9 +538,6 @@ namespace Pulsar4X.Blueprints
         public double WheelM { get; set; }
         /// <summary>A track only: how much longer it is than its road wheels need, 1 for no longer. They stand so much further apart, and it sags more between them.</summary>
         public double TrackStretch { get; set; } = 1;
-        /// <summary>A track only, for its looks: the rollers under the top of it, and whether its sprocket is at the rear and not in front.</summary>
-        public int Rollers { get; set; } = 3;
-        public bool RearDrive { get; set; }
         /// <summary>How wide the tyres of an axle are. A track or a single wheel is as wide as its <see cref="SizeM"/> says.</summary>
         public double WheelWideM { get; set; }
         /// <summary>Rotors and propellers: the length of a blade. Fan pods: that of a blade in the duct. Flapping wings: the span of one from its root.</summary>

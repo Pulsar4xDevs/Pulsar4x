@@ -73,6 +73,12 @@ internal static class GroundTrackMerge
     /// <param name="current">What its mods have now.</param>
     internal static void AfterLoad(ModDataStore data, ModLoader.UnlockableData current)
     {
+        // Tracks could be set for their return rollers and the end of their sprocket once.
+        foreach (string id in new[] { Tracks, Light })
+            if (data.GroundComponents.TryGetValue(id, out var part) && GroundFittings.TemplateOf(part, data) is { } template)
+                foreach (var set in data.GroundDesigns.Values.Select(d => d.Fittings?.GetValueOrDefault(id)).OfType<Dictionary<string, double>>())
+                    foreach (string gone in set.Keys.Where(k => template.Properties.All(p => p.Id != k.Split('.')[0])).ToList())
+                        set.Remove(gone);
         if (!Knows(data))
             return;
         if (current.GroundComponents.TryGetValue(Tracks, out var now))

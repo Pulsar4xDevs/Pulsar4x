@@ -305,7 +305,7 @@ public static class GroundKitDesigner
     /// <summary>
     /// A save gets the templates that its mods have now and it does not, and its stock weapons and engines the template and values that they have now, so that
     /// they open in the designer. Those it has stay as they are, and so do all figures of its stock kit. Only a fitting that can do more now is the new one: a rotor that has a number
-    /// of blades, a crew of which each has a posture, fuel tanks of which each has a size, and tracks that come in sets. A design that has one of these for each road wheel gets one set with as many, so that it keeps its length.
+    /// of blades, a crew of which each has a posture, fuel tanks of which each has a size, and tracks that come in sets; and one that had settings that there are no more, as tracks had for their return rollers and sprocket. A design that has one of these for each road wheel gets one set with as many, so that it keeps its length.
     /// The stock crew and benches get the room that people take now, and the designs that it has keep them as they were.
     /// The engines of its ground vehicles had their fuel tanks and power supplies in them once: those become parts of their own (<see cref="GroundTankSplit"/>).
     /// Fuel tanks were set by the kilogram for a time, and are by their size now (<see cref="GroundTankShape"/>).
@@ -338,7 +338,7 @@ public static class GroundKitDesigner
                 data.GroundKitTemplates[id] = template;
             if (data.GroundKitTemplates.TryAdd(id, template) || template.Kind != GroundKitTemplateBlueprint.FittingKind || data.GroundKitTemplates[id] is not { Kind: GroundKitTemplateBlueprint.FittingKind } had)
                 continue;
-            if (template.Properties.All(p => had.Properties.Any(h => h.Id == p.Id && h.Each == p.Each)) && template.CountName == had.CountName)
+            if (template.Properties.All(p => had.Properties.Any(h => h.Id == p.Id && h.Each == p.Each)) && had.Properties.Count == template.Properties.Count && template.CountName == had.CountName)
                 continue;
             inSets &= !GroundFittings.IsInSets(template) || GroundFittings.IsInSets(had);
             data.GroundKitTemplates[id] = template;

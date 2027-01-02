@@ -118,6 +118,9 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
         return fitted;
     }
 
+    /// <summary>The rollers that hold up the top of a track, on each side: one for every two road wheels, or every 1.7 m when that is more, and never more than road wheels. Only for its looks.</summary>
+    public static int ReturnRollers(GroundComponentBlueprint track) => Math.Min(track.Wheels, (int)Math.Round(Math.Max(track.Wheels / 2.0, track.SizeM[0] / 1.7), MidpointRounding.AwayFromZero));
+
     /// <summary>It is seen as an antenna. No figure of it says that, only its name.</summary>
     public static bool IsRadar(GroundComponentBlueprint part) => part.Name.Contains("radar", StringComparison.OrdinalIgnoreCase);
 

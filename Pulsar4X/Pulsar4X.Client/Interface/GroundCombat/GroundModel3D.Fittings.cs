@@ -29,11 +29,11 @@ internal sealed partial class GroundModel3D
     // ----- tracks and wheels -----
 
     /// <summary>
-    /// A track with its road wheels on the ground, a sprocket in front and an idler behind them, both higher up, and rollers that carry the way back where there is room for them. The belt
+    /// A track with its road wheels on the ground, an idler in front and a sprocket behind them, both higher up, and rollers that carry the way back where there is room for them. The belt
     /// is one closed band that lies against all of these. A frame on the side of the hull holds them together.
     /// </summary>
     /// <param name="size">Over all, the belt with it.</param>
-    public static GroundModel3D MakeTrack(Vector3 size, int wheels, float wheelM, int left, float stretch = 1, int rollers = 3, bool rearDrive = false)
+    public static GroundModel3D MakeTrack(Vector3 size, int wheels, float wheelM, int left, float stretch, int rollers)
     {
         var model = Fitting(size.Z);
         float wheel = wheelM / 2, wide = size.Y / 2, ground = -size.Z / 2, belt = 0.09f * wheelM, end = 0.38f * wheelM;
@@ -49,20 +49,19 @@ internal sealed partial class GroundModel3D
         for (int i = 0; i < wheels; i++)
             model.RoadWheel(last - i * apart, low, wheel, wide, left);
         // The sprocket: two toothed rings on a drum. Its teeth go into the belt.
-        float drive = rearDrive ? -reach : reach;
-        model.Drum(drive, high, -0.8f * wide, 0.8f * wide, 0.62f * end, GroundPaint.SideDark).Drum(drive, high, -0.86f * wide, 0.86f * wide, 0.3f * end, GroundPaint.Metal);
+        model.Drum(-reach, high, -0.8f * wide, 0.8f * wide, 0.62f * end, GroundPaint.SideDark).Drum(-reach, high, -0.86f * wide, 0.86f * wide, 0.3f * end, GroundPaint.Metal);
         foreach (int side in new[] { -1, 1 })
         {
             float ring = side * 0.62f * wide;
-            model.Drum(drive, high, ring - 0.09f * wide, ring + 0.09f * wide, 0.88f * end, GroundPaint.Metal);
+            model.Drum(-reach, high, ring - 0.09f * wide, ring + 0.09f * wide, 0.88f * end, GroundPaint.Metal);
             for (int i = 0; i < 12; i++)
             {
                 var (sin, cos) = MathF.SinCos(i * MathF.Tau / 12);
-                model.Pole(new(drive + 0.8f * end * cos, ring, high + 0.8f * end * sin), new(drive + (end + 0.4f * belt) * cos, ring, high + (end + 0.4f * belt) * sin), 0.09f * end, GroundPaint.Metal);
+                model.Pole(new(-reach + 0.8f * end * cos, ring, high + 0.8f * end * sin), new(-reach + (end + 0.4f * belt) * cos, ring, high + (end + 0.4f * belt) * sin), 0.09f * end, GroundPaint.Metal);
             }
         }
         // The idler is a smooth wheel.
-        model.RoadWheel(-drive, high, end, wide, left);
+        model.RoadWheel(reach, high, end, wide, left);
 
         float roller = 0.13f * wheelM, over = size.Z / 2 - belt - roller;
         if (over - roller > low + wheel + 0.01f)

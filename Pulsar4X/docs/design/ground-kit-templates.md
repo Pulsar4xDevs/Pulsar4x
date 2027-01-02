@@ -225,7 +225,7 @@ the scene, the hull, duel tables, clashes, marches, costs and stats.
 
 | Fitting | Parts | Settings |
 |---|---|---|
-| `fitting-track` | tracks | of each set: 2 to 12 road wheels, length, width, road wheel size, height, build, return rollers, which end drives |
+| `fitting-track` | tracks | of each set: 2 to 12 road wheels, length, width, road wheel size, height, build |
 | `fitting-wheel`, `fitting-axle` | gun wheel; truck axle | count, wheel size, tyre width |
 | `fitting-wing`, `-rotor`, `-thruster` | both wings; main rotor; lift thruster | span and depth; 1 to 6 rotors, blade length and 2 to 6 blades; thrust |
 | `fitting-legs` | walker legs | 1 to 4 pairs, leg height, joint strength |
@@ -260,8 +260,14 @@ set 2 is `.3` and `.4`. Each set has settings of its own, kept under the number 
 | Road wheel size | 70 to 125 % | 100 | longer, higher, heavier, more hit points |
 | Track height | 100 to 150 % | 100 | heavier; under the hull it lifts the vehicle |
 | Build | 30 to 100 % | 100 | how solid links and wheels are: weight in proportion, hit points `0.46 + 0.54 b`; the same size and ground |
-| Return rollers, each side | 0 to 6 | 3 | 1 % of the weight each |
-| Drive sprocket | in front or at the rear | in front | looks only |
+
+Return rollers and the sprocket are not set. They are only drawn, and the same on the desktop and in the browser:
+
+- The sprocket is at the rear and the idler in front.
+- There is a return roller on each side for every two road wheels, or for every 1.7 m of track when that is more, and never more of them than road wheels (`GroundDesignPreview.ReturnRollers`): 3 on the usual track.
+  They show where there is room for them over the road wheels, as on the stock tank. A low track under the hull can be without.
+- They add nothing to the weight. It is that of a track with 3 of them, which was the usual number when they could be set, so no stock vehicle changed in weight, ground pressure or research.
+- They were settings until 2 Jan 2027 (`Rollers` and `Drive`). Saves and profiles that have these still load, and the values are dropped. A design that had another number of rollers changes by 1 % of the weight of its tracks for each.
 
 Every faction can have tracks. Without Heavy Ordnance (level 1) a set is at most 380 mm wide (100 %) and weighs at most 2,000 kg, both sides together: enough for the stock troop carrier (1.8 t), not for the tank (5.6 t). The width is a gate of the property; the weight is one of the `Limits` of the fitting: a formula, the value
 that it may have, and the tech for more. Tracks as they come are the heavy ones, so a faction without the tech has to set them lighter.

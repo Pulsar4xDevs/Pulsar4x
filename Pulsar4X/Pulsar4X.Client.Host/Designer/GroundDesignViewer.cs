@@ -397,7 +397,7 @@ public sealed partial class GroundDesignViewer : GroundUnitDesigner.IPicture
             { Legs: > 0 } when room != null => (GroundModel3D.MakeLegs(across, part.Legs, part.Legs < 2 ? 0 : (across.X - 1.2f * (float)GroundGoing.FootLongM(part.LegM)) / (part.Legs - 1), at.Z - (float)room.Min.Z, (float)GroundGoing.FootLongM(part.LegM), left), outside),
             { Mobility: GroundMobility.Boat } when room != null => (part.Blades > 0 ? GroundModel3D.MakeMarinePropeller(across, part.Blades) : GroundModel3D.MakeWaterjet(across), outside),
             { Mobility: GroundMobility.Hover } when room != null => (GroundModel3D.MakeSkirt(across), outside),
-            { Kind: GroundComponentKind.RunningGear, Wheels: > 1 } when room != null => (GroundModel3D.MakeTrack(across, part.Wheels, (float)part.WheelM, left, (float)part.TrackStretch, part.Rollers, part.RearDrive), outside),
+            { Kind: GroundComponentKind.RunningGear, Wheels: > 1 } when room != null => (GroundModel3D.MakeTrack(across, part.Wheels, (float)part.WheelM, left, (float)part.TrackStretch, GroundDesignPreview.ReturnRollers(part)), outside),
             { Kind: GroundComponentKind.RunningGear, Wheels: 1, WheelWideM: > 0 } when room != null => (GroundModel3D.MakeAxle(across.Y, (float)part.WheelM, (float)part.WheelWideM), outside),
             { Kind: GroundComponentKind.RunningGear, Wheels: 1 } when room != null => (GroundModel3D.MakeWheel((float)part.WheelM, across.Y, left), outside),
             { Lift: GroundLiftKind.Wings } => (WingFigure(shown, part, at, size, MathF.Abs(at.Y) < 0.01f ? 0 : left), at),

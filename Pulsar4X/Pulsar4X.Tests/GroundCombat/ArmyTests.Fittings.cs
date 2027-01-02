@@ -20,7 +20,7 @@ public partial class ArmyTests
     static readonly (string Design, string Part, string Property, double Low, double High, bool Room)[] _sliders =
     {
         ("tank", "tank-track", RoadWheels, 2, 12, true), ("tank", "tank-track", "WidthPercent", 65, 200, true), ("tank", "tank-track", "WheelPercent", 70, 125, true),
-        ("tank", "tank-track", "LengthPercent", 100, 180, true), ("tank", "tank-track", "HeightPercent", 100, 150, true), ("tank", "tank-track", "Rollers", 0, 6, false),
+        ("tank", "tank-track", "LengthPercent", 100, 180, true), ("tank", "tank-track", "HeightPercent", 100, 150, true),
         ("troop-carrier", "tank-track", RoadWheels, 2, 12, true), ("troop-carrier", "tank-track", "WidthPercent", 65, 200, true), ("troop-carrier", "tank-track", "WheelPercent", 70, 125, true),
         ("supply-truck", "truck-axle", "WheelPercent", 80, 150, true), ("supply-truck", "truck-axle", "TyrePercent", 70, 200, false),
         ("anti-tank-gun", "gun-wheel", "WheelPercent", 70, 160, true), ("anti-tank-gun", "gun-wheel", "TyrePercent", 70, 200, true),
@@ -90,7 +90,7 @@ public partial class ArmyTests
                     var (little, much) = (At(low), At(high));
                     TestContext.Out.WriteLine($"{what}: {little.Size} with {little.Faces} faces to {much.Size} with {much.Faces}");
                     Assert.That(little.Faces != much.Faces || Vector3.Distance(little.Size, much.Size) > 0.03f, Is.True, what + ": its model");
-                    if (property is not ("Blades" or "Rollers" or "Thermal" or "Posture"))
+                    if (property is not ("Blades" or "Thermal" or "Posture"))
                         Assert.That(much.Size.Length(), Is.GreaterThan(little.Size.Length()), what);
                     if (room)
                         Assert.That(much.Layout, Is.Not.EqualTo(little.Layout), what + ": the layout");
@@ -135,11 +135,11 @@ public partial class ArmyTests
         foreach (int wheels in new[] { 2, 3, 4, 6, 8, 12 })
             foreach (float size in new[] { 0.8f, 1, 1.25f })
                 foreach (float wide in new[] { 0.35f, 0.7f })
-                    foreach (var (high, stretch, rollers, rear) in new[] { (1.27f, 1f, 3, false), (1.9f, 1f, 6, true), (1.9f, 1.8f, 0, false) })
+                    foreach (var (high, stretch, rollers) in new[] { (1.27f, 1f, 3), (1.9f, 1f, 6), (1.9f, 1.8f, 1) })
                     {
                         float wheel = 0.6f * size;
                         var room = new Vector3(5 * (2 + wheels * size) / 8 * stretch, wide, high * wheel);
-                        var (low, top) = Around(GroundModel3D.MakeTrack(room, wheels, wheel, 1, stretch, rollers, rear).Faces.Select(f => new XRayRenderer.ModuleTri(f.A, f.B, f.C, f.Normal, default)));
+                        var (low, top) = Around(GroundModel3D.MakeTrack(room, wheels, wheel, 1, stretch, rollers).Faces.Select(f => new XRayRenderer.ModuleTri(f.A, f.B, f.C, f.Normal, default)));
                         string what = $"{wheels} wheels of {wheel} m, {wide} m wide, {room.Z} m high";
                         Assert.That((top - low).X, Is.EqualTo(room.X).Within(0.03), what);
                         Assert.That(low.Z, Is.EqualTo(-room.Z / 2).Within(0.01), what);

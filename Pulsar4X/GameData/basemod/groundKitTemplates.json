@@ -1332,9 +1332,7 @@
           "Gates": [{"Over": 100, "NeedsTech": "tech-heavy-ordnance"}]},
         {"Id": "WheelPercent", "Name": "Road wheel size", "Unit": "%", "Description": "Larger road wheels take more hits. They make the track longer, higher and heavier.", "Min": 70, "Max": 125, "Step": 5, "Default": 100, "Each": true},
         {"Id": "HeightPercent", "Name": "Track height", "Unit": "%", "Description": "From the ground to the top of the track. A higher one weighs a little more. Under the hull it is the ground clearance: the whole vehicle stands higher on it, and is easier to hit.", "Min": 100, "Max": 150, "Step": 5, "Default": 100, "Each": true},
-        {"Id": "BuildPercent", "Name": "Build", "Unit": "%", "Description": "How heavily the links, wheels and springs are built. 100 % is for a tank, and about 37 % for a light carrier. A lighter track weighs less and takes fewer hits. It stands on as much ground.", "Min": 30, "Max": 100, "Step": 1, "Default": 100, "Each": true},
-        {"Id": "Rollers", "Name": "Return rollers", "Description": "On each side. They hold up the top of the track. Each weighs a hundredth of a track. A low track has no room for them in the picture.", "Min": 0, "Max": 6, "Step": 1, "Default": 3, "Each": true},
-        {"Id": "Drive", "Name": "Drive sprocket", "Description": "The end at which the toothed wheel drives the track, with the idler at the other. Only for the looks.", "Options": ["In front", "At the rear"], "Default": 0, "Each": true}
+        {"Id": "BuildPercent", "Name": "Build", "Unit": "%", "Description": "How heavily the links, wheels and springs are built. 100 % is for a tank, and about 37 % for a light carrier. A lighter track weighs less and takes fewer hits. It stands on as much ground.", "Min": 30, "Max": 100, "Step": 1, "Default": 100, "Each": true}
       ],
       "Formulas": {
         "Stretch": "LengthPercent / 100",
@@ -1346,7 +1344,7 @@
         "WidthM": "BaseWidthM * Across",
         "HeightM": "BaseHeightM * (0.4 + 0.6 * Size) * Tall",
         "WheelM": "BaseWheelM * Size",
-        "MassKg": "BaseMassKg * Build * (0.15 + 0.4 * LengthM / BaseLengthM * Across * (0.8 + 0.2 * Tall) + 0.45 * Wheels / BaseWheels * Size * Size + 0.01 * (Rollers - 3))",
+        "MassKg": "BaseMassKg * Build * (0.15 + 0.4 * LengthM / BaseLengthM * Across * (0.8 + 0.2 * Tall) + 0.45 * Wheels / BaseWheels * Size * Size)",
         "BothKg": "2 * MassKg",
         "HitPoints": "BaseHitPoints * (0.46 + 0.54 * Build) * (0.4 + 0.6 * Wheels / BaseWheels * Size)",
         "WheelMm": "1000 * WheelM",
@@ -1369,9 +1367,7 @@
         "SizeM": ["=Round(LengthM, 2)", "=Round(WidthM, 3)", "=Round(HeightM, 3)"],
         "Wheels": "=Wheels",
         "WheelM": "=Round(WheelM, 3)",
-        "TrackStretch": "=Stretch",
-        "Rollers": "=Rollers",
-        "RearDrive": "=Drive = 1"
+        "TrackStretch": "=Stretch"
       }
     }
   },

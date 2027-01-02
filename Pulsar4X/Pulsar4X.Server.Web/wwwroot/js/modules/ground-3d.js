@@ -391,23 +391,22 @@ function pumps(m, s, [hx, hy, hz]) {
 
 // ---- Tracks, wheels, legs ----
 
-/** Road wheels on the ground, a sprocket at one end and an idler at the other, rollers where there is room for them, and the belt round them all. */
-function track(m, [sx, sy, sz], { Wheels: wheels, WheelM: wheelM, TrackStretch: stretch, Rollers: rollers, RearDrive: rear }, left) {
+/** Road wheels on the ground, a sprocket at the rear and an idler in front, rollers where there is room for them, and the belt round them all. */
+function track(m, [sx, sy, sz], { Wheels: wheels, WheelM: wheelM, TrackStretch: stretch, Rollers: rollers }, left) {
   const wheel = wheelM / 2, wide = sy / 2, belt = 0.09 * wheelM, end = 0.38 * wheelM, low = -sz / 2 + belt + wheel, high = sz / 2 - belt - end, reach = sx / 2 - belt - end;
   // The outermost road wheels are clear of the sprocket and the idler.
   const clear = end + wheel + 0.02, first = reach - Math.sqrt(Math.max(0, clear * clear - (high - low) ** 2)), apart = Math.min(1.04 * wheelM * stretch, 2 * first / (wheels - 1)), last = apart * (wheels - 1) / 2;
   beltOn(m, beltRound([[last, low, wheel], [-last, low, wheel], [reach, high, end], [-reach, high, end]]), belt, wide);
   const stub = (x, z, r) => drum(m, x, z, -left * (wide + 0.052), -left * 0.5 * wide, r, 'metal');
   for (let i = 0; i < wheels; i++) { roadWheel(m, last - i * apart, low, wheel, wide); stub(last - i * apart, low, 0.16 * wheel); }
-  const drive = rear ? -reach : reach;
-  drum(m, drive, high, -0.8 * wide, 0.8 * wide, 0.62 * end, 'sideDark');
-  drum(m, drive, high, -0.86 * wide, 0.86 * wide, 0.3 * end, 'metal');
+  drum(m, -reach, high, -0.8 * wide, 0.8 * wide, 0.62 * end, 'sideDark');
+  drum(m, -reach, high, -0.86 * wide, 0.86 * wide, 0.3 * end, 'metal');
   for (const side of SIDES) {
     const y = side * 0.62 * wide;
-    drum(m, drive, high, y - 0.09 * wide, y + 0.09 * wide, 0.88 * end, 'metal');
-    for (let i = 0; i < 12; i++) { const [c, s] = circle(i, 12), tip = end + 0.4 * belt; m.bar([drive + 0.8 * end * c, y, high + 0.8 * end * s], [drive + tip * c, y, high + tip * s], 0.09 * end, 'metal'); }
+    drum(m, -reach, high, y - 0.09 * wide, y + 0.09 * wide, 0.88 * end, 'metal');
+    for (let i = 0; i < 12; i++) { const [c, s] = circle(i, 12), tip = end + 0.4 * belt; m.bar([-reach + 0.8 * end * c, y, high + 0.8 * end * s], [-reach + tip * c, y, high + tip * s], 0.09 * end, 'metal'); }
   }
-  roadWheel(m, -drive, high, end, wide);
+  roadWheel(m, reach, high, end, wide);
   const roller = 0.13 * wheelM, over = sz / 2 - belt - roller;
   if (over - roller > low + wheel + 0.01)
     for (let i = 0; i < rollers; i++) { const x = 2 * (reach - end) * ((i + 0.5) / rollers - 0.5); drum(m, x, over, -0.7 * wide, 0.7 * wide, roller, 'sideDark', 'metal'); stub(x, over, 0.5 * roller); }
