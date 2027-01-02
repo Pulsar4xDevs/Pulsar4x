@@ -2575,7 +2575,14 @@ public sealed record ContactView(ContactIdLevelView Level, string Label, double 
 public sealed record ContactRangeAlertView(int TargetId, string TargetName, double Range_m, bool Inside);
 
 /// <summary>A signal triangle: zero at min and max, peak at the middle (an EMWaveForm and its magnitude).</summary>
-public sealed record SpectrumTriangle(double Min_nm, double Peak_nm, double Max_nm, double Magnitude);
+public sealed record SpectrumTriangle(double Min_nm, double Peak_nm, double Max_nm, double Magnitude)
+{
+    /// <summary>
+    /// For a star's light, and the starlight a target reflects: its temperature, K, so the graph draws Planck's curve
+    /// (<see cref="Pulsar4X.Sensors.BlackbodySpectrum"/>) instead of the triangle. 0: drawn as the triangle.
+    /// </summary>
+    public double StarCurve_K { get; init; }
+}
 
 /// <summary>A receiver's upside-down V: best sensitivity at its ideal wavelength, worst at its band's edges.</summary>
 public sealed record SensorV(double Min_nm, double Ideal_nm, double Max_nm, double Best_Wm2, double Worst_Wm2, string Name = "");

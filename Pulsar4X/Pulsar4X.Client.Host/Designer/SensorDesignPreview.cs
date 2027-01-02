@@ -226,7 +226,7 @@ namespace Pulsar4X.Client
             return 2898000.0 / kelvin;
         }
 
-        /// <summary>The triangle view's signals in the designer: the reference targets at <paramref name="range_m"/>, as fluxes.</summary>
+        /// <summary>The triangle view's signals in the designer: the reference targets at <paramref name="range_m"/>, as fluxes. Starlight is marked to be drawn as Planck's curve.</summary>
         public static (List<SpectrumTriangle> signals, List<string> names) TrianglesAt(PreviewStar star, double range_m)
         {
             double factor = SensorTools.AttenuationFactor(range_m);
@@ -235,7 +235,10 @@ namespace Pulsar4X.Client
             foreach (var target in Targets(star))
                 foreach (var (waveform, watts) in target.Power_W)
                 {
-                    signals.Add(new SpectrumTriangle(waveform.WavelengthMin_nm, waveform.WavelengthAverage_nm, waveform.WavelengthMax_nm, watts * factor));
+                    signals.Add(new SpectrumTriangle(waveform.WavelengthMin_nm, waveform.WavelengthAverage_nm, waveform.WavelengthMax_nm, watts * factor)
+                    {
+                        StarCurve_K = waveform.Starlight ? waveform.Blackbody_K : 0,
+                    });
                     names.Add(target.Name);
                 }
             return (signals, names);

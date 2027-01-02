@@ -41,7 +41,15 @@ namespace Pulsar4X.Client
             }
             foreach (var s in signals)
             {
-                Wave(Math.Max(s.Min_nm, 0.01)); Wave(s.Max_nm);
+                if (s.StarCurve_K > 0)
+                {
+                    var (from, to) = StarCurve.Extent_nm(s);
+                    Wave(from); Wave(to);
+                }
+                else
+                {
+                    Wave(Math.Max(s.Min_nm, 0.01)); Wave(s.Max_nm);
+                }
                 Flux(s.Magnitude);
             }
             if (minW > maxW) { minW = 100; maxW = 1e5; }
@@ -69,6 +77,16 @@ namespace Pulsar4X.Client
             for (int i = 0; i < signals.Count; i++)
             {
                 var s = signals[i];
+                if (s.StarCurve_K > 0)
+                {
+                    double nmAt = Math.Pow(10, MinLogWave + x * (MaxLogWave - MinLogWave));
+                    double curveTop = Y(StarCurve.HeightAt(s, nmAt));
+                    if (y > curveTop || curveTop >= lowest)
+                        continue;
+                    lowest = curveTop;
+                    found = i;
+                    continue;
+                }
                 double left = X(Math.Max(s.Min_nm, 0.01)), peak = X(s.Peak_nm), right = X(s.Max_nm);
                 if (x < left || x > right)
                     continue;
@@ -135,6 +153,37 @@ namespace Pulsar4X.Client
             for (int i = 0; i < signals.Count; i++)
             {
                 var s = signals[i];
+                if (s.StarCurve_K > 0)
+                {
+                    bool lit = pointed >= 0 ? i == pointed : highlight != null && NameOf(i) == highlight;
+                    bool seenCurve = sensor != null && s.Magnitude > SensorTriangleLayout.Threshold(sensor, Math.Clamp(s.Peak_nm, sensor.Min_nm, sensor.Max_nm));
+                    uint colour = lit ? HighlightColour : seenCurve ? SeenColour : UnseenColour;
+                    var (from, to) = StarCurve.Extent_nm(s);
+                    int steps = Math.Max(16, (int)(width / 3));
+                    double logFrom = Math.Log10(from), logTo = Math.Log10(to);
+                    var points = new Vector2[steps + 1];
+                    for (int k = 0; k <= steps; k++)
+                    {
+                        double nm = Math.Pow(10, logFrom + (logTo - logFrom) * k / steps);
+                        points[k] = P(nm, StarCurve.HeightAt(s, nm));
+                    }
+                    if (lit)
+                    {
+                        for (int k = 0; k < steps; k++)
+                            draw.AddQuadFilled(Floor(Math.Pow(10, logFrom + (logTo - logFrom) * k / steps)), points[k], points[k + 1],
+                                Floor(Math.Pow(10, logFrom + (logTo - logFrom) * (k + 1) / steps)), HighlightFill);
+                    }
+                    draw.AddPolyline(ref points[0], points.Length, colour, ImDrawFlags.None, lit ? 3.5f : 1.5f);
+                    if (lit && NameOf(i) is { } curveLabel)
+                    {
+                        double peakNm = StarCurve.Peak_nm(s.StarCurve_K);
+                        var top = P(peakNm, StarCurve.HeightAt(s, peakNm));
+                        var labelSize = ImGui.CalcTextSize(curveLabel);
+                        draw.AddText(new Vector2(Math.Clamp(top.X - labelSize.X / 2, origin.X + 4, Math.Max(origin.X + 4, origin.X + width - labelSize.X - 4)),
+                            Math.Max(origin.Y + 2, top.Y - labelSize.Y - 4)), HighlightColour, curveLabel);
+                    }
+                    continue;
+                }
                 if (pointed >= 0 ? i == pointed : highlight != null && NameOf(i) == highlight)
                 {
                     var peak = P(s.Peak_nm, s.Magnitude);
@@ -177,6 +226,29 @@ namespace Pulsar4X.Client
                 PlainText.Tooltip(string.Join("\n", lines));
             }
             return NameOf(pointed);
+        }
+    }
+
+    /// <summary>
+    /// A star's light on the triangle view, drawn as Planck's curve (K6): the curve the sensors and the solar panels use.
+    /// Its height is the star's flux times Planck's share per nm. On this log-flux plot a curve scaled that way sits about
+    /// three decades under the triangles, whose drawn peak is their whole flux, so it is lifted by the star's peak
+    /// wavelength: at its peak it then stands about as high as the old triangle did.
+    /// </summary>
+    public static class StarCurve
+    {
+        /// <summary>The wavelength where Planck's curve peaks, nm.</summary>
+        public static double Peak_nm(double kelvin) => 2898000.0 / kelvin;
+
+        /// <summary>The drawn height at <paramref name="nm"/>, in the flux units of the plot.</summary>
+        public static double HeightAt(SpectrumTriangle s, double nm)
+            => s.Magnitude * Pulsar4X.Sensors.BlackbodySpectrum.PowerAt(s.StarCurve_K, nm) * Peak_nm(s.StarCurve_K);
+
+        /// <summary>The wavelengths drawn, nm: from a fifth of the peak to eight times it, where the curve is far below its peak.</summary>
+        public static (double From, double To) Extent_nm(SpectrumTriangle s)
+        {
+            double peak = Peak_nm(s.StarCurve_K);
+            return (peak * 0.2, peak * 8);
         }
     }
 }

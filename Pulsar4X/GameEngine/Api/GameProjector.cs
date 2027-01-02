@@ -1199,7 +1199,10 @@ namespace Pulsar4X.Engine.Api
             if (nearest == null)
                 return view;
             var spectrum = Pulsar4X.Sensors.SensorTools.AttenuatedForDistance(profile, there.AbsolutePosition, here)
-                .Select(kv => new SpectrumTriangle(kv.Key.WavelengthMin_nm, kv.Key.WavelengthAverage_nm, kv.Key.WavelengthMax_nm, kv.Value))
+                .Select(kv => new SpectrumTriangle(kv.Key.WavelengthMin_nm, kv.Key.WavelengthAverage_nm, kv.Key.WavelengthMax_nm, kv.Value)
+                {
+                    StarCurve_K = kv.Key.Starlight ? kv.Key.Blackbody_K : 0,
+                })
                 .ToList();
             SensorV? v = null;
             if (!nearest.TryGetDataBlob<Pulsar4X.Sensors.SensorAbilityDB>(out var sensorAbilityDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Sensors.SensorAbilityDB));
