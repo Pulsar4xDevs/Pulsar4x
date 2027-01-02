@@ -165,6 +165,7 @@ public static class GroundSceneBuilder
                 GroundComponentKind.Ammunition when c.Secondary => (GroundPartRole.Minor, ModuleRole.Cargo, BlockContents.Cargo),
                 GroundComponentKind.Equipment when c.RationsKg > 0 => (GroundPartRole.Minor, ModuleRole.Cargo, BlockContents.Cargo),
                 GroundComponentKind.Equipment when c.HarvestKgPerDay > 0 => (GroundPartRole.Harvester, ModuleRole.Structure, BlockContents.Machinery),
+                GroundComponentKind.Equipment when c.ProcessKgPerDay > 0 => (GroundPartRole.Processor, ModuleRole.Structure, BlockContents.Machinery),
                 GroundComponentKind.Equipment when c.SupplyPoints <= 0 => (GroundPartRole.Minor, ModuleRole.Sensor, BlockContents.Machinery),
                 // Supplies are mostly ammunition, and go off like it.
                 GroundComponentKind.Ammunition or GroundComponentKind.Equipment => (GroundPartRole.Ammunition, ModuleRole.Magazine, BlockContents.Explosive),

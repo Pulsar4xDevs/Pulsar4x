@@ -62,7 +62,11 @@ internal static class GroundTech
     /// <summary>Research that a faction has not done yet.</summary>
     /// <param name="Reason">"Requires Heavy Ordnance (level 2)", with the setting that asks for it when there is one.</param>
     /// <param name="InSight">The tech is in the faction's research list. What waits for it can be designed with, and not built yet. What waits for any other tech is not shown at all.</param>
-    internal sealed record Lack(string Reason, bool InSight);
+    internal sealed record Lack(string Reason, bool InSight)
+    {
+        /// <summary>Only for what is set on it now (<see cref="GroundKitTemplateBlueprint.Limits"/>): it can be set to less, and is on the lists.</summary>
+        public bool CanBeLess { get; init; }
+    }
 
     /// <summary>The tech that a faction does not know well enough yet, or null. The Space Master can build anything.</summary>
     static Lack? Requires(string tech, int level, Game game, int factionId)
@@ -111,8 +115,13 @@ internal static class GroundTech
                 yield return making;
         if (fitting != null)
             foreach (var values in GroundFittings.ValuesOfEach(fitting, fitted, count))
+            {
                 foreach (var set in LacksOf(fitting, p => GroundFittings.ValueOf(part, p, values), game, factionId))
                     yield return set;
+                foreach (var limit in fitting.Limits)
+                    if (limit.AppliesTo(GroundFittings.FigureOf(part, fitting, values, limit.Formula)) && Requires(limit.NeedsTech, limit.NeedsTechLevel, game, factionId) is { } lack)
+                        yield return lack with { Reason = FormattableString.Invariant($"{limit.Name} over {limit.Over:#,0.##} {limit.Unit}: {lack.Reason}"), CanBeLess = true };
+            }
     }
 
     /// <summary>The first thing a faction has to research before it can build a component on a design, adjusted like this, in words; null when it can already.</summary>
@@ -128,7 +137,7 @@ internal static class GroundTech
     internal static HashSet<string> OutOfSight(Game game, int factionId)
     {
         var stock = game.StartingGameData.GroundComponents.Values.Where(c => c.OwnerFactionId == null).ToList();
-        var hidden = stock.Where(c => LacksOf(c, null, game, factionId).Any(l => !l.InSight)).Select(c => c.UniqueID).ToHashSet();
+        var hidden = stock.Where(c => LacksOf(c, null, game, factionId).Any(l => !l.InSight && !l.CanBeLess)).Select(c => c.UniqueID).ToHashSet();
         var guns = stock.Where(c => c.Kind == GroundComponentKind.Gun).ToList();
         HashSet<string> FiredBy(IEnumerable<GroundComponentBlueprint> some) => some.SelectMany(g => g.AlsoFires.Prepend(g.Round)).ToHashSet();
         HashSet<string> fired = FiredBy(guns), seen = FiredBy(guns.Where(g => !hidden.Contains(g.UniqueID)));
@@ -148,6 +157,8 @@ internal static class GroundTech
             foreach (var property in template.Properties)
                 foreach (var gate in property.Gates)
                     yield return (template, $"{property.Id}.{nameof(gate.NeedsTech)}", gate.NeedsTech, gate.NeedsTechLevel);
+            foreach (var limit in template.Limits)
+                yield return (template, $"{limit.Formula}.{nameof(limit.NeedsTech)}", limit.NeedsTech, limit.NeedsTechLevel);
         }
         foreach (var rules in data.GroundCombatRules.Values)
             foreach (var (material, tech) in rules.CustomHull.MaterialTechs)

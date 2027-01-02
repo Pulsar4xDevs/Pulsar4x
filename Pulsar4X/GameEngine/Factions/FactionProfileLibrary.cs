@@ -666,10 +666,11 @@ namespace Pulsar4X.Factions
                 else if (!saved.CountsTrackSets)
                     // Before each road wheel was counted, the shortest track had 5 and was there once.
                     (resolvedParts, fittings) = GroundFittings.InSets(resolvedParts, fittings, saved.CountsRoadWheels ? 0 : 4, data);
+                (resolvedParts, fittings, var hull) = GroundTrackMerge.Merged(resolvedParts, fittings, saved.CustomHull is not { } own ? null : GroundGunMounts.Renamed(own, c => ResolveGroundComponentRef(data, faction.Id, c) ?? c), data);
                 var spec = new GroundDesignSpec(saved.Name, saved.Species ?? "", resolvedParts, saved.Members)
                 {
                     Fittings = fittings.ToDictionary(f => f.Key, f => (IReadOnlyDictionary<string, double>)f.Value),
-                    CustomHull = saved.CustomHull is not { } hull ? null : GroundGunMounts.Renamed(hull, c => ResolveGroundComponentRef(data, faction.Id, c) ?? c),
+                    CustomHull = hull,
                 };
                 // Places that a player gave to parts may be too near together for the room that the parts take now: then they are arranged anew.
                 if (GroundDesigner.Save(game, faction.Id, spec, out _) != null

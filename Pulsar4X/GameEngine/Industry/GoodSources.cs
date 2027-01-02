@@ -305,7 +305,7 @@ public static class GoodSources
                 yield return new GoodSourceView(GoodSourceKind.Mining, "Ground harvesting")
                 {
                     Facilities = string.Join(", ", rigs.Select(p => p.Name).Distinct().OrderBy(n => n, StringComparer.CurrentCulture)),
-                    Where = "A ground army with a harvester gathers it from the deposit, out of battle.",
+                    Where = "A ground army with a harvester gathers it from the deposit, out of battle. Without a spice processor it gets half as much.",
                     Locked = !researched,
                     UnlockedBy = researched ? "" : tech?.Name ?? "",
                 };

@@ -522,6 +522,69 @@ internal sealed partial class GroundModel3D
     }
 
     /// <summary>
+    /// A spice processor. In the hull: the hopper that the sand falls into in front, the drum that it is roasted in with its drive, two separators behind that, and a bin for the spice.
+    /// Over the roof: two hoppers, the stacks of the separators, and the ducts between them.
+    /// </summary>
+    /// <param name="roof">From the top of the hull over it to the top of its stacks, from its middle; null when nothing of it is outside.</param>
+    public static GroundModel3D MakeSpiceProcessor(Vector3 size, (float From, float To)? roof)
+    {
+        var half = size / 2;
+        float floor = -0.94f * half.Z, thick = 0.05f * size.Y, drum = 0.42f * half.Y;
+        var model = Fitting(roof?.To ?? half.Z).Box(new(-half.X, -half.Y, -half.Z), new(half.X, half.Y, floor), GroundPaint.Dark);
+        foreach (int side in new[] { -1, 1 })
+        {
+            // The frame round it.
+            float y = side * 0.95f * half.Y;
+            foreach (float x in new[] { -0.97f * half.X, 0.97f * half.X })
+                model.Bar(new(x, y, floor), new(x, y, 0.98f * half.Z), 0.5f * thick, GroundPaint.SideDark);
+            model.Bar(new(-0.97f * half.X, y, 0.96f * half.Z), new(0.97f * half.X, y, 0.96f * half.Z), 0.5f * thick, GroundPaint.SideDark);
+        }
+        // The hopper, wide at the top, and the chute from it into the drum.
+        model.Box(new(0.52f * half.X, -0.35f * half.Y, 0.1f * half.Z), new(0.72f * half.X, 0.35f * half.Y, 0.9f * half.Z), GroundPaint.Side, front: -0.2f * half.X, back: -0.3f * half.X, sides: -0.45f * half.Y, top: GroundPaint.Dark)
+            .Bar(new(0.62f * half.X, 0, 0.12f * half.Z), new(0.55f * half.X, 0, -0.35f * half.Z), 2 * thick, GroundPaint.SideDark);
+        // The drum lies a little lower at the rear, on feet, with rings round it, and its drive is beside it.
+        Vector3 into = new(0.78f * half.X, 0, -0.4f * half.Z), outOf = new(-0.25f * half.X, 0, -0.5f * half.Z);
+        model.Round(into, outOf, drum, drum, GroundPaint.Side, GroundPaint.Dark, 24);
+        foreach (float share in new[] { 0.12f, 0.5f, 0.88f })
+        {
+            var at = Vector3.Lerp(into, outOf, share);
+            model.Round(at + new Vector3(0.03f * half.X, 0, 0), at - new Vector3(0.03f * half.X, 0, 0), 1.12f * drum, 1.12f * drum, GroundPaint.Metal, sides: 24);
+            foreach (int side in new[] { -1, 1 })
+                model.Box(new(at.X - 0.05f * half.X, side * 0.8f * drum - thick, floor), new(at.X + 0.05f * half.X, side * 0.8f * drum + thick, at.Z - 0.6f * drum), GroundPaint.SideDark);
+        }
+        model.Box(new(0.1f * half.X, 0.62f * half.Y, floor), new(0.5f * half.X, 0.92f * half.Y, -0.5f * half.Z), GroundPaint.Metal);
+        // The separators, each a cylinder with a cone under it, fed from the drum. The bin is under them.
+        foreach (int side in new[] { -1, 1 })
+        {
+            Vector3 foot = new(-0.62f * half.X, side * 0.48f * half.Y, -0.55f * half.Z), waist = foot with { Z = -0.05f * half.Z }, head = foot with { Z = 0.9f * half.Z };
+            model.Round(foot, waist, 0.12f * half.Y, 0.4f * half.Y, GroundPaint.Metal, sides: 20).Round(waist, head, 0.4f * half.Y, GroundPaint.Metal, GroundPaint.SideDark)
+                .Bar(new(-0.2f * half.X, side * 0.4f * drum, -0.3f * half.Z), new(-0.45f * half.X, side * 0.48f * half.Y, 0.55f * half.Z), 1.3f * thick, GroundPaint.SideDark);
+        }
+        model.Box(new(-0.9f * half.X, -0.7f * half.Y, floor), new(-0.35f * half.X, 0.7f * half.Y, -0.58f * half.Z), GroundPaint.Canvas);
+        if (roof is not var (from, to))
+            return model;
+
+        float high = to - from, lid = from + 0.62f * high, pipe = 0.13f * high, duct = from + 0.38f * high;
+        foreach (int side in new[] { -1, 1 })
+        {
+            // A hopper over the intake, wide at its rim and dark inside.
+            float y = side * 0.45f * half.Y, wide = 0.2f * half.Y;
+            model.Box(new(0.42f * half.X, y - wide, from - 0.02f), new(0.72f * half.X, y + wide, lid), GroundPaint.Side, front: -0.2f * half.X, back: -0.2f * half.X, sides: -0.2f * half.Y)
+                .Box(new(0.2f * half.X, y - 0.43f * half.Y, lid), new(0.94f * half.X, y + 0.43f * half.Y, lid + 0.06f * high), GroundPaint.SideDark)
+                .Box(new(0.25f * half.X, y - 0.37f * half.Y, lid), new(0.89f * half.X, y + 0.37f * half.Y, lid + 0.065f * high), GroundPaint.Dark);
+            // The stack of a separator, with a cap, and the duct that brings its dust back to the hopper.
+            Vector3 Stack(float share) => new(-0.62f * half.X, side * 0.48f * half.Y, from + share * high);
+            model.Round(Stack(-0.02f), Stack(0.55f), 0.36f * half.Y, GroundPaint.Metal, GroundPaint.SideDark).Round(Stack(0.55f), Stack(0.75f), 0.36f * half.Y, 0.16f * half.Y, GroundPaint.Metal, sides: 20)
+                .Round(Stack(0.7f), Stack(0.92f), 0.13f * half.Y, GroundPaint.SideDark).Round(Stack(0.92f), Stack(1), 0.2f * half.Y, GroundPaint.Dark)
+                .Round(new(-0.5f * half.X, y, duct), new(0.36f * half.X, y, duct), pipe, GroundPaint.SideDark);
+            foreach (float x in new[] { -0.2f, 0.1f })
+                model.Round(new((x - 0.02f) * half.X, y, duct), new((x + 0.02f) * half.X, y, duct), 1.25f * pipe, GroundPaint.Metal);
+        }
+        // Across between the separators.
+        return model.Round(new(-0.62f * half.X, -0.3f * half.Y, from + 0.3f * high), new(-0.62f * half.X, 0.3f * half.Y, from + 0.3f * high), 1.2f * pipe, GroundPaint.SideDark);
+    }
+
+    /// <summary>
     /// The head of a harvester: a drum across the way ahead, with rows of teeth that wind round it from both ends to the middle, in a hood between two cheeks. Under it a blade scrapes up what is
     /// left, and behind it the throat and two lifting arms go to the hull. It stands on the ground.
     /// </summary>

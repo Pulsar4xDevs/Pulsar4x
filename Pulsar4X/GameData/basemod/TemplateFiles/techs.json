@@ -1457,7 +1457,7 @@
     "Payload": {
       "UniqueID": "tech-spice-harvesting",
       "Name": "Spice Harvesting",
-      "Description": "How to gather spice from the sands of Arrakis. No other tech leads here: it appears only once your own Crust survey finds spice on Arrakis. Unlocks the Spice Harvester Rig for ground vehicles and spice as cargo.",
+      "Description": "How to gather spice from the sands of Arrakis. No other tech leads here: it appears only once your own Crust survey finds spice on Arrakis. Unlocks the Spice Harvester Rig and the Spice Processor for ground vehicles, and spice as cargo.",
       "Category": "tech-category-construction-production",
       "MaxLevel": 1,
       "DataFormula": "1",
@@ -2607,7 +2607,7 @@
     "Payload": {
       "UniqueID": "tech-heavy-ordnance",
       "Name": "Heavy Ordnance",
-      "Description": "Guns too large for a soldier, and the vehicles that carry them. Level 1 opens guns over 20 mm and tracks for heavy vehicles, level 2 guns over 57 mm: tank cannon and howitzers. Leads on to High Explosives and Guidance Tech. Needs Industrial Base.",
+      "Description": "Guns too large for a soldier, and the vehicles that carry them. Level 1 opens guns over 20 mm, and track sets wider than 380 mm or heavier than 2,000 kg, level 2 guns over 57 mm: tank cannon and howitzers. Leads on to High Explosives and Guidance Tech. Needs Industrial Base.",
       "Category": "tech-category-ground-combat",
       "MaxLevel": 2,
       "DataFormula": "[Level]",

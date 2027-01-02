@@ -147,6 +147,9 @@ internal static class GroundFittings
         return new GroundKitDesigner.Formulas(template, known, part.Name);
     }
 
+    /// <summary>A figure by a formula of a component's fitting, as it is set.</summary>
+    internal static double FigureOf(GroundComponentBlueprint part, GroundKitTemplateBlueprint template, IReadOnlyDictionary<string, double>? values, string formula) => FormulasOf(part, template, 1, values).Evaluate(formula);
+
     /// <summary>Why a component cannot be as a design has it, or null.</summary>
     public static string? Problem(GroundDesignBlueprint design, ModDataStore data)
     {

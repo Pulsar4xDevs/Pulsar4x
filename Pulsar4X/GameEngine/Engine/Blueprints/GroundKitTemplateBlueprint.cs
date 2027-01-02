@@ -33,6 +33,8 @@ namespace Pulsar4X.Blueprints
         public List<GroundKitPropertyBlueprint> Properties { get; set; } = new();
         /// <summary>By name, in any order.</summary>
         public Dictionary<string, string> Formulas { get; set; } = new();
+        /// <summary>For a fitting: what has to be researched before a figure that follows from several settings can be above something.</summary>
+        public List<GroundKitLimitBlueprint> Limits { get; set; } = new();
         public List<GroundKitCheckBlueprint> Checks { get; set; } = new();
         public List<GroundKitStatBlueprint> Stats { get; set; } = new();
         /// <summary>What it makes, as in the data of any <see cref="GroundComponentBlueprint"/>, where a text that begins with = is a formula. Without a Kind it is a gun, whose rounds are filled in. All of its SizeM 0: a soldier's.</summary>
@@ -96,6 +98,15 @@ namespace Pulsar4X.Blueprints
         public int NeedsTechLevel { get; set; } = 1;
 
         public bool AppliesTo(double value) => Option is { } option ? value == option : value > Over;
+    }
+
+    /// <summary>A tech that a faction needs for a <see cref="Formula"/> above <see cref="GroundKitGateBlueprint.Over"/>, as the weight of a set of tracks.</summary>
+    public class GroundKitLimitBlueprint : GroundKitGateBlueprint
+    {
+        /// <summary>What the player reads: "Weight of a track set".</summary>
+        public string Name { get; set; } = "";
+        public string Formula { get; set; } = "";
+        public string Unit { get; set; } = "";
     }
 
     /// <summary>Something that keeps it from being built.</summary>

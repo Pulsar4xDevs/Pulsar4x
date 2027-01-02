@@ -15,7 +15,7 @@ namespace Pulsar4X.GroundCombat;
 /// <item>The body is a hull with a sloped front, and a turret on it round the parts that stand higher, where that takes less plate than one tall box.</item>
 /// <item>A vehicle with a gun mount has its deck over what is not on the mount, so that the hull stays as it is while a turret moves. A turret is wrapped round what is
 /// on the mount and nothing else. A casemate is under the deck, and what of it is higher has a raised part as wide as the hull. Other parts that look out far over the deck
-/// have hoods of their own.</item>
+/// have hoods of their own. Without a gun mount, a spice processor that is higher than the deck has a housing of its own.</item>
 /// <item>A vessel and a hovercraft have an upright hull with the deck over all but guns and crew, and as many turrets and deckhouses on it as stand apart.
 /// A vessel has a bow in front of it, in steps that get narrower.</item>
 /// <item>Axles, wings, thrusters, rotors, fan pods and what hangs under wings get blocks of their own against the body, as long as they are clear of it.
@@ -48,6 +48,9 @@ internal sealed class GroundHullWrap
     /// <summary>The block round the head of a harvester, how thick its sheet is, and how far it is from the hull. Without a gap there would be no plates between the two.</summary>
     public const string HeadBlock = "harvester head", HeadMaterial = "steel";
     public const double HeadSheetMm = 1, HeadGapM = 0.3;
+
+    /// <summary>The housing of a spice processor on the deck.</summary>
+    public const string ProcessorBlock = "refinery";
 
     readonly List<Box> _boxes;
     readonly GroundCustomHullSpec _spec;
@@ -91,7 +94,7 @@ internal sealed class GroundHullWrap
         while (true)
         {
             var inside = Enumerable.Range(0, parts.Count).Where(i => i != head && !apart.Contains(i)).ToList();
-            var body = GroundFloating.HasDeck(parts) ? wrap.Vessel(parts, apart) : onMount == null ? wrap.Body(inside) : wrap.Mounted(parts, inside, onMount, casemate);
+            var body = GroundFloating.HasDeck(parts) ? wrap.Vessel(parts, apart) : onMount == null ? wrap.Body(parts, inside) : wrap.Mounted(parts, inside, onMount, casemate);
             var pods = wrap.Pods(apart, hung, parts, body, out var stuck);
             // What the body or another block is in the way of goes into the body, until nothing is.
             if (stuck.Count == 0)
@@ -129,12 +132,14 @@ internal sealed class GroundHullWrap
 
     // ----- the body -----
 
-    /// <summary>One block, or a hull and a turret: whichever takes the least plate.</summary>
-    List<GroundBlockBlueprint> Body(List<int> parts)
+    /// <summary>One block, or a hull and a turret: whichever takes the least plate. With a housing for the spice processor wherever there can be one.</summary>
+    List<GroundBlockBlueprint> Body(IReadOnlyList<GroundComponentBlueprint> all, List<int> parts)
     {
         double top = parts.Max(i => _boxes[i].High.Z);
         var tops = parts.Select(i => _boxes[i].High.Z).Distinct().Order().ToList();
-        return tops.Select(deck => Body(parts, deck, top)).OfType<List<GroundBlockBlueprint>>().MinBy(b => GroundHullShape.Faces(b).Sum(GroundCustomHull.AreaM2) + (b.Count > 1 ? TurretWorthM2 : 0))!;
+        var bodies = tops.Select(deck => Body(all, parts, deck, top)).OfType<List<GroundBlockBlueprint>>().ToList();
+        var housed = bodies.Where(b => b.Any(block => block.Name == ProcessorBlock)).ToList();
+        return (housed.Count > 0 ? housed : bodies).MinBy(b => GroundHullShape.Faces(b).Sum(GroundCustomHull.AreaM2) + (b.Count > 1 ? TurretWorthM2 : 0))!;
     }
 
     /// <summary>A hull with a flat deck, what stands on the deck, and in front of a boat its bow.</summary>
@@ -179,15 +184,24 @@ internal sealed class GroundHullWrap
     }
 
     /// <summary>With the deck over the parts that reach up to <paramref name="deck"/>; null when that leaves too little of a turret.</summary>
-    List<GroundBlockBlueprint>? Body(List<int> parts, double deck, double top)
+    List<GroundBlockBlueprint>? Body(IReadOnlyList<GroundComponentBlueprint> all, List<int> parts, double deck, double top)
     {
         double belly = Down(parts.Min(i => _boxes[i].Low.Z) - _belly), roof = Up(deck + _roof);
-        var upper = parts.Where(i => _boxes[i].High.Z > deck).Select(i => _boxes[i]).ToList();
+        var upper = parts.Where(i => _boxes[i].High.Z > deck).ToList();
         double turretTop = Up(top + _roof);
         if (upper.Count > 0 && (turretTop - roof < 0.1 || roof - belly < LeastM))
             return null;
         var hull = Hull(parts, belly, roof);
-        return upper.Count == 0 ? new() { hull } : new() { hull, Raised("turret", upper, roof) };
+        if (upper.Count == 0)
+            return new() { hull };
+        List<Box> processor = upper.Where(i => all[i].ProcessKgPerDay > 0).Select(i => _boxes[i]).ToList(), others = upper.Where(i => all[i].ProcessKgPerDay <= 0).Select(i => _boxes[i]).ToList();
+        if (processor.Count == 0)
+            return new() { hull, Raised("turret", others, roof) };
+        var housing = Raised(ProcessorBlock, processor, roof, LeastHoodM);
+        if (others.Count == 0)
+            return new() { hull, housing };
+        var cab = Raised("turret", others, roof, LeastHoodM);
+        return Meet(housing, cab) ? new() { hull, Raised("turret", others.Concat(processor).ToList(), roof) } : new() { hull, cab, housing };
     }
 
     /// <summary>Round all that is under a roof, with a front that leans back.</summary>

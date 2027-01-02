@@ -225,7 +225,7 @@ the scene, the hull, duel tables, clashes, marches, costs and stats.
 
 | Fitting | Parts | Settings |
 |---|---|---|
-| `fitting-track` | heavy tracks, light track | of each set: 2 to 12 road wheels, length, width, road wheel size, height, return rollers, which end drives |
+| `fitting-track` | tracks | of each set: 2 to 12 road wheels, length, width, road wheel size, height, build, return rollers, which end drives |
 | `fitting-wheel`, `fitting-axle` | gun wheel; truck axle | count, wheel size, tyre width |
 | `fitting-wing`, `-rotor`, `-thruster` | both wings; main rotor; lift thruster | span and depth; 1 to 6 rotors, blade length and 2 to 6 blades; thrust |
 | `fitting-legs` | walker legs | 1 to 4 pairs, leg height, joint strength |
@@ -246,6 +246,7 @@ the scene, the hull, duel tables, clashes, marches, costs and stats.
 | `fitting-propeller`, `-jet-exhaust` | propeller; jet exhaust | diameter and 2 to 6 blades; nozzle width and afterburner |
 | `fitting-dischargers`, `-recovery` | smoke dischargers; recovery rig | salvos; size |
 | `fitting-harvester` | spice harvester rig, one on a vehicle of the ground | width of the head, size of the drum |
+| `fitting-processor` | spice processor, one on a vehicle with a harvester head | capacity |
 | `fitting-armour` | helmets, vests, plates and guards | thickness |
 
 **Sets of tracks.** A track among the components is a set: one on the left and one on the right, always alike. A vehicle can have up to four of a kind (`Pair.Most`). The stock vehicles have one. In the scene and among the parts of the hull set 1 is `tank-track.1` and `.2`,
@@ -255,11 +256,18 @@ set 2 is `.3` and `.4`. Each set has settings of its own, kept under the number 
 |---|---|---|---|
 | Road wheels, each side | 2 to 12 | 6 | longer, heavier, more hit points, less ground pressure |
 | Track length | 100 to 180 % | 100 | against the shortest that the wheels have room in. The gaps carry less than wheels do |
-| Track width | 70 to 200 % | 100 | less ground pressure, heavier, wider |
-| Road wheel size | 80 to 125 % | 100 | longer, higher, heavier, more hit points |
+| Track width | 65 to 200 % | 100 (380 mm) | less ground pressure, heavier, wider |
+| Road wheel size | 70 to 125 % | 100 | longer, higher, heavier, more hit points |
 | Track height | 100 to 150 % | 100 | heavier; under the hull it lifts the vehicle |
+| Build | 30 to 100 % | 100 | how solid links and wheels are: weight in proportion, hit points `0.46 + 0.54 b`; the same size and ground |
 | Return rollers, each side | 0 to 6 | 3 | 1 % of the weight each |
 | Drive sprocket | in front or at the rear | in front | looks only |
+
+Every faction can have tracks. Without Heavy Ordnance (level 1) a set is at most 380 mm wide (100 %) and weighs at most 2,000 kg, both sides together: enough for the stock troop carrier (1.8 t), not for the tank (5.6 t). The width is a gate of the property; the weight is one of the `Limits` of the fitting: a formula, the value
+that it may have, and the tech for more. Tracks as they come are the heavy ones, so a faction without the tech has to set them lighter.
+
+There were two parts before 2 Jan 2027, heavy tracks (`tank-track`) and light tracks (`light-track`). `GroundTrackMerge` puts the designs of saves and profiles on `tank-track`, with the settings that give the same wheels, width, weight and place; a short track gets up to 4 % longer. `light-track` stays in the data, superseded, for the designs
+that keep it: those with `Fittings` null, and those with more than four sets in all.
 
 Where they stand (`GroundHullLayout.Tracks`):
 
@@ -288,7 +296,18 @@ is kept of a member is flags and not which track it was, so the second hit that 
 | Width of the head | 50 to 150 % | 100 (5.2 m) | harvests in proportion; weight `0.25 + 0.75 w` |
 | Size of the drum | 70 to 150 % | 100 (2.2 m high) | harvests in proportion; longer and higher; weight `d^1.5` |
 
-As it comes it harvests 1,000 kg a day, times the accessibility of the deposit, and weighs 6.5 t. The stock `spice-harvester` is 17.8 m long, 5.2 m wide and 5.0 m high and weighs 53 t, on three sets of tracks in line, with the crew in a cab on top.
+As it comes it harvests 1,000 kg a day, times the accessibility of the deposit, and weighs 6.5 t. Without a working processor half of that is spice. The stock `spice-harvester` is 22.3 m long, 5.2 m wide and 5.0 m high and weighs 78 t, on four sets of tracks in line, with the crew in a cab and the processor in a housing on top.
+
+**The processor of a harvester.** The spice processor, which is the first part with `ProcessKgPerDay`, makes spice of what the head digs up. `SpiceHarvesting.KgPerDay` has the yield of a vehicle: what the head digs up to the capacity of the processor is all spice, and half of the rest (`RawYieldShare`). Without a processor that is half of everything.
+
+- It is in the hull, unlike the head, and has its armour. What is higher than the deck has a raised housing of its own, `refinery`, beside the cab, unless a gun mount sets the deck. Hopper and cyclones stand out of its roof and are looks only.
+- In the scene it has the role `GroundPartRole.Processor`. Wrecked it is `ProcessorOut`: the harvester goes on with the raw yield until mechanics have put it right.
+- It takes its power from the engine all the time, and the vehicle hauls so much less. An engine that is not stronger than it is a problem of the design, as is a processor without a head.
+
+| Setting | Limits | Usual | What it does |
+|---|---|---|---|
+| Capacity | 25 to 250 % | 100 (1,000 kg a day) | power in proportion (200 kW); each side `c^(1/3)` (3.6 x 2.4 x 3.4 m); weight `c^0.9` (8 t) |
+
 Tests: `GroundHarvesterTests`; `CanopusSpiceGroundUnitTests` has the harvest.
 
 **Other pairs.** A gun wheel is a pair as well, and a second one a second pair. An axle goes across the vehicle and has two wheels.
@@ -354,13 +373,14 @@ as on any vehicle: the cutaway shows those, with the bow in steps. How they floa
 
 ### What needs research
 
-A tech, at a level (1 when nothing is said), can be asked for by four things in the mod data. `GroundTech` checks them all, and says "Requires Heavy Ordnance (level 2)".
+A tech, at a level (1 when nothing is said), can be asked for by five things in the mod data. `GroundTech` checks them all, and says "Requires Heavy Ordnance (level 2)".
 
 | Where | Field | For |
 |---|---|---|
 | component | `NeedsTech`, `NeedsTechLevel` | the part itself |
 | kit template or fitting | `NeedsTech`, `NeedsTechLevel` | everything made from it |
 | a property of either | `Gates`: `Over` or `Option`, `NeedsTech`, `NeedsTechLevel` | values above `Over`, or one option of a choice; a switch that is on is above 0 |
+| a fitting | `Limits`: `Formula`, `Over`, `NeedsTech`, `NeedsTechLevel` | a figure of the part as it is set, such as its weight |
 | `CustomHull` of the rules | `MaterialTechs` | a hull of that material |
 
 A stock gun or engine is locked by its own `TemplateValues`, so it carries no mark of its own. What is set on a unit counts too, such as an afterburner.
@@ -368,7 +388,7 @@ A stock gun or engine is locked by its own `TemplateValues`, so it carries no ma
 | Tech | Opens |
 |---|---|
 | none | guns up to 20 mm, combustion engines, wheels and axles, hulls of steel and aluminium |
-| Heavy Ordnance | 1: guns over 20 mm, rapid cannon, tracks. 2: guns over 57 mm |
+| Heavy Ordnance | 1: guns over 20 mm, rapid cannon, a set of tracks over 380 mm wide or 2,000 kg. 2: guns over 57 mm |
 | Atmospheric Flight | 1: wings, rotors, propellers, turboshaft, jet engine and exhaust, bomb rack, rocket pod. 2: afterburner |
 | Vectored Lift, Flapping-wing Flight (after Atmospheric Flight) | ducted-fan pods, and the hover skirt with lift fan and the thrust fans of a hovercraft; ornithopter wings |
 | none, for now | marine propeller, marine waterjet, swim drive, vehicle deck (the Basic Landing Ship needs nothing but what every faction starts with) (the stock boats and the amphibious carrier still wait for the Heavy Ordnance of their guns) |
@@ -507,5 +527,5 @@ those of the [duel tables](ground-combat-tables.md#tables), and there is no othe
 - A draft's rounds have other ids than those it is saved with, so the saved weapon has tables of its own, whose shares may differ by the luck of 200 shots.
 - What it can pierce is not shown: only a DamageSim3D that takes ground targets could say, and the one in `lib/DamageSim3D` (0.9.0) does not.
 
-Tests: `GroundOverwriteTests` (saving over one's own, unused and in use), `GroundMoversTests` (legs, rotors, fan pods, beating wings and their tech) and `ArmyTests.Movers.cs` (their figures; `PicturesOfTheMovers` by name), `GroundPropulsionTests` (what flies with what, saves from before) and `ArmyTests.Exterior.cs` (the outside; `PicturesOfTheOutside` by name), `ArmyTests.Soldiers.cs` (soldiers from outside; `PicturesOfSoldiers` by name), `ArmyTests.Engines.cs` (propellers and exhausts in the picture; `PicturesOfTheEngines` by name), `GroundTrackSetTests` and `ArmyTests.TrackSets.cs` (sets of tracks: places, settings, losses, the designer), `GroundFittingTests` (parts adjusted on the unit, pairs, technology, designs from before), `ArmyTests.Fittings.cs` (every slider changes the picture and the layout; `PicturesOfTheFittings` by name), `GroundKitAirTests` (weapons and engines of aircraft), `SmallArmsTests` (optics, bipods, ball and armour-piercing, buckshot, rate of fire), `GroundKitRoundDamageTests` (what a round does), `GroundKitDesignTests` (weapon templates, saving, clashes, saved games), `GroundKitEngineTests` (the same for engines, and driving), `GroundKitStockTests` (the stock ones),
+Tests: `GroundOverwriteTests` (saving over one's own, unused and in use), `GroundMoversTests` (legs, rotors, fan pods, beating wings and their tech) and `ArmyTests.Movers.cs` (their figures; `PicturesOfTheMovers` by name), `GroundPropulsionTests` (what flies with what, saves from before) and `ArmyTests.Exterior.cs` (the outside; `PicturesOfTheOutside` by name), `ArmyTests.Soldiers.cs` (soldiers from outside; `PicturesOfSoldiers` by name), `ArmyTests.Engines.cs` (propellers and exhausts in the picture; `PicturesOfTheEngines` by name), `GroundTrackSetTests` and `ArmyTests.TrackSets.cs` (sets of tracks: places, settings, losses, the designer), `GroundTrackMergeTests` (light and heavy tracks as one part: research, saves, profiles), `GroundFittingTests` (parts adjusted on the unit, pairs, technology, designs from before), `ArmyTests.Fittings.cs` (every slider changes the picture and the layout; `PicturesOfTheFittings` by name), `GroundKitAirTests` (weapons and engines of aircraft), `SmallArmsTests` (optics, bipods, ball and armour-piercing, buckshot, rate of fire), `GroundKitRoundDamageTests` (what a round does), `GroundKitDesignTests` (weapon templates, saving, clashes, saved games), `GroundKitEngineTests` (the same for engines, and driving), `GroundKitStockTests` (the stock ones),
 `ArmyTests.DesignScreen.cs` (the windows, without a display) and `DesignTabsTests`.

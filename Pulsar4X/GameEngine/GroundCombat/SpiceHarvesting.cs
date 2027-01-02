@@ -21,13 +21,17 @@ namespace Pulsar4X.GroundCombat;
 /// Ground-unit spice harvesting and real sandworm ground combat encounters on Arrakis (backlog item 17).
 /// Each day, armies on a body with a spice deposit that are out of battle harvest spice into their home colony's stockpile:
 /// each member that is not out, and whose harvester head is not wrecked, harvests the <see cref="Blueprints.GroundComponentBlueprint.HarvestKgPerDay"/> of its design's parts
-/// (the Spice Harvester Rig of the stock <see cref="HarvesterDesignId"/> crawler, or of a design of one's own).
+/// (the Spice Harvester Rig of the stock <see cref="HarvesterDesignId"/> crawler, or of a design of one's own). What its spice processor has no capacity for
+/// (<see cref="Blueprints.GroundComponentBlueprint.ProcessKgPerDay"/>), which is all of it without a whole processor, gives only <see cref="RawYieldShare"/> of that.
 /// Harvesting draws sandworms (<see cref="Spice.WormsStrike"/>), which spawn as real ground combat
 /// armies under the <see cref="WormFactionName"/> creature faction at the harvesting army's site
 /// and fight through the normal ground combat battle rules (escorts fight them off).
 /// </summary>
 public static class SpiceHarvesting
 {
+    /// <summary>What raw sand gives, against what a processor gets out of it.</summary>
+    public const double RawYieldShare = 0.5;
+
     public const string HarvesterDesignId = "spice-harvester";
     public const string HarvesterGroupId = "spice-harvester-crew";
     public const string WormDesignId = "sandworm";
@@ -182,7 +186,7 @@ public static class SpiceHarvesting
             .FirstOrDefault(c => c.IsValid && c.FactionOwnerID == factionId && c.Need<ColonyInfoDB>().PlanetEntity?.Id == bodyId);
     }
 
-    /// <summary>Kilograms of spice a day that the members of <paramref name="army"/> who are not out and whose harvester head is whole harvest, by the harvester rigs of their designs.</summary>
+    /// <summary>Kilograms of spice a day that the members of <paramref name="army"/> deliver, by the harvester rigs and processors of their designs.</summary>
     static double HarvestKgPerDay(ArmyDB army, ModDataStore data)
     {
         double total = 0;
@@ -190,11 +194,19 @@ public static class SpiceHarvesting
         {
             foreach (var member in group.Members)
             {
-                if ((member.Condition & (GroundCondition.Out | GroundCondition.HarvesterOut)) != 0 || !data.GroundDesigns.TryGetValue(member.DesignId, out var design))
-                    continue;
-                total += member.Count * design.PartsIn(data).Sum(p => p.HarvestKgPerDay);
+                if (data.GroundDesigns.TryGetValue(member.DesignId, out var design))
+                    total += member.Count * KgPerDay(design.PartsIn(data).ToList(), member.Condition);
             }
         }
         return total;
+    }
+
+    /// <summary>Kilograms of spice a day that a unit of these parts delivers, before the accessibility of the deposit.</summary>
+    internal static double KgPerDay(IReadOnlyCollection<Blueprints.GroundComponentBlueprint> parts, GroundCondition condition)
+    {
+        if ((condition & (GroundCondition.Out | GroundCondition.HarvesterOut)) != 0)
+            return 0;
+        double dug = parts.Sum(p => p.HarvestKgPerDay), processed = (condition & GroundCondition.ProcessorOut) != 0 ? 0 : Math.Min(dug, parts.Sum(p => p.ProcessKgPerDay));
+        return processed + RawYieldShare * (dug - processed);
     }
 }

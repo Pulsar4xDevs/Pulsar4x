@@ -264,6 +264,49 @@ export function turnsBack(part, same) {
   return all.sort(([, a], [, b]) => angle(a) - angle(b)).findIndex(([p]) => p.Slot === part.Slot) % 2 === 1;
 }
 
+/**
+ * A spice processor (GroundModel3D.MakeSpiceProcessor). In the hull: a hopper, the drum that the sand is roasted in, two separators and a bin. Over the roof, from and to
+ * which `roof` goes: two hoppers, the stacks of the separators and the ducts between them.
+ */
+export function spiceProcessor(m, [sx, sy, sz], roof) {
+  const [hx, hy, hz] = [sx / 2, sy / 2, sz / 2], floor = -0.94 * hz, thick = 0.05 * sy, r = 0.42 * hy;
+  m.box([-hx, -hy, -hz], [hx, hy, floor], 'dark');
+  for (const side of SIDES) {
+    const y = side * 0.95 * hy;
+    for (const x of [-0.97 * hx, 0.97 * hx]) m.bar([x, y, floor], [x, y, 0.98 * hz], 0.5 * thick, 'sideDark');
+    m.bar([-0.97 * hx, y, 0.96 * hz], [0.97 * hx, y, 0.96 * hz], 0.5 * thick, 'sideDark');
+  }
+  m.box([0.52 * hx, -0.35 * hy, 0.1 * hz], [0.72 * hx, 0.35 * hy, 0.9 * hz], 'side', { front: -0.2 * hx, back: -0.3 * hx, sides: -0.45 * hy, top: 'dark' })
+    .bar([0.62 * hx, 0, 0.12 * hz], [0.55 * hx, 0, -0.35 * hz], 2 * thick, 'sideDark');
+  const into = [0.78 * hx, 0, -0.4 * hz], outOf = [-0.25 * hx, 0, -0.5 * hz];
+  m.round(into, outOf, r, r, 'side', 'dark', 24);
+  for (const share of [0.12, 0.5, 0.88]) {
+    const [x, , z] = mix(into, outOf, share);
+    m.round([x + 0.03 * hx, 0, z], [x - 0.03 * hx, 0, z], 1.12 * r, 1.12 * r, 'metal', undefined, 24);
+    for (const side of SIDES) m.box([x - 0.05 * hx, side * 0.8 * r - thick, floor], [x + 0.05 * hx, side * 0.8 * r + thick, z - 0.6 * r], 'sideDark');
+  }
+  m.box([0.1 * hx, 0.62 * hy, floor], [0.5 * hx, 0.92 * hy, -0.5 * hz], 'metal');
+  for (const side of SIDES) {
+    const at = z => [-0.62 * hx, side * 0.48 * hy, z * hz];
+    m.round(at(-0.55), at(-0.05), 0.12 * hy, 0.4 * hy, 'metal', undefined, 20).round(at(-0.05), at(0.9), 0.4 * hy, 0.4 * hy, 'metal', 'sideDark')
+      .bar([-0.2 * hx, side * 0.4 * r, -0.3 * hz], [-0.45 * hx, side * 0.48 * hy, 0.55 * hz], 1.3 * thick, 'sideDark');
+  }
+  m.box([-0.9 * hx, -0.7 * hy, floor], [-0.35 * hx, 0.7 * hy, -0.58 * hz], 'canvas');
+  if (!roof) return;
+
+  const [from, to] = roof, high = to - from, lid = from + 0.62 * high, pipe = 0.13 * high, duct = from + 0.38 * high;
+  for (const side of SIDES) {
+    const y = side * 0.45 * hy, wide = 0.2 * hy, stack = share => [-0.62 * hx, side * 0.48 * hy, from + share * high];
+    m.box([0.42 * hx, y - wide, from - 0.02], [0.72 * hx, y + wide, lid], 'side', { front: -0.2 * hx, back: -0.2 * hx, sides: -0.2 * hy })
+      .box([0.2 * hx, y - 0.43 * hy, lid], [0.94 * hx, y + 0.43 * hy, lid + 0.06 * high], 'sideDark').box([0.25 * hx, y - 0.37 * hy, lid], [0.89 * hx, y + 0.37 * hy, lid + 0.065 * high], 'dark');
+    m.round(stack(-0.02), stack(0.55), 0.36 * hy, 0.36 * hy, 'metal', 'sideDark').round(stack(0.55), stack(0.75), 0.36 * hy, 0.16 * hy, 'metal', undefined, 20)
+      .round(stack(0.7), stack(0.92), 0.13 * hy, 0.13 * hy, 'sideDark').round(stack(0.92), stack(1), 0.2 * hy, 0.2 * hy, 'dark')
+      .round([-0.5 * hx, y, duct], [0.36 * hx, y, duct], pipe, pipe, 'sideDark');
+    for (const x of [-0.2, 0.1]) m.round([(x - 0.02) * hx, y, duct], [(x + 0.02) * hx, y, duct], 1.25 * pipe, 1.25 * pipe, 'metal');
+  }
+  m.round([-0.62 * hx, -0.3 * hy, from + 0.3 * high], [-0.62 * hx, 0.3 * hy, from + 0.3 * high], 1.2 * pipe, 1.2 * pipe, 'sideDark');
+}
+
 /** How far the head of a harvester is from the hull (GroundDesignPreview.HeadGapM). */
 const HEAD_GAP = 0.3;
 

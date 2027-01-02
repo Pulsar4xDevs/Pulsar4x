@@ -97,7 +97,7 @@ the connection, and passes everything else on, so TCP clients and `IGameServer` 
 - X is ahead, Y to the left and Z up, in metres. A soldier lies on the back in the damage model; `ground-3d.js` stands them up.
 - The figures in `ground-3d.js` (guns by their template, engines, tracks, wheels, wings, rotors, crew, stores) are ports of
   `GroundModel3D` and `GroundPartShape`; the solids in `webgl-engine.js` are those of `SolidMeshes`. Change one, change the other.
-- What moves a ground unit (legs, screws, waterjets, skirts, fans, beating wings, tail rotors), and the head of a harvester, is in `ground-movers-3d.js`, from the same
+- What moves a ground unit (legs, screws, waterjets, skirts, fans, beating wings, tail rotors), and the head and processor of a harvester, is in `ground-movers-3d.js`, from the same
   desktop classes. `BrowserGroundFigures.mjs` builds them in Node, and `Browser3dPreviewTests` checks them against the server's boxes.
 - The parts of a ship have the engine's own figures (`ShipPartFigures`, the plainer ones without small detail), so there is no port of them:
   the answer has each shape once (`Figures`) and each part says where its figure stands. The page only has the colours, `PAINTS` in

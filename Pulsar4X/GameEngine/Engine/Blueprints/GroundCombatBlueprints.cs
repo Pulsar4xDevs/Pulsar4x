@@ -28,6 +28,8 @@ namespace Pulsar4X.Blueprints
         Track,
         /// <summary>The head of a harvester: nothing is harvested without it (<see cref="Pulsar4X.GroundCombat.GroundCondition.HarvesterOut"/>). It is lost at the same damage as a <see cref="Weapon"/>.</summary>
         Harvester,
+        /// <summary>The spice processor of a harvester: without it only raw sand goes home (<see cref="Pulsar4X.GroundCombat.GroundCondition.ProcessorOut"/>). It is lost at the same damage as a <see cref="Weapon"/>.</summary>
+        Processor,
     }
 
     /// <summary>What a selectable ground component is: which bay takes it and what its loss means.</summary>
@@ -495,6 +497,11 @@ namespace Pulsar4X.Blueprints
         /// accessibility (<see cref="Pulsar4X.GroundCombat.SpiceHarvesting"/>). A vehicle with it needs no gun.
         /// </summary>
         public double HarvestKgPerDay { get; set; }
+        /// <summary>
+        /// Equipment only: of the spice that the harvester head of its vehicle harvests in a day, how many kilograms it gets out in full. What is over that gives half as much
+        /// (<see cref="Pulsar4X.GroundCombat.SpiceHarvesting.RawYieldShare"/>). It takes its <see cref="NeedsKw"/> from the engine.
+        /// </summary>
+        public double ProcessKgPerDay { get; set; }
         /// <summary>Worn armour only: a suit with air of its own. Its wearer can fight in a vacuum and in bad air.</summary>
         public bool Sealed { get; set; }
         /// <summary>Equipment only: the breaching charges it holds, for fights inside ships and buildings.</summary>
@@ -547,7 +554,7 @@ namespace Pulsar4X.Blueprints
         public double CarriesKg { get; set; }
         /// <summary>Power pack and power supply only: the power that it gives.</summary>
         public double PowerKw { get; set; }
-        /// <summary>A part of power armour, and an electric motor: the power that it needs.</summary>
+        /// <summary>A part of power armour, an electric motor and a spice processor: the power that it needs.</summary>
         public double NeedsKw { get; set; }
         /// <summary>Powered frame only: the room between the pilot and the shell.</summary>
         public double StandoffM { get; set; }

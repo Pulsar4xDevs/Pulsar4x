@@ -308,6 +308,7 @@ public static class ClashLog
             : (c & GroundCondition.TankOut) != 0 ? "fuel tank holed"
             : (c & GroundCondition.TrackOut) != 0 ? "one track lost"
             : (c & GroundCondition.HarvesterOut) != 0 ? "harvester head wrecked"
+            : (c & GroundCondition.ProcessorOut) != 0 ? "spice processor wrecked"
             : (c & GroundCondition.CrewHurt) != 0 ? person ? "wounded" : "crew hurt" : "without effect";
 
     static string Condition(GroupState g, ModDataStore data)

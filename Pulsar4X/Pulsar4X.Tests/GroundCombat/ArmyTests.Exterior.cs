@@ -209,14 +209,14 @@ public partial class ArmyTests
             if (of == "harvester")
             {
                 OpenUnitDesigner(screen, "spice-harvester");
-                All("harvester", 30);
+                All("harvester", 42);
             }
             if (of == "half-track-and-walker")
             {
                 OpenWalker(screen, 2, 1.5);
                 All("walker", 15);
                 // An axle in front of short tracks.
-                OpenWith(screen, "troop-carrier", new[] { "light-track", "truck-axle" }, ("light-track", RoadWheels, 2));
+                OpenWith(screen, "troop-carrier", new[] { "tank-track", "truck-axle" }, ("tank-track", RoadWheels, 2));
                 All("half-track", 13);
             }
             if (of == "more")

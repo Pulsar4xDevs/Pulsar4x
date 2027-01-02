@@ -2174,11 +2174,10 @@
     "Type": "GroundComponent",
     "Payload": {
       "UniqueID": "tank-track",
-      "Name": "Heavy tracks",
+      "Name": "Tracks",
       "Fitting": "fitting-track",
       "Wheels": 6,
       "WheelM": 0.6,
-      "NeedsTech": "tech-heavy-ordnance",
       "Kind": "RunningGear",
       "Mobility": "Tracks",
       "MassKg": 2800,
@@ -2842,6 +2841,7 @@
       "Wheels": 6,
       "WheelM": 0.54,
       "NeedsTech": "tech-heavy-ordnance",
+      "Superseded": true,
       "Kind": "RunningGear",
       "Mobility": "Tracks",
       "MassKg": 900,
@@ -4313,8 +4313,7 @@
         "crewman",
         "carrier-engine",
         "fuel-tank",
-        "light-track",
-        "light-track",
+        "tank-track",
         "shell-box-30mm-ap",
         "shell-box-30mm-he",
         "troop-bench",
@@ -4322,6 +4321,13 @@
         "gun-sight",
         "smoke-dischargers"
       ],
+      "Fittings": {
+        "tank-track": {
+          "WheelPercent": 90,
+          "WidthPercent": 95,
+          "BuildPercent": 37
+        }
+      },
       "CustomHull": {
         "Spec": {
           "Engine": "Front",
@@ -5858,6 +5864,26 @@
     }
   },
   {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "spice-processor",
+      "Name": "Spice Processor",
+      "Fitting": "fitting-processor",
+      "NeedsTech": "tech-spice-harvesting",
+      "Kind": "Equipment",
+      "MassKg": 8000,
+      "ProcessKgPerDay": 1000,
+      "NeedsKw": 200,
+      "HitPoints": 60,
+      "SizeM": [
+        3.6,
+        2.4,
+        3.4
+      ],
+      "Material": "steel"
+    }
+  },
+  {
     "Type": "GroundDesign",
     "Payload": {
       "UniqueID": "spice-harvester",
@@ -5873,12 +5899,14 @@
         "tank-track",
         "tank-track",
         "tank-track",
+        "tank-track",
         "scout-optics",
-        "spice-harvester-rig"
+        "spice-harvester-rig",
+        "spice-processor"
       ],
       "Fittings": {
         "combustion-engine": {
-          "PowerKw": 700
+          "PowerKw": 1000
         },
         "fuel-tank": {
           "LengthM": 1.2,
@@ -5904,16 +5932,18 @@
           "FrontSlopeDeg": 30,
           "ClearanceM": 0.4,
           "Places": [
-            {"Component": "tank-track", "Number": 1, "XM": 4.6, "YM": 1.6, "ZM": 0},
-            {"Component": "tank-track", "Number": 3, "XM": 0, "YM": 1.6, "ZM": 0},
-            {"Component": "tank-track", "Number": 5, "XM": -4.6, "YM": 1.6, "ZM": 0},
-            {"Component": "fuel-tank", "Number": 1, "XM": 0, "YM": 0, "ZM": 0.6},
-            {"Component": "fuel-tank", "Number": 2, "XM": 0, "YM": 0, "ZM": 1.9},
-            {"Component": "crewman", "Number": 1, "XM": 4, "YM": 0.45, "ZM": 3.4},
-            {"Component": "crewman", "Number": 2, "XM": 4, "YM": -0.45, "ZM": 3.4},
-            {"Component": "crewman", "Number": 3, "XM": 3, "YM": 0.45, "ZM": 3.4},
-            {"Component": "crewman", "Number": 4, "XM": 3, "YM": -0.45, "ZM": 3.4},
-            {"Component": "scout-optics", "Number": 1, "XM": 3.5, "YM": 0, "ZM": 3.6}
+            {"Component": "tank-track", "Number": 1, "XM": 6.9, "YM": 1.6, "ZM": 0},
+            {"Component": "tank-track", "Number": 3, "XM": 2.3, "YM": 1.6, "ZM": 0},
+            {"Component": "tank-track", "Number": 5, "XM": -2.3, "YM": 1.6, "ZM": 0},
+            {"Component": "tank-track", "Number": 7, "XM": -6.9, "YM": 1.6, "ZM": 0},
+            {"Component": "fuel-tank", "Number": 1, "XM": 2.3, "YM": 0, "ZM": 0.6},
+            {"Component": "fuel-tank", "Number": 2, "XM": 2.3, "YM": 0, "ZM": 1.9},
+            {"Component": "spice-processor", "Number": 1, "XM": -1.5, "YM": 0, "ZM": 1.7},
+            {"Component": "crewman", "Number": 1, "XM": 6.3, "YM": 0.45, "ZM": 3.4},
+            {"Component": "crewman", "Number": 2, "XM": 6.3, "YM": -0.45, "ZM": 3.4},
+            {"Component": "crewman", "Number": 3, "XM": 5.3, "YM": 0.45, "ZM": 3.4},
+            {"Component": "crewman", "Number": 4, "XM": 5.3, "YM": -0.45, "ZM": 3.4},
+            {"Component": "scout-optics", "Number": 1, "XM": 5.8, "YM": 0, "ZM": 3.6}
           ]
         }
       }

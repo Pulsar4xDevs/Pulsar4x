@@ -19,9 +19,9 @@ public partial class ArmyTests
     /// <param name="Room">The part takes another room in the vehicle too, so that the layout changes.</param>
     static readonly (string Design, string Part, string Property, double Low, double High, bool Room)[] _sliders =
     {
-        ("tank", "tank-track", RoadWheels, 2, 12, true), ("tank", "tank-track", "WidthPercent", 70, 200, true), ("tank", "tank-track", "WheelPercent", 80, 125, true),
+        ("tank", "tank-track", RoadWheels, 2, 12, true), ("tank", "tank-track", "WidthPercent", 65, 200, true), ("tank", "tank-track", "WheelPercent", 70, 125, true),
         ("tank", "tank-track", "LengthPercent", 100, 180, true), ("tank", "tank-track", "HeightPercent", 100, 150, true), ("tank", "tank-track", "Rollers", 0, 6, false),
-        ("troop-carrier", "light-track", RoadWheels, 2, 12, true), ("troop-carrier", "light-track", "WidthPercent", 70, 200, true), ("troop-carrier", "light-track", "WheelPercent", 80, 125, true),
+        ("troop-carrier", "tank-track", RoadWheels, 2, 12, true), ("troop-carrier", "tank-track", "WidthPercent", 65, 200, true), ("troop-carrier", "tank-track", "WheelPercent", 70, 125, true),
         ("supply-truck", "truck-axle", "WheelPercent", 80, 150, true), ("supply-truck", "truck-axle", "TyrePercent", 70, 200, false),
         ("anti-tank-gun", "gun-wheel", "WheelPercent", 70, 160, true), ("anti-tank-gun", "gun-wheel", "TyrePercent", 70, 200, true),
         ("attack-jet", "aircraft-wing", "SpanPercent", 60, 150, true), ("attack-jet", "aircraft-wing", "ChordPercent", 70, 140, true), ("fighter-jet", "swept-wing", "SpanPercent", 60, 150, true),
@@ -30,7 +30,7 @@ public partial class ArmyTests
         ("tank", "shell-rack-75mm-he", "FillPercent", 50, 200, true), ("troop-carrier", "shell-box-30mm-ap", "FillPercent", 50, 200, true), ("attack-jet", "bomb-pair", "FillPercent", 50, 200, true),
         ("attack-rotorcraft", "rocket-load-70mm", "FillPercent", 50, 200, true), ("light-scout-tank", "scout-optics", "AperturePercent", 50, 200, true), ("light-scout-tank", "scout-optics", "Thermal", 0, 1, false), ("anti-air-vehicle", "air-search-radar", "AperturePercent", 50, 200, true),
         ("recon-jet", "recon-camera-suite", "AperturePercent", 50, 200, true), ("tank", "smoke-dischargers", "Salvos", 1, 4, false), ("recovery-truck", "recovery-rig", "SizePercent", 50, 200, true),
-        ("spice-harvester", "spice-harvester-rig", "WidthPercent", 50, 150, true), ("spice-harvester", "spice-harvester-rig", "DrumPercent", 70, 150, true),
+        ("spice-harvester", "spice-harvester-rig", "WidthPercent", 50, 150, true), ("spice-harvester", "spice-harvester-rig", "DrumPercent", 70, 150, true), ("spice-harvester", "spice-processor", "CapacityPercent", 25, 250, true),
         ("rifle-soldier", "rifle-magazines", "FillPercent", 50, 200, false),
         ("tank", "tank-engine", "PowerKw", 100, 1200, true), ("tank", "large-fuel-tank", "LengthM", 0.2, 2.4, true), ("tank", "large-fuel-tank", "WidthM", 0.2, 1.8, true), ("tank", "large-fuel-tank", "HeightM", 0.2, 1.2, true), ("fuel-truck", "tanker-tank", "LengthM", 0.5, 2.4, true), ("troop-carrier", "carrier-engine", "PowerKw", 60, 800, true), ("supply-truck", "truck-engine", "PowerKw", 40, 500, true),
         ("fighter-jet", "jet-engine", "ThrustKn", 20, 120, true), ("fighter-jet", "jet-engine", "BypassPercent", 0, 100, true), ("attack-rotorcraft", "turboshaft-engine", "ShaftKw", 600, 5000, true),
@@ -234,7 +234,7 @@ public partial class ArmyTests
             Pair("track-close", "tank", "tank-track", RoadWheels, outside, 65, 10, 6, ("2-wheels", 2), ("6-wheels", 6));
             Pair("track-width", "tank", "tank-track", "WidthPercent", outside, 25, 15, 0, ("narrow-70", 70), ("wide-200", 200));
             Pair("track-road-wheels", "tank", "tank-track", "WheelPercent", outside, 80, 8, 0, ("small-80", 80), ("large-125", 125));
-            Pair("light-track", "troop-carrier", "light-track", RoadWheels, outside, 60, 12, 0, ("2-wheels", 2), ("6-wheels", 6));
+            Pair("light-track", "troop-carrier", "tank-track", RoadWheels, outside, 60, 12, 0, ("2-wheels", 2), ("6-wheels", 6));
             Pair("axle-wheel", "supply-truck", "truck-axle", "WheelPercent", outside, 60, 12, 0, ("small-80", 80), ("large-150", 150));
             Pair("axle-tyre", "supply-truck", "truck-axle", "TyrePercent", outside, 20, 12, 0, ("narrow-70", 70), ("wide-200", 200));
             Pair("gun-wheel", "anti-tank-gun", "gun-wheel", "WheelPercent", outside, 60, 12, 0, ("small-70", 70), ("large-160", 160));
@@ -271,7 +271,7 @@ public partial class ArmyTests
 
             // A half-track: an axle in front of short tracks.
             var half = Open("troop-carrier", outside);
-            Slide(screen, half, "light-track", RoadWheels, 2);
+            Slide(screen, half, "tank-track", RoadWheels, 2);
             Field<List<string>>(half, "_parts").Add("truck-axle");
             screen.Frame(3);
             All();

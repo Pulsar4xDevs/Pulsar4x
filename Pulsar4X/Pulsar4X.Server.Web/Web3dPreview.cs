@@ -112,6 +112,8 @@ public sealed record Ground3dPart(string Component, GroundComponentKind Kind, do
     public bool Repairs { get; init; }
     /// <summary>Of the head of a harvester: 1 in front of the hull, -1 behind it. 0 for all else.</summary>
     public int HeadAhead { get; init; }
+    /// <summary>A spice processor.</summary>
+    public bool Processes { get; init; }
     public bool Spots { get; init; }
     public bool Radar { get; init; }
     /// <summary>What a gunner aims through.</summary>
@@ -279,7 +281,7 @@ public static class Web3dPreview
             Wheels = p.Wheels, WheelM = p.WheelM, WheelWideM = p.WheelWideM, TrackStretch = p.TrackStretch, Rollers = p.Rollers, RearDrive = p.RearDrive, Legs = p.Legs, LegM = p.LegM, DeckKg = p.DeckKg,
             Lift = p.Lift, BladeM = p.BladeM, Blades = p.Blades, Propulsion = p.Propulsion, Afterburner = p.Afterburner,
             Posture = p.Posture, Seats = p.Seats, Rounds = p.Rounds, SupplyPoints = p.SupplyPoints,
-            Repairs = p.RepairSkill > 0, Spots = p.SpotsShare > 1, Radar = GroundDesignPreview.IsRadar(p), SmokeCharges = p.SelfSmokeCharges,
+            Repairs = p.RepairSkill > 0, Processes = p.ProcessKgPerDay > 0, Spots = p.SpotsShare > 1, Radar = GroundDesignPreview.IsRadar(p), SmokeCharges = p.SelfSmokeCharges,
             Sight = p.Kind == GroundComponentKind.Equipment && p.PlaceErrorShare < 1, Thermal = p.SmokeSeeThrough > 0,
         };
 

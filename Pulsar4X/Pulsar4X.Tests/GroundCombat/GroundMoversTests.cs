@@ -66,7 +66,7 @@ public class GroundMoversTests
     GroundDesignBlueprint Unit(string design, string[] without, IEnumerable<string> with, params (string Part, string Property, double Value)[] values) => GroundDesigner.Draft(Spec(design, without, with, values), _data, "test", 1);
 
     GroundDesignBlueprint Walker(params (string Property, double Value)[] values)
-        => Unit("troop-carrier", new[] { "light-track" }, new[] { "walker-legs" }, values.Select(v => ("walker-legs", v.Property, v.Value)).Append(("carrier-engine", "PowerKw", 600)).ToArray());
+        => Unit("troop-carrier", new[] { "tank-track" }, new[] { "walker-legs" }, values.Select(v => ("walker-legs", v.Property, v.Value)).Append(("carrier-engine", "PowerKw", 600)).ToArray());
 
     GroundDesignBlueprint Rotorcraft(int rotors, double blade = 100) => Unit("attack-rotorcraft", _rotorcraft, Times(rotors, "main-rotor"), ("turboshaft-engine", "ShaftKw", 3000), ("main-rotor", "BladePercent", blade));
 
@@ -161,7 +161,7 @@ public class GroundMoversTests
             Assert.That(On(GroundMobility.Legs, SurfaceKind.Rock, 0), Is.GreaterThan(On(other, SurfaceKind.Rock, 0)));
             Assert.That(On(GroundMobility.Legs, SurfaceKind.Lowland, 0.4), Is.GreaterThan(On(other, SurfaceKind.Lowland, 0.4)), "uphill");
         }
-        var tracked = Unit("troop-carrier", _none, _none, ("carrier-engine", "PowerKw", 600));
+        var tracked = Unit("troop-carrier", _none, _none, _data.GroundDesigns["troop-carrier"].Fittings!["tank-track"].Select(s => ("tank-track", s.Key, s.Value)).Append(("carrier-engine", "PowerKw", 600)).ToArray());
         var walker = Walker();
         Assert.That(Problem(walker), Is.Null);
         Assert.That(Kg(walker), Is.GreaterThan(Kg(tracked)));
@@ -186,20 +186,20 @@ public class GroundMoversTests
     public void WhatLegsNeed_IsSaidInPlainWords()
     {
         string? With(string design, string[] without, IEnumerable<string> with, params (string, string, double)[] values) => Problem(Unit(design, without, with, values));
-        Assert.That(With("troop-carrier", new[] { "light-track" }, _none), Is.EqualTo("It has an engine and no tracks, wheels or legs."));
+        Assert.That(With("troop-carrier", new[] { "tank-track" }, _none), Is.EqualTo("It has an engine and no tracks, wheels or legs."));
         Assert.That(With("troop-carrier", _none, new[] { "walker-legs" }), Does.Contain("not both"));
         Assert.That(With("attack-rotorcraft", _none, new[] { "walker-legs" }), Does.Contain("an aircraft has no use for them"));
-        Assert.That(With("troop-carrier", new[] { "light-track", "carrier-engine" }, new[] { "walker-legs" }), Does.StartWith("Nothing moves its legs. Add"));
-        Assert.That(With("troop-carrier", new[] { "light-track", "carrier-engine" }, new[] { "walker-legs", "jet-engine" }), Does.Contain("is for an aircraft"));
-        Assert.That(With("troop-carrier", new[] { "light-track" }, new[] { "walker-legs" }, ("carrier-engine", "PowerKw", 60)), Does.StartWith("Its engine is too weak for its legs").And.Contain("and it has 60 kW"));
+        Assert.That(With("troop-carrier", new[] { "tank-track", "carrier-engine" }, new[] { "walker-legs" }), Does.StartWith("Nothing moves its legs. Add"));
+        Assert.That(With("troop-carrier", new[] { "tank-track", "carrier-engine" }, new[] { "walker-legs", "jet-engine" }), Does.Contain("is for an aircraft"));
+        Assert.That(With("troop-carrier", new[] { "tank-track" }, new[] { "walker-legs" }, ("carrier-engine", "PowerKw", 60)), Does.StartWith("Its engine is too weak for its legs").And.Contain("and it has 60 kW"));
         Assert.That(With("tank", new[] { "tank-track" }, new[] { "walker-legs" }, ("walker-legs", "LegPairs", 1)), Does.StartWith("Its legs carry"));
         foreach (string engine in new[] { "combustion-engine", "electric-drive", "gas-turbine" })
-            Assert.That(With("troop-carrier", new[] { "light-track", "carrier-engine" }, engine == "electric-drive" ? new[] { "walker-legs", engine, "power-supply" } : new[] { "walker-legs", engine }, (engine, "PowerKw", 600)), Is.Null, engine);
+            Assert.That(With("troop-carrier", new[] { "tank-track", "carrier-engine" }, engine == "electric-drive" ? new[] { "walker-legs", engine, "power-supply" } : new[] { "walker-legs", engine }, (engine, "PowerKw", 600)), Is.Null, engine);
         // The power that it asks for is enough.
-        string said = With("troop-carrier", new[] { "light-track" }, new[] { "walker-legs" }, ("carrier-engine", "PowerKw", 60))!;
+        string said = With("troop-carrier", new[] { "tank-track" }, new[] { "walker-legs" }, ("carrier-engine", "PowerKw", 60))!;
         double asked = double.Parse(said.Split("they need ")[1].Split(' ')[0]);
         TestContext.Out.WriteLine(said);
-        Assert.That(With("troop-carrier", new[] { "light-track" }, new[] { "walker-legs" }, ("carrier-engine", "PowerKw", 1.1 * asked)), Is.Null);
+        Assert.That(With("troop-carrier", new[] { "tank-track" }, new[] { "walker-legs" }, ("carrier-engine", "PowerKw", 1.1 * asked)), Is.Null);
     }
 
     // ----- rotors -----

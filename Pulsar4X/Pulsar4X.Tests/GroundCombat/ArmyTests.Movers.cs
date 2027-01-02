@@ -15,7 +15,7 @@ namespace Pulsar4X.Tests.GroundCombat;
 /// <summary>Walker legs, rotors, fan pods and beating wings in the unit designer.</summary>
 public partial class ArmyTests
 {
-    static readonly string[] _movers = { "light-track", "tank-track", "walker-legs", "main-rotor", "fan-pods", "ornithopter-wings", "lift-thruster", "rocket-turbopump", "turboshaft-engine" };
+    static readonly string[] _movers = { "tank-track", "spice-processor", "walker-legs", "main-rotor", "fan-pods", "ornithopter-wings", "lift-thruster", "rocket-turbopump", "turboshaft-engine" };
 
     /// <summary>A design whose tracks, lifts and air engines give way to others.</summary>
     static GroundUnitDesigner OpenWith(HeadlessClient screen, string design, IEnumerable<string> with, params (string Part, string Property, double Value)[] values)

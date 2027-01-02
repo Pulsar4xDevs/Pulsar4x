@@ -15,7 +15,7 @@ namespace Pulsar4X.Tests.GroundCombat;
 [TestFixture]
 public class GroundHarvesterTests
 {
-    const string Rig = "spice-harvester-rig", Head = GroundHullWrap.HeadBlock;
+    const string Rig = "spice-harvester-rig", Processor = "spice-processor", Head = GroundHullWrap.HeadBlock;
     readonly ModDataStore _data = new();
 
     [OneTimeSetUp]
@@ -48,7 +48,7 @@ public class GroundHarvesterTests
     }
 
     [Test]
-    public void TheStockHarvester_IsLarge_OnThreeSetsOfTracksInLine_WithItsHeadInFront()
+    public void TheStockHarvester_IsLarge_OnFourSetsOfTracksInLine_WithItsHeadInFront_AndItsProcessorOnTheDeck()
     {
         IsSound(Stock, "stock");
         var gear = Stock.GearIn(_data).ToList();
@@ -61,7 +61,12 @@ public class GroundHarvesterTests
         Assert.That(ClashRunner.HauledKg(gear), Is.GreaterThan(kg), "at full pace");
         Assert.That(gear.Sum(p => p.HarvestKgPerDay), Is.EqualTo(1000));
         var tracks = view.Parts.Where(p => p.Set > 0).ToList();
-        Assert.That(tracks.Select(t => t.Set).Distinct().Count(), Is.EqualTo(3));
+        Assert.That(tracks.Select(t => t.Set).Distinct().Count(), Is.EqualTo(4));
+        Assert.That(SpiceHarvesting.KgPerDay(gear, GroundCondition.NoEffect), Is.EqualTo(1000));
+        Assert.That(GroundGoing.PressureKPa(Stock.PartsIn(_data).ToList()), Is.LessThan(55), "no worse on sand than without the processor");
+        var (deck, housing) = (Blocks(Stock)[0].Levels[^1].ZM, Blocks(Stock).Single(b => b.Name == GroundHullWrap.ProcessorBlock));
+        Assert.That(housing.Levels[^1].ZM, Is.GreaterThan(deck + 0.5), "a raised housing of its own");
+        Assert.That(Blocks(Stock).Count(b => b.Name == "turret"), Is.EqualTo(1), "and the cab apart from it");
         Assert.That(tracks.Select(t => Math.Abs(t.Place.YM)).Distinct().Count(), Is.EqualTo(1), "in line");
         Assert.That(Blocks(Stock).Any(b => b.Name.StartsWith("track frame")), Is.False, "beside the hull");
     }
@@ -150,7 +155,53 @@ public class GroundHarvesterTests
         Assert.That(Of(0.5f), Is.EqualTo(GroundCondition.HarvesterOut));
         Assert.That(GroundCondition.HarvesterOut & ~GroundConditions.Repairable, Is.EqualTo(GroundCondition.NoEffect));
         Assert.That(ClashLog.Words(GroundCondition.HarvesterOut, false), Does.Contain("harvester"));
-        Assert.That((int)GroundCondition.HarvesterOut * 2, Is.EqualTo(GroundConditions.Combinations));
+        Assert.That((int)GroundCondition.ProcessorOut * 2, Is.EqualTo(GroundConditions.Combinations));
+    }
+
+    [Test]
+    public void AWreckedProcessor_LeavesTheRawYield_AndMechanicsPutItRight()
+    {
+        var target = GroundSceneBuilder.Build(Stock, _data);
+        Assert.That(target.Roles[Processor + ".1"], Is.EqualTo(GroundPartRole.Processor));
+        GroundCondition Of(float health) => GroundConditions.Classify(target, new[] { new ComponentDamage(Processor + ".1", 1, health, false) }, _data.GroundCombatRules[CoreIds.GroundCombatRules]);
+        Assert.That((Of(0.9f), Of(0.5f)), Is.EqualTo((GroundCondition.NoEffect, GroundCondition.ProcessorOut)));
+        Assert.That(GroundCondition.ProcessorOut & ~GroundConditions.Repairable, Is.EqualTo(GroundCondition.NoEffect));
+        Assert.That(ClashLog.Words(GroundCondition.ProcessorOut, false), Is.EqualTo("spice processor wrecked"));
+        var parts = Stock.PartsIn(_data).ToList();
+        double Yield(GroundCondition c) => SpiceHarvesting.KgPerDay(parts, c);
+        Assert.That(new[] { Yield(GroundCondition.ProcessorOut), Yield(GroundCondition.HarvesterOut), Yield(GroundCondition.HarvesterOut | GroundCondition.ProcessorOut), Yield(GroundCondition.Out) }, Is.EqualTo(new[] { 500.0, 0, 0, 0 }));
+    }
+
+    /// <summary>A vehicle with a head and a processor of some capacity; 0 for none.</summary>
+    GroundDesignBlueprint Refining(double capacity, double power = 1000) => GroundDesigner.Draft(new GroundDesignSpec("Test", "", On("tank-track", "tank-track", Rig).Concat(capacity > 0 ? new[] { Processor } : Array.Empty<string>()).ToList(), 1)
+    {
+        CustomHull = new GroundCustomHullSpec { Material = "steel", FrontMm = 6, SidesMm = 6, RearMm = 6, RoofMm = 6, BellyMm = 8 },
+        Fittings = new Dictionary<string, IReadOnlyDictionary<string, double>> { [Processor] = new Dictionary<string, double> { ["CapacityPercent"] = capacity }, ["combustion-engine"] = new Dictionary<string, double> { ["PowerKw"] = power } },
+    }, _data, "test", 1);
+
+    [Test]
+    public void TheYield_GoesByTheCapacityOfTheProcessor_WhichMakesItLargerAndHeavierAndTakesPower()
+    {
+        double Yield(double capacity) => SpiceHarvesting.KgPerDay(Refining(capacity).PartsIn(_data).ToList(), GroundCondition.NoEffect);
+        Assert.That(new[] { 0.0, 25, 50, 100, 200 }.Select(Yield), Is.EqualTo(new[] { 500.0, 625, 750, 1000, 1000 }));
+        GroundComponentBlueprint Made(double capacity) => Refining(capacity).GearIn(_data).Single(p => p.UniqueID == Processor);
+        var (small, usual, large) = (Made(50), Made(100), Made(200));
+        Assert.That(usual, Is.SameAs(_data.GroundComponents[Processor]));
+        foreach (Func<GroundComponentBlueprint, double> figure in new Func<GroundComponentBlueprint, double>[] { p => p.MassKg, p => p.NeedsKw, p => p.HitPoints, p => p.SizeM[0], p => p.SizeM[1], p => p.SizeM[2] })
+            Assert.That(new[] { small, usual, large }.Select(figure), Is.Ordered.Ascending.And.Unique);
+        // What it takes is gone from what the engine hauls: 200 of 1,000 kW.
+        Assert.That(ClashRunner.HauledKg(Refining(100).PartsIn(_data).ToList()) / ClashRunner.HauledKg(Refining(0).PartsIn(_data).ToList()), Is.EqualTo(0.8).Within(1e-6));
+    }
+
+    [Test]
+    public void AProcessor_NeedsAHead_AndAnEngineThatIsStrongEnough()
+    {
+        foreach (double capacity in new[] { 0.0, 25, 100, 250 })
+            IsSound(Refining(capacity), $"{capacity} %");
+        Assert.That(GroundDesigner.Problem(Refining(100, power: 200), 1, _data), Does.Contain("takes 200 kW"));
+        var idle = Refining(100).Copy();
+        idle.Components = idle.Components.Where(c => c != Rig).Append("troop-bench").ToList();
+        Assert.That(GroundDesigner.Problem(idle, 1, _data), Does.Contain("what a harvester head digs up"));
     }
 
     /// <summary>Armour that stops a round everywhere on the hull does nothing for the head, which is hit from the front and the sides, and from behind hardly.</summary>

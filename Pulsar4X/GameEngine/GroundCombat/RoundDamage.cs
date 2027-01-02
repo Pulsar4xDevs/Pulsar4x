@@ -26,7 +26,7 @@ internal sealed class RoundDamage
     /// <summary>How long the sliders have to rest before new tables are made.</summary>
     const int RestMs = 150;
 
-    const GroundCondition AnyHarm = GroundCondition.WeaponOut | GroundCondition.MobilityOut | GroundCondition.TrackOut | GroundCondition.HarvesterOut | GroundCondition.CrewHurt | GroundCondition.Out | GroundCondition.Catastrophic;
+    const GroundCondition AnyHarm = GroundCondition.WeaponOut | GroundCondition.MobilityOut | GroundCondition.TrackOut | GroundCondition.HarvesterOut | GroundCondition.ProcessorOut | GroundCondition.CrewHurt | GroundCondition.Out | GroundCondition.Catastrophic;
 
     /// <param name="On">By target, then by speed band.</param>
     sealed record Measured(GroundDamageShareView[][] On, bool Coarse, string Problem);

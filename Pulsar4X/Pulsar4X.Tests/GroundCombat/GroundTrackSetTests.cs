@@ -170,6 +170,28 @@ public class GroundTrackSetTests
         Assert.That((Kg(rear), KPa(rear)), Is.EqualTo((Kg(Tank(1)), KPa(Tank(1)))));
     }
 
+    /// <summary>What was the light track is this one, set narrower, on smaller wheels and lighter built.</summary>
+    [Test]
+    public void ALighterBuild_WeighsLess_AndTakesFewerHits_OnTheSameGround()
+    {
+        GroundComponentBlueprint At(double build) => Tank(1, new() { ["BuildPercent"] = build }).GearIn(_data).First(p => p.UniqueID == Track);
+        var (light, heavy) = (At(40), At(100));
+        Assert.That(heavy, Is.SameAs(_data.GroundComponents[Track]));
+        Assert.That(light.MassKg, Is.EqualTo(0.4 * heavy.MassKg).Within(0.1));
+        Assert.That(light.HitPoints, Is.LessThan(heavy.HitPoints));
+        Assert.That(light.SizeM, Is.EqualTo(heavy.SizeM));
+
+        var (old, carrier) = (_data.GroundComponents["light-track"], _data.GroundDesigns["troop-carrier"]);
+        var now = carrier.GearIn(_data).Where(p => p.UniqueID == Track).ToList();
+        Assert.That(now, Has.Count.EqualTo(2));
+        Assert.That(now[0].MassKg, Is.EqualTo(old.MassKg).Within(1).Percent);
+        Assert.That(now[0].HitPoints, Is.EqualTo(old.HitPoints));
+        Assert.That(now[0].SizeM, Is.EqualTo(old.SizeM).Within(0.03));
+        Assert.That(old.Superseded, Is.True, "the designer does not offer it");
+        TestContext.Out.WriteLine($"carrier {Kg(carrier) / 1000:0.00} t, {KPa(carrier):0.0} kPa; tank {Kg(_data.GroundDesigns["tank"]) / 1000:0.00} t, {KPa(_data.GroundDesigns["tank"]):0.0} kPa");
+        TestContext.Out.WriteLine($"tank with two sets {Kg(Tank(2)) / 1000:0.00} t, {KPa(Tank(2)):0.0} kPa; howitzer {Kg(_data.GroundDesigns["self-propelled-howitzer"]) / 1000:0.00} t, {KPa(_data.GroundDesigns["self-propelled-howitzer"]):0.0} kPa");
+    }
+
     [Test]
     public void WithSeveralSets_OneTrackLessSlowsIt_AndNoneOnOneSideStopsIt()
     {

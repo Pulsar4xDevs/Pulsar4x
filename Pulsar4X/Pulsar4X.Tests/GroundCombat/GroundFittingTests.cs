@@ -109,14 +109,14 @@ public class GroundFittingTests
     [TestCase(2), TestCase(4)]
     public void AHalfTrack_HasItsAxleInFrontOfItsTracks(int wheels)
     {
-        var parts = _data.GroundDesigns["troop-carrier"].Components.Where(c => c != "light-track").Append("truck-axle").Append("light-track");
-        var design = Draft("troop-carrier", parts, ("light-track", "Wheels", wheels));
+        var parts = _data.GroundDesigns["troop-carrier"].Components.Where(c => c != "tank-track").Append("truck-axle").Append("tank-track");
+        var design = Draft("troop-carrier", parts, ("tank-track", "Wheels", wheels));
         Assert.That(GroundDesigner.Problem(design, 1, _data), Is.Null);
         var places = design.CustomHull!.Spec.Places;
-        var (axle, track) = (places.Single(p => p.Component == "truck-axle"), places.First(p => p.Component == "light-track"));
+        var (axle, track) = (places.Single(p => p.Component == "truck-axle"), places.First(p => p.Component == "tank-track"));
         var gear = design.GearIn(_data).ToList();
         double Half(string id) => gear.First(p => p.UniqueID == id).SizeM[0] / 2;
-        Assert.That(axle.XM - Half("truck-axle"), Is.GreaterThan(track.XM + Half("light-track")));
+        Assert.That(axle.XM - Half("truck-axle"), Is.GreaterThan(track.XM + Half("tank-track")));
     }
 
     GroundClashRulesBlueprint Rules => _data.GroundCombatRules[CoreIds.GroundCombatRules].Clash!;
@@ -148,7 +148,11 @@ public class GroundFittingTests
         => values.GroupBy(v => v.Part).ToDictionary(g => g.Key, g => (IReadOnlyDictionary<string, double>)g.ToDictionary(v => v.Property, v => v.Value));
 
     static GroundDesignSpec Spec(ModDataStore data, string design, string name, IEnumerable<string>? components = null, params (string Part, string Property, double Value)[] values)
-        => new(name, data.GroundDesigns[design].Species, (components ?? data.GroundDesigns[design].Components).ToList(), 1) { CustomHull = data.GroundDesigns[design].CustomHull?.Asked, Fittings = Set(values), AmmoPickedFor = data.GroundDesigns[design].Components.Where(c => data.GroundComponents[c].Kind == GroundComponentKind.Gun).ToList() };
+        => new(name, data.GroundDesigns[design].Species, (components ?? data.GroundDesigns[design].Components).ToList(), 1) { CustomHull = data.GroundDesigns[design].CustomHull?.Asked, Fittings = Over(data.GroundDesigns[design].Fittings, Set(values)), AmmoPickedFor = data.GroundDesigns[design].Components.Where(c => data.GroundComponents[c].Kind == GroundComponentKind.Gun).ToList() };
+
+    /// <summary>A part that is set here has these settings only; the others stay as the stock design has them.</summary>
+    static IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> Over(IEnumerable<KeyValuePair<string, Dictionary<string, double>>>? stock, IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> set)
+        => (stock ?? new Dictionary<string, Dictionary<string, double>>()).Where(s => !set.ContainsKey(s.Key)).Select(s => KeyValuePair.Create(s.Key, (IReadOnlyDictionary<string, double>)s.Value)).Concat(set).ToDictionary(s => s.Key, s => s.Value);
 
     GroundDesignBlueprint Draft(string design, IEnumerable<string>? components = null, params (string Part, string Property, double Value)[] values)
         => GroundDesigner.Draft(Spec(_data, design, "Test", components, values), _data, "test", 1);
@@ -179,7 +183,7 @@ public class GroundFittingTests
 
     /// <summary>One on each side of the hull, level with the other, clear of it and of all that is in it.</summary>
     [TestCase("tank", "tank-track")]
-    [TestCase("troop-carrier", "light-track")]
+    [TestCase("troop-carrier", "tank-track")]
     [TestCase("self-propelled-howitzer", "tank-track")]
     public void TheTracks_AreOnBothSidesOfTheHull(string design, string track)
     {
@@ -205,10 +209,13 @@ public class GroundFittingTests
             var stock = _data.GroundDesigns[design];
             var tracks = Tracks(stock, _data);
             Assert.That(tracks.Select(t => t.Wheels), Is.EqualTo(new[] { 6, 6 }), design);
-            Assert.That((tracks[0].MassKg, tracks[0].HitPoints), Is.EqualTo((_data.GroundComponents[track].MassKg, _data.GroundComponents[track].HitPoints)), design);
-            Assert.That(tracks[0].SizeM, Is.EqualTo(_data.GroundComponents[track].SizeM).Within(0.006), design);
+            // The carrier had the light tracks that there were then.
+            Assert.That(tracks[0].MassKg, Is.EqualTo(_data.GroundComponents[track].MassKg).Within(0.5).Percent, design);
+            Assert.That(tracks[0].HitPoints, Is.EqualTo(_data.GroundComponents[track].HitPoints).Within(1), design);
+            Assert.That(tracks[0].SizeM, Is.EqualTo(_data.GroundComponents[track].SizeM).Within(0.03), design);
         }
-        foreach (var design in _data.GroundDesigns.Values)
+        // The sandworm has a body of its own, and nothing that is set.
+        foreach (var design in _data.GroundDesigns.Values.Where(d => d.UniqueID != "sandworm"))
         {
             Assert.That(design.Fittings, Is.Not.Null, design.UniqueID);
             Assert.That(GroundDesigner.Problem(design, 1, _data), Is.Null, design.UniqueID);
@@ -260,8 +267,8 @@ public class GroundFittingTests
         };
         Assert.That(Of(after, changed), Is.GreaterThan(Of(before, changed)));
         Assert.That(Of(after, p => p.MassKg), Is.GreaterThan(Of(before, p => p.MassKg)));
-        Assert.That(after.Fittings!.Keys, Is.EqualTo(new[] { part }));
-        Assert.That(_data.GroundDesigns[design].Fittings, Is.Empty, "the stock one is as it was");
+        Assert.That(after.Fittings!.Keys, Is.EquivalentTo(_data.GroundDesigns[design].Fittings!.Keys.Append(part)));
+        Assert.That(_data.GroundDesigns[design].Fittings!.Keys, Does.Not.Contain(part), "the stock one is as it was");
     }
 
     [Test]

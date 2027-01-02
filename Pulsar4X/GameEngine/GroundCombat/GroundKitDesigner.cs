@@ -309,11 +309,12 @@ public static class GroundKitDesigner
     /// The stock crew and benches get the room that people take now, and the designs that it has keep them as they were.
     /// The engines of its ground vehicles had their fuel tanks and power supplies in them once: those become parts of their own (<see cref="GroundTankSplit"/>).
     /// Fuel tanks were set by the kilogram for a time, and are by their size now (<see cref="GroundTankShape"/>).
+    /// Light tracks were a part of their own, and are tracks that are set lighter now (<see cref="GroundTrackMerge"/>).
     /// The scope and support of a gun that no soldier can carry are not shown there either, a gunner's sight can be had, and the error about where people are shrinks with the distance as it does now
     /// (<see cref="GroundClashRulesBlueprint.PersonPlaceErrorFullAtM"/>). Fire gives its shooters away there too (<see cref="GroundClashRulesBlueprint.FireReveal"/>), and new guns can have a suppressor.
     /// An army costs what it does now (<see cref="ArmyRaising.AfterLoad"/>).
     /// Hunger brings nobody below the floor that it has now (<see cref="GroundRations.AfterLoad"/>). All other rules of a fight stay as they are.
-    /// It also gets the ration pack and box, the stock engines, propellers, exhausts, running gear and lifts that came later, and an aircraft with a jet its exhaust, which changes nothing of what it does.
+    /// It also gets the ration pack and box, the spice processor, the stock engines, propellers, exhausts, running gear and lifts that came later, and an aircraft with a jet its exhaust, which changes nothing of what it does.
     /// </summary>
     /// <param name="current">Null when no mod of it could be read.</param>
     internal static void AfterLoad(Game game, TechUnlockRecheck.CurrentTechs? current)
@@ -347,7 +348,7 @@ public static class GroundKitDesigner
                 (design.Components, design.Fittings) = GroundFittings.InSets(design.Components, design.Fittings!, 0, data);
         foreach (var (id, now) in current.Data.GroundComponents)
         {
-            if (now.OwnerFactionId == null && (GroundGunMounts.IsSight(now) || now.RationsKg > 0))
+            if (now.OwnerFactionId == null && (GroundGunMounts.IsSight(now) || now.RationsKg > 0 || now.ProcessKgPerDay > 0))
                 data.GroundComponents.TryAdd(id, now);
             if (now is { OwnerFactionId: null, Superseded: false, Kind: GroundComponentKind.Engine or GroundComponentKind.Propulsion or GroundComponentKind.RunningGear or GroundComponentKind.Lift
                 or GroundComponentKind.FuelTank or GroundComponentKind.PowerSupply } && GroundFittings.TemplateOf(now, data) != null)
@@ -375,6 +376,7 @@ public static class GroundKitDesigner
         ArmyRaising.AfterLoad(game, current.Data.GroundCombatRules.GetValueOrDefault(CoreIds.GroundCombatRules)?.Raising);
         GroundTankSplit.AfterLoad(data, current.Data);
         GroundTankShape.AfterLoad(data);
+        GroundTrackMerge.AfterLoad(data, current.Data);
         foreach (var design in data.GroundDesigns.Values)
             design.Components = GroundPropulsion.WithExhausts(design.Components, data);
     }

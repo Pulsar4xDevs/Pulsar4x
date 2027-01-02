@@ -14,7 +14,7 @@ public partial class ArmyTests
     public void ATrackThatIsAdded_IsAnotherSet_WithItsOwnSettingsAndPlace()
     {
         var world = new World(_start);
-        using var screen = new HeadlessClient(world.Game, world.Colony("Red home").FactionOwnerID, 1360, 1400);
+        using var screen = new HeadlessClient(world.Game, world.Colony("Red home").FactionOwnerID, 1360, 1500);
         var before = GroundUnitDesigner.Picture;
         var viewer = new GroundDesignViewer();
         GroundUnitDesigner.Picture = viewer;

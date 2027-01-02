@@ -41,7 +41,7 @@ public partial class ArmyTests
                 screen.Click("tab-Parts");
             }
             // Tracks and wheels, with their settings beside them.
-            foreach (var (design, part) in new[] { ("tank", "tank-track"), ("troop-carrier", "light-track"), ("supply-truck", "truck-axle") })
+            foreach (var (design, part) in new[] { ("tank", "tank-track"), ("troop-carrier", "tank-track"), ("supply-truck", "truck-axle") })
             {
                 panel.OpenDesigner(DesignTabs.GroundUnit, design);
                 screen.Frame(4);

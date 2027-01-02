@@ -381,9 +381,9 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
                     var chin = blocks[0].Levels[0];
                     Add(slot, part.Name, "Other", Solid(SolidForm.Cuboid, new Vec3d(Math.Max(chin.RearM + ball, chin.FrontM - 0.7), blocks[0].CentreYM, chin.ZM - 0.3 * ball), forward, ball, ball, ball));
                 }
-                else if (!flies && part.Lift == GroundLiftKind.None && (part.RepairSkill > 0 || part.SpotsShare > 1 || GroundGunMounts.IsSight(part)) && RoofOver(at) is { } roof)
+                else if (!flies && part.Lift == GroundLiftKind.None && (part.RepairSkill > 0 || part.ProcessKgPerDay > 0 || part.SpotsShare > 1 || GroundGunMounts.IsSight(part)) && RoofOver(at) is { } roof)
                 {
-                    double high = (part.RepairSkill > 0 ? 1.1 : IsRadar(part) ? 1.8 : 0.9) * part.SizeM[2];
+                    double high = (part.RepairSkill > 0 ? 1.1 : part.ProcessKgPerDay > 0 ? 0.35 : IsRadar(part) ? 1.8 : 0.9) * part.SizeM[2];
                     Add(slot, part.Name, "Other", Solid(SolidForm.Cuboid, new Vec3d(at.X, at.Y, roof + high / 2), forward, part.SizeM[0], part.SizeM[1], high));
                 }
             }

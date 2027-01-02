@@ -141,6 +141,9 @@ public static class TechTreeData
                         }
                     }
                 }
+                if (kit.Limits != null)
+                    foreach (var limit in kit.Limits)
+                        AddEffect(limit.NeedsTech, target, FormattableString.Invariant($"Gate: {limit.Name} > {limit.Over:0.##} {limit.Unit} (level {Math.Max(1, limit.NeedsTechLevel)})"), "ground-kit");
                 if (kit.Component != null && kit.Component["Techs"] is JArray kitTechs)
                 {
                     foreach (var entry in kitTechs.OfType<JObject>())

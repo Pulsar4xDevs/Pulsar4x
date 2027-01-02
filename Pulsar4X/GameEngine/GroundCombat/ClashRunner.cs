@@ -275,13 +275,14 @@ public sealed class ClashRunner
     internal static double FullSpeedOf(IEnumerable<GroundComponentBlueprint> parts, GroundClashRulesBlueprint rules)
         => rules.VehicleSpeedMs * parts.Where(c => c.Kind == GroundComponentKind.RunningGear).Select(c => c.PaceShare).DefaultIfEmpty(1).Min() * GroundFloating.FanShare(parts);
 
-    /// <summary>The weight that the engines of a vehicle move at full speed on what it goes on; infinite when nothing sets a limit. Less when a power supply is too small for its motors.</summary>
+    /// <summary>The weight that the engines of a vehicle move at full speed on what it goes on; infinite when nothing sets a limit. Less when a power supply is too small for its motors, and by the share of their power that a spice processor takes.</summary>
     internal static double HauledKg(IReadOnlyCollection<GroundComponentBlueprint> parts)
     {
         var engines = parts.Where(c => c.Kind == GroundComponentKind.Engine).ToList();
-        double hull = parts.Where(c => c.Kind == GroundComponentKind.Hull).Sum(c => c.HaulsKg);
+        double hull = parts.Where(c => c.Kind == GroundComponentKind.Hull).Sum(c => c.HaulsKg), taken = parts.Where(c => c.ProcessKgPerDay > 0).Sum(c => c.NeedsKw);
         return engines.Any(e => e.HaulsKg <= 0) && hull <= 0 ? double.PositiveInfinity
-            : (engines.Sum(e => e.HaulsKg) + hull) * GroundPropulsion.PoweredShare(parts) * parts.Where(c => c.Kind == GroundComponentKind.RunningGear).Select(c => c.PullShare).DefaultIfEmpty(1).Min();
+            : (engines.Sum(e => e.HaulsKg) + hull) * GroundPropulsion.PoweredShare(parts) * parts.Where(c => c.Kind == GroundComponentKind.RunningGear).Select(c => c.PullShare).DefaultIfEmpty(1).Min()
+                * (taken <= 0 ? 1 : 1 - taken / Math.Max(taken, engines.Sum(GroundCustomHull.PowerKw)));
     }
 
     /// <summary>A design with what a group's techs do for it (<see cref="GroupState.Techs"/>). It looks the same, and is hit the same.</summary>

@@ -1324,14 +1324,16 @@
       "UniqueID": "fitting-track",
       "Name": "Track",
       "Kind": "Fitting",
-      "Description": "A set is a track on each side of the hull, both alike. A vehicle can have several sets: in front of one another, or side by side under the hull.",
+      "Description": "A set is a track on each side of the hull, both alike. A vehicle can have several sets: in front of one another, or side by side under the hull. Sets that are wider than 380 mm or heavier than 2,000 kg need Heavy Ordnance.",
       "Properties": [
         {"Id": "Wheels", "Name": "Road wheels", "Description": "On each side. More of them make the track longer and heavier, and spread the weight: it sinks in less on soft ground.", "Min": 2, "Max": 12, "Step": 1, "Default": 6, "Each": true},
         {"Id": "LengthPercent", "Name": "Track length", "Unit": "%", "Description": "Against the shortest that its road wheels have room in. A longer one has gaps between them. It stands on more ground, but sags in the gaps, so more road wheels do more for the pressure on the ground.", "Min": 100, "Max": 180, "Step": 5, "Default": 100, "Each": true},
-        {"Id": "WidthPercent", "Name": "Track width", "Unit": "%", "Description": "A wider track spreads the weight and sinks in less on soft ground. It weighs more and makes the vehicle wider.", "Min": 70, "Max": 200, "Step": 5, "Default": 100, "Each": true},
-        {"Id": "WheelPercent", "Name": "Road wheel size", "Unit": "%", "Description": "Larger road wheels take more hits. They make the track longer, higher and heavier.", "Min": 80, "Max": 125, "Step": 5, "Default": 100, "Each": true},
+        {"Id": "WidthPercent", "Name": "Track width", "Unit": "%", "Description": "A wider track spreads the weight and sinks in less on soft ground. It weighs more and makes the vehicle wider.", "Min": 65, "Max": 200, "Step": 5, "Default": 100, "Each": true,
+          "Gates": [{"Over": 100, "NeedsTech": "tech-heavy-ordnance"}]},
+        {"Id": "WheelPercent", "Name": "Road wheel size", "Unit": "%", "Description": "Larger road wheels take more hits. They make the track longer, higher and heavier.", "Min": 70, "Max": 125, "Step": 5, "Default": 100, "Each": true},
         {"Id": "HeightPercent", "Name": "Track height", "Unit": "%", "Description": "From the ground to the top of the track. A higher one weighs a little more. Under the hull it is the ground clearance: the whole vehicle stands higher on it, and is easier to hit.", "Min": 100, "Max": 150, "Step": 5, "Default": 100, "Each": true},
-        {"Id": "Rollers", "Name": "Return rollers", "Description": "On each side. They hold up the top of the track. Each weighs a hundredth of a track as it comes. A low track has no room for them in the picture.", "Min": 0, "Max": 6, "Step": 1, "Default": 3, "Each": true},
+        {"Id": "BuildPercent", "Name": "Build", "Unit": "%", "Description": "How heavily the links, wheels and springs are built. 100 % is for a tank, and about 37 % for a light carrier. A lighter track weighs less and takes fewer hits. It stands on as much ground.", "Min": 30, "Max": 100, "Step": 1, "Default": 100, "Each": true},
+        {"Id": "Rollers", "Name": "Return rollers", "Description": "On each side. They hold up the top of the track. Each weighs a hundredth of a track. A low track has no room for them in the picture.", "Min": 0, "Max": 6, "Step": 1, "Default": 3, "Each": true},
         {"Id": "Drive", "Name": "Drive sprocket", "Description": "The end at which the toothed wheel drives the track, with the idler at the other. Only for the looks.", "Options": ["In front", "At the rear"], "Default": 0, "Each": true}
       ],
       "Formulas": {
@@ -1339,17 +1341,19 @@
         "Across": "WidthPercent / 100",
         "Size": "WheelPercent / 100",
         "Tall": "HeightPercent / 100",
+        "Build": "BuildPercent / 100",
         "LengthM": "BaseLengthM * (2 + Wheels * Size) / (2 + BaseWheels) * Stretch",
         "WidthM": "BaseWidthM * Across",
         "HeightM": "BaseHeightM * (0.4 + 0.6 * Size) * Tall",
         "WheelM": "BaseWheelM * Size",
-        "MassKg": "BaseMassKg * (0.15 + 0.4 * LengthM / BaseLengthM * Across * (0.8 + 0.2 * Tall) + 0.45 * Wheels / BaseWheels * Size * Size + 0.01 * (Rollers - 3))",
+        "MassKg": "BaseMassKg * Build * (0.15 + 0.4 * LengthM / BaseLengthM * Across * (0.8 + 0.2 * Tall) + 0.45 * Wheels / BaseWheels * Size * Size + 0.01 * (Rollers - 3))",
         "BothKg": "2 * MassKg",
-        "HitPoints": "BaseHitPoints * (0.4 + 0.6 * Wheels / BaseWheels * Size)",
+        "HitPoints": "BaseHitPoints * (0.46 + 0.54 * Build) * (0.4 + 0.6 * Wheels / BaseWheels * Size)",
         "WheelMm": "1000 * WheelM",
         "WidthMm": "1000 * WidthM",
         "HeightMm": "1000 * HeightM"
       },
+      "Limits": [{"Name": "Weight of a track set", "Formula": "BothKg", "Over": 2000, "Unit": "kg", "NeedsTech": "tech-heavy-ordnance"}],
       "Pair": {
         "Most": 4,
         "Text": "{Wheels:0} road wheels a side, {LengthM:0.0} m long and {WidthMm:0} mm wide"
@@ -1855,6 +1859,42 @@
         "HarvestKgPerDay": "=Round(HarvestKgPerDay, 0)",
         "MassKg": "=Round(MassKg, 0)",
         "HitPoints": "=Round(BaseHitPoints * (0.5 + 0.5 * Across) * Size, 0)",
+        "SizeM": ["=Round(LengthM, 2)", "=Round(WidthM, 2)", "=Round(HeightM, 2)"]
+      }
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "fitting-processor",
+      "Name": "Spice processor",
+      "Kind": "Fitting",
+      "Most": 1,
+      "Description": "A refinery in the hull that gets the spice out of what the harvester head digs up. What it has no capacity for goes home as raw sand, which gives half as much spice, and so does all of it while the processor is wrecked. The engine drives it.",
+      "Properties": [
+        {"Id": "CapacityPercent", "Name": "Capacity", "Unit": "%", "Description": "At 100 % it keeps up with a harvester head as it comes. More than the head digs is of no use. A larger one is heavier, takes more room in the hull and takes more of the engine's power.", "Min": 25, "Max": 250, "Step": 5, "Default": 100}
+      ],
+      "Formulas": {
+        "Size": "CapacityPercent / 100",
+        "Side": "Pow(Size, 0.3333)",
+        "ProcessKgPerDay": "BaseProcessKgPerDay * Size",
+        "LengthM": "BaseLengthM * Side",
+        "WidthM": "BaseWidthM * Side",
+        "HeightM": "BaseHeightM * Side",
+        "MassKg": "BaseMassKg * Pow(Size, 0.9)",
+        "NeedsKw": "BaseNeedsKw * Size"
+      },
+      "Stats": [
+        {"Name": "Processes", "Text": "up to {ProcessKgPerDay:#,0} kg a day"},
+        {"Name": "Takes", "Text": "{NeedsKw:#,0} kW from the engine"},
+        {"Name": "Size", "Text": "{LengthM:0.0} m long, {WidthM:0.0} m wide and {HeightM:0.0} m high"},
+        {"Name": "Weight", "Text": "{MassKg:#,0} kg"}
+      ],
+      "Component": {
+        "ProcessKgPerDay": "=Round(ProcessKgPerDay, 0)",
+        "NeedsKw": "=Round(NeedsKw, 0)",
+        "MassKg": "=Round(MassKg, 0)",
+        "HitPoints": "=Round(BaseHitPoints * Side, 0)",
         "SizeM": ["=Round(LengthM, 2)", "=Round(WidthM, 2)", "=Round(HeightM, 2)"]
       }
     }

@@ -182,6 +182,10 @@ use. The ground-unit harvester was added as a spice source in `GoodSources` on 2
 17. Built 2 Jan 2027: the worm is no longer a tank hull with a crew, but an articulated animal that burrows. See
     [sandworms](../design/ground-combat-clash.md#sandworms). A strike prefers armies that stand on sand, and the worm
     is gone once its battle is over.
+18. (2 Jan 2027) Jon asked for a processor on the harvester. It is [a part of its own](../design/ground-kit-templates.md#parts-adjusted-on-the-unit)
+    in the hull, and the stock crawler has one and weighs 78 t on four sets of tracks. **Defaults:** without a working processor half the
+    yield; the stock crawler still harvests 1,000 kg a day; the processor takes 200 kW of the engine at all times. Crawlers in
+    older saves have no processor, so they deliver half until they are refitted.
 
 ## Tweaker flags (all placeholders)
 
@@ -190,6 +194,7 @@ use. The ground-unit harvester was added as a spice source in `GoodSources` on 2
 - `spice` mineral: `ExtractionEnergy` **25** kWh/kg (sets the price), `VolumePerUnit` **0.002**, `MassPerUnit` 1.
 - `tech-spice-harvesting`: `CostFormula` **(1 + [Level]) * 1500**, MaxLevel 1.
 - `spice-harvester-rig`: `HarvestKgPerDay` **1,000 kg/day**, times the deposit's accessibility and the two settings of `fitting-harvester` (width 50 to 150 %, drum 70 to 150 %).
+- `spice-processor`: `ProcessKgPerDay` **1,000 kg/day**, **200 kW**, **8 t**, times its capacity (25 to 250 %). `SpiceHarvesting.RawYieldShare` **0.5** without it.
 - `GameSettings.SpiceWormChancePerDay` **0.05**, `SpiceWormOutputLoss` **0.5**.
 - `GameSettings.SpicePer1000PerMonth` **0.1** kg, `SpiceSatisfactionBonus` **3** (clamped 0..10).
 

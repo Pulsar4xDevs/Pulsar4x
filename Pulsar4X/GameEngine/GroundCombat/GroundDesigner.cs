@@ -157,6 +157,13 @@ public static class GroundDesigner
                 return rating.Problem;
             if (parts.FirstOrDefault(p => p.HarvestKgPerDay > 0) is { } digs && (flies || GroundFloating.HasDeck(parts)))
                 return $"{digs.Name} digs in the ground: it is for a vehicle on tracks, wheels or legs.";
+            if (parts.FirstOrDefault(p => p.ProcessKgPerDay > 0) is { } refines)
+            {
+                if (parts.All(p => p.HarvestKgPerDay <= 0))
+                    return $"{refines.Name} works on what a harvester head digs up. Add one, or take it off.";
+                if (parts.Where(p => p.Kind == GroundComponentKind.Engine).Sum(GroundCustomHull.PowerKw) is var has && has <= refines.NeedsKw)
+                    return $"{refines.Name} takes {refines.NeedsKw:0} kW, and the engine has {has:0} kW. Give the engine more power, or the processor less capacity.";
+            }
             if (flies && parts.FirstOrDefault(p => p.RationsKg > 0) is { } unneeded)
                 return $"{unneeded.Name} is for a unit on the ground: the crew of an aircraft eats at its base. Take it off.";
             if (flies && guns.Count == 0 && parts.All(p => !p.Observer))
@@ -478,6 +485,13 @@ public static class GroundDesigner
                 Add("Unit", "Fuel", $"{fuel:0} kg, {fuel / burns:0} km");
             else if (driven)
                 Add("Unit", "Fuel", "it needs none");
+            if (parts.Any(p => p.HarvestKgPerDay > 0))
+            {
+                double delivers = SpiceHarvesting.KgPerDay(parts, GroundCondition.NoEffect), dug = parts.Sum(p => p.HarvestKgPerDay), capacity = parts.Sum(p => p.ProcessKgPerDay);
+                Add("Unit", "Spice", $"{delivers:#,0} kg a day from a deposit that is easy to get at, less from others"
+                    + (capacity <= 0 ? $"; with a processor it would be {dug:#,0} kg" : capacity < dug ? $"; the processor keeps up with {capacity:#,0} of the {dug:#,0} kg that it digs" : $"; {SpiceHarvesting.KgPerDay(parts, GroundCondition.ProcessorOut):#,0} kg while the processor is wrecked"),
+                    brief: $"{delivers:#,0} kg a day", warns: capacity < dug, tip: $"Raw sand gives {100 * SpiceHarvesting.RawYieldShare:0} % of the spice that a processor gets out of it. The engine drives the processor, and has so much less power to move the vehicle.");
+            }
             if (GroundPropulsion.PoweredShare(parts) is < 1 and var pull)
                 Add("Unit", "Power supply", $"TOO SMALL: it gives {parts.Where(p => p.Kind == GroundComponentKind.PowerSupply).Sum(p => p.PowerKw):0} kW, and the motors need {parts.Where(p => p.Kind == GroundComponentKind.Engine).Sum(p => p.NeedsKw):0} kW. They pull {100 * pull:0} % of what they could",
                     brief: $"TOO SMALL: the motors pull {100 * pull:0} % of what they could", warns: true);
@@ -812,6 +826,8 @@ public static class GroundDesigner
                 c.MedicalCare > 0 ? $"medic for {c.MedicalCare:0.#} people: fewer die, and more of the wounded come back" : "",
                 c.RepairSkill > 0 ? $"mechanic for {c.RepairSkill:0.#} vehicle{(c.RepairSkill == 1 ? "" : "s")}: fewer are lost, and more are repaired" : "",
                 ClashRunner.SuppliesOf(c) > 0 ? $"{ClashRunner.SuppliesOf(c):0} supply points for others" : "",
+                c.HarvestKgPerDay > 0 ? $"digs up to {c.HarvestKgPerDay:#,0} kg of spice a day; without a processor half of that is lost" : "",
+                c.ProcessKgPerDay > 0 ? $"processes up to {c.ProcessKgPerDay:#,0} kg of spice a day, and takes {c.NeedsKw:0} kW from the engine" : "",
                 c.RationsKg > 0 ? $"{c.RationsKg:0.#} kg of food and water, for people only" : "",
                 c.Charge is { Count: > 0 } charge ? $"{charge.Count} breaching charges of {charge.TntKg:0.#} kg for doors and walls" : "",
             }.Where(t => t != "")),

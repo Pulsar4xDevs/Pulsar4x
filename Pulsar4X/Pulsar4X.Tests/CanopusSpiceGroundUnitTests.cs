@@ -63,6 +63,10 @@ public class CanopusSpiceGroundUnitTests
         convoy.Groups = whole.Select(g => g with { Members = g.Members.Select(m => m.DesignId == SpiceHarvesting.HarvesterDesignId ? m with { Condition = GroundCondition.HarvesterOut } : m).ToList() }).ToList();
         SpiceHarvesting.TickDay(game, day1);
         Assert.That(CargoMath.GetUnitsStored(colony.Need<CargoStorageDB>(), spice, false), Is.EqualTo(stockAfter), "a wrecked head digs nothing");
+        // Without its processor it brings home raw sand, which gives half.
+        convoy.Groups = whole.Select(g => g with { Members = g.Members.Select(m => m.DesignId == SpiceHarvesting.HarvesterDesignId ? m with { Condition = GroundCondition.ProcessorOut } : m).ToList() }).ToList();
+        SpiceHarvesting.TickDay(game, day1);
+        Assert.That(CargoMath.GetUnitsStored(colony.Need<CargoStorageDB>(), spice, false) - stockAfter, Is.EqualTo((long)Math.Floor(SpiceHarvesting.RawYieldShare * rigKgPerDay * accessibility)), "a wrecked processor halves it");
         convoy.Groups = whole;
 
         // Guaranteed worm strike: spawns a real sandworm army under the Arrakis Sandworms creature faction,
